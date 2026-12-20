@@ -36,6 +36,10 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   bool _drawerExpanded = true;
   int _zoomBump = 0;
   int _activeQuickFilter = 1;
+  LatLng _fromPoint = const LatLng(23.5880, 58.3829);
+  LatLng _toPoint = const LatLng(24.3470, 56.7085);
+  String _selectionMode = 'to';
+  String? _selectedPinId = 'to';
 
   @override
   void dispose() {
@@ -70,9 +74,31 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 Positioned.fill(
                   child: KeyedSubtree(
                     key: ValueKey<int>(_zoomBump),
-                    child: const OmanRouteMap(
-                      fromPoint: LatLng(23.5880, 58.3829),
-                      toPoint: LatLng(24.3470, 56.7085),
+                    child: OmanRouteMap(
+                      fromPoint: _fromPoint,
+                      toPoint: _toPoint,
+                      selectionMode: _selectionMode,
+                      selectedPinId: _selectedPinId,
+                      onSelectionModeChanged: (String mode) {
+                        setState(() => _selectionMode = mode);
+                      },
+                      onSelectPin: (String pinId) {
+                        setState(() => _selectedPinId = pinId);
+                      },
+                      onFromChanged: (LatLng point) {
+                        setState(() {
+                          _fromPoint = point;
+                          _selectionMode = 'to';
+                          _selectedPinId = 'from';
+                        });
+                      },
+                      onToChanged: (LatLng point) {
+                        setState(() {
+                          _toPoint = point;
+                          _selectionMode = 'to';
+                          _selectedPinId = 'to';
+                        });
+                      },
                     ),
                   ),
                 ),
@@ -462,56 +488,54 @@ class _PrototypeDrawer extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Container(
-                        height: 48,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(999),
-                          border: Border.all(color: const Color(0xFFCBD5E1)),
-                          boxShadow: const <BoxShadow>[
-                            BoxShadow(color: Color(0x0A0A1D42), blurRadius: 8, offset: Offset(0, 2)),
-                          ],
-                        ),
-                        child: Row(
-                          children: <Widget>[
-                            const Icon(Icons.search, color: _NewShipmentScreenState._bluePin, size: 20),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: TextField(
-                                controller: trackController,
-                                decoration: const InputDecoration(
-                                  hintText: 'Enter tracking number',
-                                  hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 13.5),
-                                  border: InputBorder.none,
-                                  isDense: true,
-                                ),
-                              ),
-                            ),
-                          ],
+                Container(
+                  height: 54,
+                  padding: const EdgeInsets.fromLTRB(16, 5, 5, 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(27),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    boxShadow: const <BoxShadow>[
+                      BoxShadow(color: Color(0x080A1D42), blurRadius: 10, offset: Offset(0, 3)),
+                    ],
+                  ),
+                  child: Row(
+                    children: <Widget>[
+                      const Icon(Icons.search_rounded, color: _NewShipmentScreenState._bluePin, size: 22),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: trackController,
+                          decoration: const InputDecoration(
+                            hintText: 'Enter tracking number',
+                            hintStyle: TextStyle(color: Color(0xFF64748B), fontSize: 14),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            isDense: true,
+                            contentPadding: EdgeInsets.zero,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    SizedBox(
-                      height: 48,
-                      child: FilledButton(
-                        onPressed: () {
-                          final String q = trackController.text.trim();
-                          onToast('Tracking ${q.isEmpty ? 'MSR-2612-4710' : q}');
-                        },
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _NewShipmentScreenState._navyDeep,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                          padding: const EdgeInsets.symmetric(horizontal: 22),
+                      const SizedBox(width: 8),
+                      SizedBox(
+                        height: 44,
+                        child: FilledButton(
+                          onPressed: () {
+                            final String q = trackController.text.trim();
+                            onToast('Tracking ${q.isEmpty ? 'MSR-2612-4710' : q}');
+                          },
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _NewShipmentScreenState._navyDeep,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                            padding: const EdgeInsets.symmetric(horizontal: 22),
+                          ),
+                          child: const Text('Track', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
                         ),
-                        child: const Text('Track', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: 6),
                 const Row(
@@ -622,7 +646,7 @@ class _PrototypeDrawer extends StatelessWidget {
                       onPressed: () {},
                       style: FilledButton.styleFrom(
                         backgroundColor: _NewShipmentScreenState._navyDeep,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                        foregroundColor: Colors.white,                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                       ),
                       child: Row(
@@ -653,7 +677,7 @@ class _PrototypeDrawer extends StatelessWidget {
                       },
                       style: FilledButton.styleFrom(
                         backgroundColor: AppPalette.teal,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+                        foregroundColor: Colors.white,                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       ),
                       child: Text('${quote.priceOmr.toStringAsFixed(3)} OMR', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
@@ -817,7 +841,7 @@ class _PrototypeDrawer extends StatelessWidget {
                             onPressed: () => onToast('Step 1: Choose pickup & recipient on the map'),
                             style: FilledButton.styleFrom(
                               backgroundColor: _NewShipmentScreenState._navyDeep,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                              foregroundColor: Colors.white,                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
                             ),
                             icon: const Icon(Icons.pan_tool_alt, color: _NewShipmentScreenState._amber, size: 18),
                             label: const Text('Show me step by step', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),

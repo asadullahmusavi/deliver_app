@@ -105,8 +105,8 @@ class RewardsCard extends StatelessWidget {
                       onNotify('${locale.tr('code_copied')}$bonus');
                     },
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: AppPalette.navy,
+                      backgroundColor: AppPalette.orange,
+                    foregroundColor: Colors.white,
                       elevation: 0,
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
@@ -427,8 +427,8 @@ class _TrackCardState extends State<TrackCard> {
                 child: ElevatedButton(
                   onPressed: () => _submit(),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppPalette.navy,
+                    backgroundColor: AppPalette.orange,
+                    foregroundColor: Colors.white,
                     elevation: 0,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     padding: const EdgeInsets.symmetric(horizontal: 18),

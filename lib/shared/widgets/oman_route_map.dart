@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
@@ -133,6 +134,13 @@ class OmanRouteMap extends StatefulWidget {
     this.branches = const <OmanBranchPin>[],
     this.fromLabel = 'From',
     this.toLabel = '1',
+    this.selectionMode = 'to',
+    this.onSelectionModeChanged,
+    this.selectedPinId,
+    this.onSelectPin,
+    this.onFromChanged,
+    this.onToChanged,
+    this.onBranchMoved,
     this.onMapTap,
     this.onSelectBranch,
     this.onRouteComputed,
@@ -144,6 +152,13 @@ class OmanRouteMap extends StatefulWidget {
   final List<OmanBranchPin> branches;
   final String fromLabel;
   final String toLabel;
+  final String selectionMode;
+  final ValueChanged<String>? onSelectionModeChanged;
+  final String? selectedPinId;
+  final ValueChanged<String>? onSelectPin;
+  final ValueChanged<LatLng>? onFromChanged;
+  final ValueChanged<LatLng>? onToChanged;
+  final void Function(String branchId, LatLng newPoint)? onBranchMoved;
   final ValueChanged<LatLng>? onMapTap;
   final ValueChanged<String>? onSelectBranch;
   final ValueChanged<OmanRouteResult>? onRouteComputed;
@@ -157,6 +172,16 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
   OmanRouteResult? _route;
   int _requestToken = 0;
   bool _ready = false;
+
+  String? _draggingPinId;
+  LatLng? _dragAnchorPoint;
+  Offset _dragScreenOffset = Offset.zero;
+  LatLng? _dragLivePoint;
+
+  bool _isDrawingRoute = false;
+  LatLng? _rubberBandEnd;
+  Timer? _previewDebounce;
+  List<LatLng>? _previewRoadPoints;
 
   static final LatLngBounds _omanBounds = LatLngBounds(
     const LatLng(16.3, 51.8),
@@ -177,10 +202,17 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
         oldWidget.toPoint != widget.toPoint;
     if (coordsChanged) {
       _loadRoute();
-      _fitRouteCamera();
-    } else if (oldWidget.branches.length != widget.branches.length) {
+      if (_draggingPinId == null) _fitRouteCamera();
+    } else if (oldWidget.branches.length != widget.branches.length &&
+        _draggingPinId == null) {
       _fitRouteCamera();
     }
+  }
+
+  @override
+  void dispose() {
+    _previewDebounce?.cancel();
+    super.dispose();
   }
 
   Future<void> _loadRoute() async {
@@ -216,173 +248,380 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
     _mapController.move(cam.center, nextZoom);
   }
 
+  LatLng _effectivePoint(String id, LatLng fallback) {
+    if (_draggingPinId == id && _dragLivePoint != null) {
+      return _dragLivePoint!;
+    }
+    return fallback;
+  }
+
+  void _startDrag(String id, LatLng basePoint) {
+    widget.onSelectPin?.call(id);
+    setState(() {
+      _draggingPinId = id;
+      _dragAnchorPoint = basePoint;
+      _dragScreenOffset = Offset.zero;
+      _dragLivePoint = basePoint;
+    });
+  }
+
+  void _updateDrag(DragUpdateDetails details) {
+    if (!_ready || _draggingPinId == null || _dragAnchorPoint == null) return;
+    final Offset nextOffset = _dragScreenOffset + details.delta;
+    final MapCamera cam = _mapController.camera;
+    final Offset anchorScreen = cam.latLngToScreenOffset(_dragAnchorPoint!);
+    final Offset targetScreen = anchorScreen + nextOffset;
+    final LatLng nextLatLng = cam.screenOffsetToLatLng(targetScreen);
+
+    setState(() {
+      _dragScreenOffset = nextOffset;
+      _dragLivePoint = nextLatLng;
+    });
+  }
+
+  void _endDrag() {
+    final String? id = _draggingPinId;
+    final LatLng? finalPoint = _dragLivePoint;
+    setState(() {
+      _draggingPinId = null;
+      _dragAnchorPoint = null;
+      _dragScreenOffset = Offset.zero;
+      _dragLivePoint = null;
+    });
+    if (id == null || finalPoint == null) return;
+    if (id == 'from') {
+      widget.onFromChanged?.call(finalPoint);
+    } else if (id == 'to') {
+      widget.onToChanged?.call(finalPoint);
+    } else if (id.startsWith('branch:')) {
+      widget.onBranchMoved?.call(id.substring('branch:'.length), finalPoint);
+    }
+  }
+
+  void _onPointerHover(PointerHoverEvent event) {
+    if (!_ready || !_isDrawingRoute) return;
+    final LatLng target =
+        _mapController.camera.screenOffsetToLatLng(event.localPosition);
+    setState(() => _rubberBandEnd = target);
+    _previewDebounce?.cancel();
+    _previewDebounce = Timer(const Duration(milliseconds: 240), () async {
+      final OmanRouteResult res = await OsrmRouteClient.fetchRoute(
+        widget.fromPoint,
+        target,
+      );
+      if (!mounted || !_isDrawingRoute) return;
+      setState(() => _previewRoadPoints = res.points);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    final LatLng effectiveFrom = _effectivePoint('from', widget.fromPoint);
+    final LatLng effectiveTo = _effectivePoint('to', widget.toPoint);
     final OmanRouteResult? route = _route;
     final List<LatLng> polyPoints =
-        route?.points ?? <LatLng>[widget.fromPoint, widget.toPoint];
+        route?.points ?? <LatLng>[effectiveFrom, effectiveTo];
     final bool isFallback = route == null || route.isEstimated;
+    final bool isDragging = _draggingPinId != null;
+
+    final bool fromSelected =
+        widget.selectedPinId == 'from' || _draggingPinId == 'from';
+    final bool toSelected =
+        widget.selectedPinId == 'to' || _draggingPinId == 'to';
 
     return Stack(
       children: <Widget>[
-        FlutterMap(
-          mapController: _mapController,
-          options: MapOptions(
-            initialCenter: LatLng(
-              (widget.fromPoint.latitude + widget.toPoint.latitude) / 2,
-              (widget.fromPoint.longitude + widget.toPoint.longitude) / 2,
+        MouseRegion(
+          onHover: _onPointerHover,
+          child: FlutterMap(
+            mapController: _mapController,
+            options: MapOptions(
+              initialCenter: LatLng(
+                (widget.fromPoint.latitude + widget.toPoint.latitude) / 2,
+                (widget.fromPoint.longitude + widget.toPoint.longitude) / 2,
+              ),
+              initialZoom: 12.2,
+              minZoom: 5.5,
+              maxZoom: 17.5,
+              cameraConstraint: CameraConstraint.contain(bounds: _omanBounds),
+              interactionOptions: InteractionOptions(
+                flags: isDragging
+                    ? InteractiveFlag.none
+                    : InteractiveFlag.all,
+              ),
+              onMapReady: () {
+                _ready = true;
+                _fitRouteCamera();
+              },
+              onTap: (TapPosition _, LatLng latLng) {
+                if (_isDrawingRoute) {
+                  _previewDebounce?.cancel();
+                  setState(() {
+                    _isDrawingRoute = false;
+                    _rubberBandEnd = null;
+                    _previewRoadPoints = null;
+                  });
+                  widget.onToChanged?.call(latLng);
+                  widget.onSelectPin?.call('to');
+                  widget.onMapTap?.call(latLng);
+                  return;
+                }
+                if (widget.selectionMode == 'from') {
+                  widget.onFromChanged?.call(latLng);
+                  widget.onSelectionModeChanged?.call('to');
+                  widget.onSelectPin?.call('from');
+                  setState(() {
+                    _isDrawingRoute = true;
+                    _rubberBandEnd = latLng;
+                    _previewRoadPoints = null;
+                  });
+                } else {
+                  widget.onToChanged?.call(latLng);
+                  widget.onSelectPin?.call('to');
+                }
+                widget.onMapTap?.call(latLng);
+              },
             ),
-            initialZoom: 12.2,
-            minZoom: 5.5,
-            maxZoom: 17.5,
-            cameraConstraint: CameraConstraint.contain(bounds: _omanBounds),
-            onMapReady: () {
-              _ready = true;
-              _fitRouteCamera();
-            },
-            onTap: (TapPosition _, LatLng latLng) {
-              widget.onMapTap?.call(latLng);
-            },
-          ),
-          children: <Widget>[
-            TileLayer(
-              urlTemplate:
-                  'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.treends.delivery_portal',
-              maxNativeZoom: 19,
-            ),
-            PolylineLayer(polylines: <Polyline>[
-                // ignore: prefer_const_constructors
-                Polyline(points: polyPoints,
-                  strokeWidth: isFallback ? 3.0 : 4.5,
-                  color: isFallback ? AppPalette.navy : AppPalette.blue,
-                  pattern: isFallback
-                      ? StrokePattern.dashed(segments: <double>[8, 7])
+            children: <Widget>[
+              ColorFiltered(
+                colorFilter: const ColorFilter.matrix(<double>[
+                  0.92, 0, 0, 0, -4,
+                  0, 0.94, 0, 0, -2,
+                  0, 0, 0.98, 0, 4,
+                  0, 0, 0, 1, 0,
+                ]),
+                child: TileLayer(
+                  urlTemplate:
+                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                  userAgentPackageName: 'com.treends.delivery_portal',
+                  maxNativeZoom: 19,
+                ),
+              ),
+              PolylineLayer(
+                polylines: <Polyline>[
+                  Polyline(
+                    points: polyPoints,
+                    strokeWidth: isFallback ? 5.0 : 6.5,
+                    color: Colors.white.withValues(alpha: 0.9),
+                  ),
+                  Polyline(
+                    points: polyPoints,
+                    strokeWidth: isFallback ? 3.2 : 4.5,
+                    color: isFallback ? AppPalette.navy : AppPalette.blue,
+                    // ignore: prefer_const_constructors
+                    pattern: isFallback
+                        ? StrokePattern.dashed(segments: <double>[8, 7])
+                        : const StrokePattern.solid(),
+                  ),
+                  if (_isDrawingRoute && _rubberBandEnd != null) ...<Polyline>[
+                    Polyline(
+                      points: _previewRoadPoints ??
+                          <LatLng>[effectiveFrom, _rubberBandEnd!],
+                      strokeWidth: 6.0,
+                      color: Colors.white.withValues(alpha: 0.92),
+                    ),
+                    Polyline(
+                      points: _previewRoadPoints ??
+                          <LatLng>[effectiveFrom, _rubberBandEnd!],
+                      strokeWidth: 3.6,
+                      color: const Color(0xFFF59E0B),
                       // ignore: prefer_const_constructors
-                      : StrokePattern.solid(),
-                ),
-              ],
-            ),
-            MarkerLayer(
-              markers: <Marker>[
-                ...widget.branches.map(
-                  (OmanBranchPin branch) => Marker(
-                    point: branch.point,
-                    width: 68,
-                    height: 50,
-                    child: GestureDetector(
-                      onTap: () => widget.onSelectBranch?.call(branch.id),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Container(
-                            width: branch.isSelected ? 30 : 26,
-                            height: branch.isSelected ? 30 : 26,
-                            decoration: BoxDecoration(
-                              color: branch.color,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: Colors.white,
-                                width: branch.isSelected ? 2.5 : 1.5,
-                              ),
-                              boxShadow: const <BoxShadow>[
-                                BoxShadow(
-                                  color: Color(0x330A1434),
-                                  blurRadius: 8,
-                                  offset: Offset(0, 3),
+                      pattern: StrokePattern.dashed(segments: <double>[10, 6]),
+                    ),
+                  ],
+                ],
+              ),
+              MarkerLayer(
+                markers: <Marker>[
+                  ...widget.branches.map((OmanBranchPin branch) {
+                    final String pinId = 'branch:${branch.id}';
+                    final LatLng point = _effectivePoint(pinId, branch.point);
+                    final bool selected =
+                        branch.isSelected ||
+                        widget.selectedPinId == pinId ||
+                        _draggingPinId == pinId;
+                    return Marker(
+                      point: point,
+                      width: 72,
+                      height: 54,
+                      child: GestureDetector(
+                        onTap: () {
+                          widget.onSelectPin?.call(pinId);
+                          widget.onSelectBranch?.call(branch.id);
+                        },
+                        onPanStart: (_) => _startDrag(pinId, branch.point),
+                        onPanUpdate: _updateDrag,
+                        onPanEnd: (_) => _endDrag(),
+                        onPanCancel: _endDrag,
+                        child: AnimatedScale(
+                          scale: selected ? 1.1 : 1.0,
+                          duration: const Duration(milliseconds: 140),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Container(
+                                width: selected ? 30 : 26,
+                                height: selected ? 30 : 26,
+                                decoration: BoxDecoration(
+                                  color: branch.color,
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: selected
+                                        ? const Color(0xFFF59E0B)
+                                        : Colors.white,
+                                    width: selected ? 2.6 : 1.6,
+                                  ),
+                                  boxShadow: const <BoxShadow>[
+                                    BoxShadow(
+                                      color: Color(0x3D0A1434),
+                                      blurRadius: 8,
+                                      offset: Offset(0, 3),
+                                    ),
+                                  ],
                                 ),
-                              ],
-                            ),
-                            alignment: Alignment.center,
-                            child: Text(
-                              branch.code,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
+                                alignment: Alignment.center,
+                                child: Text(
+                                  branch.code,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 5,
-                              vertical: 1,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.94),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              '${branch.distanceKm.toStringAsFixed(1)} km',
-                              style: const TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w700,
-                                color: AppPalette.navy,
+                              const SizedBox(height: 2),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 1,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(6),
+                                  border: Border.all(
+                                    color: selected
+                                        ? AppPalette.navy
+                                        : const Color(0xFFCBD5E1),
+                                  ),
+                                ),
+                                child: Text(
+                                  '${branch.distanceKm.toStringAsFixed(1)} km',
+                                  style: const TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppPalette.navy,
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                Marker(
-                  point: widget.fromPoint,
-                  width: 72,
-                  height: 36,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppPalette.navy,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: Colors.white, width: 2),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      widget.fromLabel,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ),
-                Marker(
-                  point: widget.toPoint,
-                  width: 40,
-                  height: 40,
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: AppPalette.blue,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 2.5),
-                      boxShadow: const <BoxShadow>[
-                        BoxShadow(
-                          color: Color(0x3D1E63E9),
-                          blurRadius: 10,
-                          offset: Offset(0, 4),
                         ),
-                      ],
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      widget.toLabel,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
+                      ),
+                    );
+                  }),
+                  Marker(
+                    point: effectiveFrom,
+                    width: 82,
+                    height: 44,
+                    alignment: Alignment.topCenter,
+                    child: GestureDetector(
+                      onTap: () {
+                        widget.onSelectionModeChanged?.call('from');
+                        widget.onSelectPin?.call('from');
+                      },
+                      onPanStart: (_) => _startDrag('from', widget.fromPoint),
+                      onPanUpdate: _updateDrag,
+                      onPanEnd: (_) => _endDrag(),
+                      onPanCancel: _endDrag,
+                      child: AnimatedScale(
+                        scale: fromSelected ? 1.1 : 1.0,
+                        duration: const Duration(milliseconds: 140),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppPalette.navy,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: fromSelected
+                                  ? const Color(0xFFF59E0B)
+                                  : Colors.white,
+                              width: fromSelected ? 2.6 : 2.0,
+                            ),
+                            boxShadow: const <BoxShadow>[
+                              BoxShadow(
+                                color: Color(0x400A1434),
+                                blurRadius: 10,
+                                offset: Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            widget.fromLabel,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
-          ],
+                  Marker(
+                    point: effectiveTo,
+                    width: 44,
+                    height: 44,
+                    child: GestureDetector(
+                      onTap: () {
+                        widget.onSelectionModeChanged?.call('to');
+                        widget.onSelectPin?.call('to');
+                      },
+                      onPanStart: (_) => _startDrag('to', widget.toPoint),
+                      onPanUpdate: _updateDrag,
+                      onPanEnd: (_) => _endDrag(),
+                      onPanCancel: _endDrag,
+                      child: AnimatedScale(
+                        scale: toSelected ? 1.12 : 1.0,
+                        duration: const Duration(milliseconds: 140),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: AppPalette.blue,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: toSelected
+                                  ? const Color(0xFFF59E0B)
+                                  : Colors.white,
+                              width: toSelected ? 3.0 : 2.5,
+                            ),
+                            boxShadow: const <BoxShadow>[
+                              BoxShadow(
+                                color: Color(0x441E63E9),
+                                blurRadius: 10,
+                                offset: Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            widget.toLabel,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
         Positioned(
           left: 14,
@@ -393,14 +632,14 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                 icon: Icons.add,
                 onTap: () => _zoomBy(1.0),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               _MapControlButton(
                 icon: Icons.remove,
                 onTap: () => _zoomBy(-1.0),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               _MapControlButton(
-                icon: Icons.fit_screen_outlined,
+                icon: Icons.my_location,
                 onTap: _fitRouteCamera,
               ),
             ],
@@ -420,19 +659,16 @@ class _MapControlButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppPalette.surface,
-      elevation: 2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: AppPalette.line),
-      ),
+      color: Colors.white,
+      elevation: 3,
+      shape: const CircleBorder(),
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        customBorder: const CircleBorder(),
         onTap: onTap,
         child: SizedBox(
-          width: 34,
-          height: 34,
-          child: Icon(icon, size: 18, color: AppPalette.navy),
+          width: 38,
+          height: 38,
+          child: Icon(icon, size: 19, color: AppPalette.navy),
         ),
       ),
     );
