@@ -1,0 +1,38 @@
+enum ShipmentDirection {
+  sent,
+  received,
+}
+
+class ShipmentEntity {
+  const ShipmentEntity({
+    required this.trackingNumber,
+    required this.direction,
+    required this.statusKey,
+    required this.stepIndex,
+    required this.fromCity,
+    required this.toCity,
+    required this.carrier,
+    required this.priceOmr,
+    required this.dateLabel,
+    required this.recipient,
+    required this.contents,
+    required this.pickupBranch,
+    this.paidBySender = true,
+  });
+
+  final String trackingNumber;
+  final ShipmentDirection direction;
+  final String statusKey;
+  final int stepIndex;
+  final String fromCity;
+  final String toCity;
+  final String carrier;
+  final double priceOmr;
+  final String dateLabel;
+  final String recipient;
+  final String contents;
+  final String pickupBranch;
+  final bool paidBySender;
+
+  bool get isInProgress => statusKey != 'delivered';
+}

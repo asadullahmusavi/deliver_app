@@ -1,0 +1,31 @@
+name: delivery_portal
+description: Treends / Masar bilingual (EN/AR) API-driven shipping and logistics portal.
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  dio: ^5.7.0
+  flutter_secure_storage: ^9.2.2
+  intl: ^0.20.3
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
+  http: ^1.7.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  generate: false
+  assets:
+    - assets/translations/en.json
+    - assets/translations/ar.json
