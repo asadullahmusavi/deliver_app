@@ -44,8 +44,15 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final loc = widget.loc;
     final dark = index == 1;
+    void openBranches() => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => BranchesScreen(repository: branches, loc: loc),
+        ));
     final pages = [
       NewShipmentScreen(
+          openBranches: openBranches,
+          openAi: () => select(1),
           client: widget.client,
           loc: loc,
           branches: branches,
@@ -62,11 +69,7 @@ class _AppShellState extends State<AppShell> {
     final header = PortalHeader(
       loc: loc,
       dark: dark,
-      branches: () => Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-            builder: (_) => BranchesScreen(repository: branches, loc: loc),
-          )),
+      branches: openBranches,
       logout: () async {
         if (await widget.logout()) return;
         if (context.mounted) {

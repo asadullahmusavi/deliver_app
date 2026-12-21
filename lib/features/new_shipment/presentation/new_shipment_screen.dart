@@ -20,7 +20,10 @@ class NewShipmentScreen extends StatefulWidget {
       required this.loc,
       required this.branches,
       required this.shipments,
+      required this.openAi,
+      required this.openBranches,
       super.key});
+  final VoidCallback openAi, openBranches;
   final ShipmentsRepository shipments;
   final ApiClient client;
   final AppLocaleController loc;
@@ -55,14 +58,16 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   @override
   Widget build(BuildContext context) {
     final loc = widget.loc;
-    if (AppEnv.demo) return DemoPlanner(loc, widget.shipments);
+    if (AppEnv.demo) {
+      return DemoPlanner(loc, widget.shipments,
+          openAi: widget.openAi, openBranches: widget.openBranches);
+    }
     final tr = loc.tr;
     return ListenableBuilder(
       listenable: Listenable.merge([model, branches]),
       builder: (context, _) => PlannerLayout(
         expanded: expanded,
         onExpand: (value) => setState(() => expanded = value),
-        promo: const SizedBox.shrink(),
         map: (insets) => AbsorbPointer(
           absorbing: model.busy,
           child: OmanRouteMap(
@@ -86,7 +91,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
             onRouteComputed: (result) => setState(() => route = result),
           ),
         ),
-        content: (inlineFooter) => ListView(
+        content: (inlineFooter, _) => ListView(
           padding: EdgeInsets.fromLTRB(18, 16, 18, inlineFooter ? 110 : 20),
           children: [
             Text(tr('route_title'),

@@ -5,6 +5,7 @@ import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../../shared/widgets/oman_route_map.dart';
 import '../../../shared/widgets/portal_brand.dart';
+import '../../engagement/presentation/merchant_signup.dart';
 import '../../shipments/domain/shipments_repository.dart';
 import '../../shipments/presentation/tracking_field.dart';
 import '../domain/order_draft.dart';
@@ -14,9 +15,12 @@ import 'order_review.dart';
 import 'place_picker.dart';
 import 'planner_layout.dart';
 import 'route_editor.dart';
+import 'shipment_announcements.dart';
 
 class DemoPlanner extends StatefulWidget {
-  const DemoPlanner(this.loc, this.repository, {super.key});
+  const DemoPlanner(this.loc, this.repository,
+      {required this.openBranches, required this.openAi, super.key});
+  final VoidCallback openBranches, openAi;
   final AppLocaleController loc;
   final ShipmentsRepository repository;
 
@@ -96,6 +100,47 @@ class _DemoPlannerState extends State<DemoPlanner> {
     if (mounted) setState(() {});
   }
 
+  void openAnnouncement(Announcement item) {
+    final loc = widget.loc;
+    switch (item) {
+      case Announcement.start:
+      case Announcement.vip:
+        // Sample routes are offered only while the current destination is blank.
+        if (item == Announcement.vip) {
+          basket.current
+            ..pickup = true
+            ..carrier = 'Genakom VIP';
+        }
+        destination(const LatLng(23.613, 58.484), loc.tr('qurum'));
+      case Announcement.merchant:
+        showMerchantSignup(context, loc);
+      case Announcement.ai:
+        widget.openAi();
+      case Announcement.partners:
+        widget.openBranches();
+      case Announcement.charity:
+      case Announcement.rewards:
+        showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+                  insetPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
+                  scrollable: true,
+                  title: Text(loc.tr(item.label)),
+                  content: SizedBox(
+                      width: 380,
+                      child: item == Announcement.rewards
+                          ? RewardsCard(loc)
+                          : Text(loc.tr('notice_charity_info'))),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: Text(loc.tr('close')))
+                  ],
+                ));
+    }
+  }
+
   void reveal() {
     setState(() => expanded = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -118,10 +163,10 @@ class _DemoPlannerState extends State<DemoPlanner> {
         ? null
         : ReviewBar(widget.loc, basket,
             basket.orders.any((o) => o.destination == origin), review);
-    final promo = RoutePromo(tr('try_route'), tr('route_subtitle'),
-        () => destination(const LatLng(23.613, 58.484), tr('qurum')));
     return PlannerLayout(
-      promo: promo,
+      promo: point == null && !movingOrigin
+          ? ShipmentAnnouncements(widget.loc, openAnnouncement)
+          : null,
       expanded: expanded,
       onExpand: (value) => setState(() => expanded = value),
       footer: footer,
@@ -146,12 +191,13 @@ class _DemoPlannerState extends State<DemoPlanner> {
             : const [],
         onSelectBranch: (name) => setState(() => order.carrier = name),
       ),
-      content: (inlineFooter) => SingleChildScrollView(
+      content: (inlineFooter, inlinePromo) => SingleChildScrollView(
         controller: panel,
         padding:
             EdgeInsets.fromLTRB(18, wide ? 18 : 0, 18, inlineFooter ? 110 : 20),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (inlinePromo != null) ...[inlinePromo, const SizedBox(height: 12)],
           if (wide) ...[
             _DonationBanner(widget.loc),
             const SizedBox(height: 16),
@@ -206,8 +252,6 @@ class _DemoPlannerState extends State<DemoPlanner> {
           if (inlineFooter && footer != null) footer,
           if (!wide) ...[
             const SizedBox(height: 18),
-            if (point == null) promo,
-            const SizedBox(height: 16),
             TrackingField(repository: widget.repository, loc: widget.loc),
           ],
           RewardsCard(widget.loc),
