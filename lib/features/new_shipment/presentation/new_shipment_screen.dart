@@ -9,6 +9,8 @@ import '../../branches/data/branches_repository_impl.dart';
 import '../../shipments/domain/shipments_repository.dart';
 import '../../../core/config/env.dart';
 import 'demo_planner.dart';
+import 'planner_layout.dart';
+import '../../../core/theme/portal_style.dart';
 import 'new_shipment_controller.dart';
 
 class NewShipmentScreen extends StatefulWidget {
@@ -26,6 +28,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   late final model = NewShipmentController(widget.client);
   final branches = LoadState<List<String>>();
   String pin = 'to';
+  bool expanded = false;
   OmanRouteResult? route;
 
   @override
@@ -50,56 +53,56 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     final tr = loc.tr;
     return ListenableBuilder(
       listenable: Listenable.merge([model, branches]),
-      builder: (context, _) => ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
-        children: [
-          Text(tr('route_title'), style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 6),
-          Text(tr('map_help')),
-          const SizedBox(height: 12),
-          Wrap(spacing: 8, children: [
-            for (final key in ['from', 'to'])
-              ChoiceChip(
-                label: Text(tr('${key}_label')),
-                selected: pin == key,
-                onSelected: (_) => setState(() => pin = key),
-              ),
-          ]),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 280,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: AbsorbPointer(
-                absorbing: model.busy,
-                child: OmanRouteMap(
-                  fromPoint: model.from,
-                  toPoint: model.to,
-                  fromLabel: tr('from_label'),
-                  toLabel: tr('to_label'),
-                  selectionMode: pin,
-                  selectedPinId: pin,
-                  onFromChanged: (point) {
-                    if (model.from != point) route = null;
-                    pin = 'to';
-                    model.update(origin: point);
-                  },
-                  onToChanged: (point) {
-                    if (model.to != point) route = null;
-                    model.update(destination: point);
-                  },
-                  onRouteComputed: (result) => setState(() => route = result),
+      builder: (context, _) => PlannerLayout(
+        expanded: expanded,
+        onExpand: (value) => setState(() => expanded = value),
+        promo: const SizedBox.shrink(),
+        map: (insets) => AbsorbPointer(
+          absorbing: model.busy,
+          child: OmanRouteMap(
+            insets: insets,
+            fromPoint: model.from,
+            toPoint: model.to,
+            fromLabel: tr('from_label'),
+            toLabel: tr('to_label'),
+            selectionMode: pin,
+            selectedPinId: pin,
+            onSelectionModeChanged: (value) => setState(() => pin = value),
+            onFromChanged: (point) {
+              if (model.from != point) route = null;
+              pin = 'to';
+              model.update(origin: point);
+            },
+            onToChanged: (point) {
+              if (model.to != point) route = null;
+              model.update(destination: point);
+            },
+            onRouteComputed: (result) => setState(() => route = result),
+          ),
+        ),
+        content: (inlineFooter) => ListView(
+          padding: EdgeInsets.fromLTRB(18, 16, 18, inlineFooter ? 110 : 20),
+          children: [
+            Text(tr('route_title'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 12),
+            for (final stop in ['from', 'to'])
+              Card(
+                color: pin == stop ? const Color(0xFFEEF4FF) : Colors.white,
+                child: ListTile(
+                  leading: Icon(stop == 'from' ? Icons.home_outlined : Icons.location_on_outlined,
+                      color: pin == stop ? PortalStyle.blue : PortalStyle.ink),
+                  title: Text(tr('${stop}_label')),
+                  subtitle: Text(NewShipmentController.coordinates(stop == 'from' ? model.from : model.to),
+                      textDirection: TextDirection.ltr),
+                  onTap: () => setState(() { pin = stop; expanded = false; }),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text('${tr('from_label')}  ${NewShipmentController.coordinates(model.from)}'),
-          Text('${tr('to_label')}  ${NewShipmentController.coordinates(model.to)}'),
-          if (route != null)
-            Text('${tr(route!.isEstimated ? 'estimate' : 'road')} · '
-                '${route!.distanceKm.toStringAsFixed(1)} ${tr('km')}'),
-          const SizedBox(height: 16),
+            const SizedBox(height: 12),
+            if (route != null)
+              Text('${tr(route!.isEstimated ? 'estimate' : 'road')} · '
+                  '${route!.distanceKm.toStringAsFixed(1)} ${tr('km')}'),
+            Text(tr('map_help'), style: const TextStyle(fontSize: 12, color: PortalStyle.muted)),
+            const SizedBox(height: 16),
           if (branches.busy)
             const LinearProgressIndicator()
           else if (branches.failed)
@@ -161,6 +164,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
               )),
           ],
         ],
+        ),
       ),
     );
   }

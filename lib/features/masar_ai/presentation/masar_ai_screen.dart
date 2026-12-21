@@ -137,7 +137,7 @@ class _Composer extends StatelessWidget {
         tooltip: loc.tr('search_by_name'), icon: const Icon(Icons.place_outlined, color: Color(0xFFACCCFF)),
         onPressed: busy ? null : () async {
           final place = await showDialog<Place>(context: context, builder: (_) => PlacePicker(loc, false));
-          if (context.mounted && place != null) input.text = '${input.text} ${place.name}'.trim();
+          if (context.mounted && place != null) { input.text = '${input.text} ${place.name}'.trim(); }
         },
       ),
       Expanded(child: TextField(

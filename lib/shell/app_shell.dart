@@ -1,6 +1,5 @@
 import 'floating_dock.dart';
 import 'package:flutter/material.dart';
-import '../core/config/env.dart';
 import '../core/localization/app_locale_controller.dart';
 import '../core/network/api_client.dart';
 import '../features/branches/data/branches_repository_impl.dart';
@@ -47,7 +46,7 @@ class _AppShellState extends State<AppShell> {
       ShipmentsScreen(repository: shipments, loc: loc, onNew: () => select(0)),
     ];
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
-    final overlay = AppEnv.demo && index == 0;
+    final overlay = index == 0;
     final size = MediaQuery.sizeOf(context);
     final wide = overlay && PortalStyle.sidePanel(size);
     final compact = size.width < 600;
@@ -77,7 +76,7 @@ class _AppShellState extends State<AppShell> {
         IndexedStack(index: index, children: [
           for (int i = 0; i < pages.length; i++)
             TickerMode(enabled: index == i, child: Padding(
-              padding: EdgeInsets.only(top: i == 0 && AppEnv.demo ? 0 : PortalStyle.header),
+              padding: EdgeInsets.only(top: i == 0 ? 0 : PortalStyle.header),
               child: visited.contains(i) ? pages[i] : const SizedBox.shrink(),
             )),
         ]),

@@ -96,7 +96,7 @@ class _DemoPlannerState extends State<DemoPlanner> {
     setState(() => expanded = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final target = offers.currentContext;
-      if (target != null) Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 260));
+      if (target != null) { Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 260)); }
     });
   }
 
@@ -159,7 +159,7 @@ class _DemoPlannerState extends State<DemoPlanner> {
           if (point != null)
             CarrierPanel(widget.loc, order, (branch) => setState(() {
               order.pickup = branch;
-              if (!branch && order.carrier == 'Genakom VIP') order.carrier = 'Daleeli';
+              if (!branch && order.carrier == 'Genakom VIP') { order.carrier = 'Daleeli'; }
             }), (carrier) => setState(() => order.carrier = carrier), key: offers),
           if (inlineFooter && footer != null) footer,
           if (!wide) ...[

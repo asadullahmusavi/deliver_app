@@ -49,7 +49,10 @@ class PlannerLayout extends StatelessWidget {
                 GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onExpand(!expanded),
-                  onVerticalDragEnd: (event) => onExpand((event.primaryVelocity ?? 0) < 0),
+                  onVerticalDragEnd: (event) {
+                    final velocity = event.primaryVelocity ?? 0;
+                    onExpand(velocity.abs() < 40 ? !expanded : velocity < 0);
+                  },
                   child: Semantics(button: true, label: MaterialLocalizations.of(context).showMenuTooltip,
                     child: Center(child: expanded
                       ? const SizedBox(height: 34, child: Icon(Icons.keyboard_arrow_down_rounded, color: PortalStyle.muted))
