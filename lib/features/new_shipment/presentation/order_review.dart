@@ -48,7 +48,7 @@ class _OrderReviewState extends State<OrderReview> {
         leading: const Icon(Icons.home_outlined),
         title: Text(widget.origin),
         subtitle: Text(
-            '${basket.orders.length} ${tr('orders')} · ${tr('each_shipment_bonus')}'),
+            '${tr('orders')}: ${basket.orders.length} · ${tr('each_shipment_bonus')}'),
       )),
       for (int i = 0; i < basket.orders.length; i++)
         _Recipient(basket.orders[i], widget.loc, () => setState(() {}), i + 1),
