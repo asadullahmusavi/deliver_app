@@ -1,35 +1,38 @@
+import '../../../core/error/app_exception.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
-import 'shipment_dto.dart';
+import '../../../core/network/response_list.dart';
 import '../domain/shipment_entity.dart';
+import 'shipment_dto.dart';
 
 class ShipmentsApi {
   ShipmentsApi(this._apiClient);
-
   final ApiClient _apiClient;
 
-  Future<List<ShipmentEntity>> fetchShipments() async {
-    final Map<String, dynamic> response =
-        await _apiClient.getJson(ApiEndpoints.shipments);
-    final Object? items = response['items'] ?? response['data'];
-    if (items is! List<dynamic>) {
-      return const <ShipmentEntity>[];
+  ShipmentEntity _parse(dynamic item) {
+    if (item is Map<String, dynamic>) {
+      final entity = ShipmentDto.fromJson(item);
+      if (entity.trackingNumber.trim().isNotEmpty) return entity;
     }
-    return items
-        .whereType<Map<String, dynamic>>()
-        .map(ShipmentDto.fromJson)
-        .toList();
+    throw const AppException(message: 'Invalid shipment');
+  }
+
+  Future<List<ShipmentEntity>> fetchShipments() async {
+    final json = await _apiClient.getJson(ApiEndpoints.shipments);
+    return responseList(json, 'shipments').map(_parse).toList();
   }
 
   Future<ShipmentEntity?> trackShipment(String trackingNumber) async {
-    final Map<String, dynamic> response = await _apiClient.getJson(
-      ApiEndpoints.trackShipment,
-      queryParameters: <String, dynamic>{'tracking_number': trackingNumber},
-    );
-    final Object? item = response['shipment'] ?? response['data'];
-    if (item is Map<String, dynamic>) {
-      return ShipmentDto.fromJson(item);
+    try {
+      final json = await _apiClient.getJson(
+        ApiEndpoints.trackShipment,
+        queryParameters: {'tracking_number': trackingNumber},
+      );
+      final item = json['shipment'] ?? json['data'];
+      return item == null ? null : _parse(item);
+    } on AppException catch (error) {
+      if (error.statusCode == 404) return null;
+      rethrow;
     }
-    return null;
   }
 }

@@ -23,6 +23,8 @@ class ApiClient {
 
   final Dio _dio;
 
+  void close() => _dio.close(force: true);
+
   Future<Map<String, dynamic>> getJson(
     String path, {
     Map<String, dynamic>? queryParameters,

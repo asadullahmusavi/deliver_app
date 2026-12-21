@@ -11,11 +11,21 @@ class ShipmentDto {
         ? ShipmentDirection.received
         : ShipmentDirection.sent;
 
+    final paid = json['paid_by_sender'];
+    final status = (json['status_key'] ?? json['status'] ?? 'unknown')
+        .toString().trim().toLowerCase();
+    const steps = {
+      'created': 0,
+      'picked_up': 1,
+      'in_transit': 2,
+      'ready_at_branch': 3,
+      'delivered': 4,
+    };
     return ShipmentEntity(
       trackingNumber: (json['tracking_number'] ?? json['id'] ?? '').toString(),
       direction: direction,
-      statusKey: (json['status_key'] ?? json['status'] ?? 'in_transit').toString(),
-      stepIndex: AppFormatters.parseInt(json['step_index'], fallback: 2),
+      statusKey: status,
+      stepIndex: AppFormatters.parseInt(json['step_index'], fallback: steps[status] ?? -1),
       fromCity: (json['from_city'] ?? json['origin'] ?? '').toString(),
       toCity: (json['to_city'] ?? json['destination'] ?? '').toString(),
       carrier: (json['carrier'] ?? 'Masar').toString(),
@@ -24,7 +34,7 @@ class ShipmentDto {
       recipient: (json['recipient'] ?? '').toString(),
       contents: (json['contents'] ?? '').toString(),
       pickupBranch: (json['pickup_branch'] ?? json['branch'] ?? '').toString(),
-      paidBySender: json['paid_by_sender'] as bool? ?? true,
+      paidBySender: paid == true || paid == 1 || paid == '1' || paid == 'true',
     );
   }
 }

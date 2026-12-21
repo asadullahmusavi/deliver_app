@@ -1,21 +1,25 @@
+import '../../../core/config/env.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/response_list.dart';
 
 class BranchesRepositoryImpl {
-  BranchesRepositoryImpl(this._apiClient);
-
-  final ApiClient _apiClient;
+  BranchesRepositoryImpl(this._client);
+  final ApiClient _client;
 
   Future<List<String>> fetchBranches() async {
-    try {
-      await _apiClient.getJson(ApiEndpoints.branches);
-    } catch (_) {
-      // Demo fallback.
+    if (AppEnv.demo) {
+      return const [
+        'Al Khuwair Flagship Hub · Muscat',
+        'Sohar Main Hub · Sohar',
+        'Salalah Al Saadah Branch · Salalah',
+        'Nizwa Firq Hub · Nizwa',
+        'Sur Center · Sur',
+      ];
     }
-    return const <String>[
-      'Al Khuwair Flagship Hub · Muscat',
-      'Sohar Main Hub · Sohar',
-      'Salalah Al Saadah Branch · Salalah',
-    ];
+    final json = await _client.getJson(ApiEndpoints.branches);
+    return responseList(json, 'branches')
+        .map((item) => displayLine(item, const ['name', 'city']))
+        .toList();
   }
 }

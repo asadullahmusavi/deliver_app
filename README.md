@@ -1,17 +1,35 @@
-# delivery_portal
+# Delivery Portal
 
-A new Flutter project.
+Treends / Masar is a bilingual Flutter app for Android and web. The repository does not contain an iOS runner.
 
-## Getting Started
+## Run and verify
 
-This project is a starting point for a Flutter application.
+Use a Flutter installation compatible with pubspec.lock (Flutter 3.47+, Dart 3.13+).
 
-A few resources to get you started if this is your first Flutter project:
+```sh
+flutter pub get
+flutter analyze
+flutter test
+flutter run
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+With no API_BASE_URL the app opens a labeled preview. Try MSR-2612-4710. Shipments, branches and quotes use samples. The draft editor previews input locally. Opening the route planner loads OpenStreetMap tiles and sends coordinates to the public OSRM router. Use sample locations for testing.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Live API assumptions
+
+Pass --dart-define=API_BASE_URL=https://your-host.example/v1 at build or run time with your actual HTTPS service. This enables the sign-in screen and disables sample records. The following paths come from the mobile client and need verification against the deployed service.
+
+| Method | Path | Expected response |
+| --- | --- | --- |
+| POST | /auth/login | token or access_token string for identifier and password |
+| GET | /shipments | shipments array with tracking_number, status, direction, from_city, to_city, price_omr and detail fields |
+| GET | /shipments/track | shipment or data object for tracking_number, null or 404 for no match |
+| GET | /branches | branches array of names or objects with name and city |
+| POST | /ai/compose-orders | drafts array of strings or recipient, city and contents objects for prompt |
+| POST | /shipments/quotes | quotes array with carrier, price_omr and eta_hours for from, to, branch, branch_pickup, orders and sort |
+
+Lists also accept items or data wrappers. Quotes send decimal coordinate pairs as strings. A selected branch is a label, not a verified geocoded destination. Picking it does not reposition the map. This client previews quotes only. There is no verified booking, payment, cancellation, reward or account registration contract. Session restoration checks local token presence. Sign out and sign in again if the service rejects an expired token.
+
+## Android release
+
+Replace the example application ID before distribution. Provide an untracked android/key.properties with storeFile (absolute path), storePassword, keyAlias and keyPassword. Without it release outputs are unsigned. Never commit keys or passwords. Test a signed release on a physical device before distribution.

@@ -1,5 +1,4 @@
 import '../../../core/config/env.dart';
-import '../../../core/error/app_exception.dart';
 import '../domain/shipment_entity.dart';
 import '../domain/shipments_repository.dart';
 import 'shipments_api.dart';
@@ -57,45 +56,19 @@ class ShipmentsRepositoryImpl implements ShipmentsRepository {
 
   @override
   Future<List<ShipmentEntity>> fetchShipments() async {
-    try {
-      final List<ShipmentEntity> remote = await _api.fetchShipments();
-      if (remote.isNotEmpty) {
-        return remote;
-      }
-      return AppEnv.useDemoFallback ? _demoShipments : const <ShipmentEntity>[];
-    } on AppException {
-      if (!AppEnv.useDemoFallback) {
-        rethrow;
-      }
-      return _demoShipments;
-    }
+    if (AppEnv.demo) return _demoShipments;
+    return _api.fetchShipments();
   }
 
   @override
   Future<ShipmentEntity?> trackShipment(String trackingNumber) async {
-    final String normalized = trackingNumber.trim().toUpperCase();
-    if (normalized.isEmpty) {
-      return null;
-    }
-    try {
-      final ShipmentEntity? remote = await _api.trackShipment(normalized);
-      if (remote != null) {
-        return remote;
-      }
-    } on AppException {
-      if (!AppEnv.useDemoFallback) {
-        rethrow;
-      }
-    }
+    final code = trackingNumber.trim().toUpperCase();
+    if (code.isEmpty) return null;
+    if (!AppEnv.demo) return _api.trackShipment(code);
 
-    if (!AppEnv.useDemoFallback) {
-      return null;
-    }
-
-    for (final ShipmentEntity item in _demoShipments) {
-      if (item.trackingNumber.toUpperCase() == normalized) {
-        return item;
-      }
+    String normalize(String value) => value.replaceAll(RegExp('[^A-Z0-9]'), '');
+    for (final item in _demoShipments) {
+      if (normalize(item.trackingNumber) == normalize(code)) return item;
     }
     return null;
   }

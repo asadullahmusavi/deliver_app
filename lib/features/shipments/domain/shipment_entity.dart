@@ -34,5 +34,5 @@ class ShipmentEntity {
   final String pickupBranch;
   final bool paidBySender;
 
-  bool get isInProgress => statusKey != 'delivered';
+  bool get isInProgress => !const {'delivered', 'cancelled', 'canceled', 'returned', 'failed', 'unknown'}.contains(statusKey);
 }

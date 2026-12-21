@@ -1,150 +1,65 @@
-import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
+import '../../../core/config/env.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/response_list.dart';
+import '../../../core/utils/load_state.dart';
+import '../domain/carrier_quote.dart';
 
-enum QuoteSortMode { cheapest, fastest }
+class NewShipmentController extends LoadState<List<CarrierQuote>> {
+  NewShipmentController(this._client);
+  final ApiClient _client;
+  LatLng from = const LatLng(23.5880, 58.3829);
+  LatLng to = const LatLng(24.3470, 56.7085);
+  int orders = 1;
+  String? branch;
+  bool fastest = false;
 
-class QuoteOption {
-  const QuoteOption({
-    required this.carrier,
-    required this.priceOmr,
-    required this.etaLabel,
-  });
+  static String coordinates(LatLng point) =>
+      '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
 
-  final String carrier;
-  final double priceOmr;
-  final String etaLabel;
-}
+  void update({LatLng? origin, LatLng? destination, int? count}) {
+    if (busy) return;
+    from = origin ?? from;
+    to = destination ?? to;
+    orders = count == null || count < 1 ? orders : count;
+    data = null;
+    failed = false;
+    notifyListeners();
+  }
 
-class NewShipmentController extends ChangeNotifier {
-  NewShipmentController(this._apiClient);
+  void chooseBranch(String? value) {
+    if (busy) return;
+    branch = value;
+    update();
+  }
 
-  final ApiClient _apiClient;
+  void sort(bool byTime) {
+    fastest = byTime;
+    data?.sort(fastest ? CarrierQuote.byTime : CarrierQuote.byPrice);
+    notifyListeners();
+  }
 
-  static const List<String> omanBranches = <String>[
-    'Al Khuwair Flagship Hub · Muscat',
-    'Sohar Main Hub · Sohar',
-    'Salalah Al Saadah Branch · Salalah',
-    'Nizwa Firq Hub · Nizwa',
-    'Sur Center · Sur',
-  ];
-
-  String pickupAddress = 'Muscat - Al Khuwair';
-  String destinationAddress = 'Sohar - Falaj Al Qabail';
-  String selectedBranch = omanBranches.first;
-  String recipientName = 'Tariq Al Hinai';
-  String contentsSummary = 'Parcel box';
-  bool branchPickup = true;
-  int orderCount = 1;
-  QuoteSortMode sortMode = QuoteSortMode.cheapest;
-  bool isLoading = false;
-  String? lastConfirmedMessage;
-
-  List<QuoteOption> get quotes {
-    final double base = branchPickup ? 1.85 : 2.45;
-    final double perOrder = 0.65 * orderCount;
-    final List<QuoteOption> list = <QuoteOption>[
-      QuoteOption(
-        carrier: 'Genakom',
-        priceOmr: base + perOrder,
-        etaLabel: '1–2 days',
-      ),
-      QuoteOption(
-        carrier: 'Asyad',
-        priceOmr: base + perOrder + 0.55,
-        etaLabel: 'Same/Next day',
-      ),
-      QuoteOption(
-        carrier: 'Wasalli',
-        priceOmr: base + perOrder + 0.25,
-        etaLabel: '1–2 days',
-      ),
-    ];
-    if (sortMode == QuoteSortMode.cheapest) {
-      list.sort((QuoteOption a, QuoteOption b) => a.priceOmr.compareTo(b.priceOmr));
+  Future<void> compare() => run(() async {
+    final List<CarrierQuote> quotes;
+    if (AppEnv.demo) {
+      final base = (branch == null ? 2.45 : 1.85) + 0.65 * orders;
+      quotes = [
+        CarrierQuote('Genakom', base, 48),
+        CarrierQuote('Asyad', base + 0.55, 18),
+        CarrierQuote('Wasalli', base + 0.25, 36),
+      ];
     } else {
-      list.sort((QuoteOption a, QuoteOption b) => a.etaLabel.compareTo(b.etaLabel));
+      final json = await _client.postJson(ApiEndpoints.quotes, data: {
+        'from': coordinates(from),
+        'to': coordinates(to),
+        'branch': branch,
+        'branch_pickup': branch != null,
+        'orders': orders,
+        'sort': fastest ? 'fastest' : 'cheapest',
+      });
+      quotes = responseList(json, 'quotes').map(CarrierQuote.fromJson).toList();
     }
-    return list;
-  }
-
-  void setPickupAddress(String value) {
-    pickupAddress = value.trim().isEmpty ? 'Muscat - Al Khuwair' : value.trim();
-    notifyListeners();
-  }
-
-  void setDestinationAddress(String value) {
-    destinationAddress = value.trim().isEmpty ? 'Sohar - Falaj Al Qabail' : value.trim();
-    notifyListeners();
-  }
-
-  void setSelectedBranch(String branch) {
-    selectedBranch = branch;
-    notifyListeners();
-  }
-
-  void setRecipientName(String value) {
-    recipientName = value.trim().isEmpty ? 'Customer' : value.trim();
-    notifyListeners();
-  }
-
-  void setContentsSummary(String value) {
-    contentsSummary = value.trim().isEmpty ? 'Parcel box' : value.trim();
-    notifyListeners();
-  }
-
-  void setSortMode(QuoteSortMode mode) {
-    sortMode = mode;
-    notifyListeners();
-  }
-
-  void setBranchPickup(bool value) {
-    branchPickup = value;
-    notifyListeners();
-  }
-
-  void addOrder() {
-    orderCount += 1;
-    notifyListeners();
-  }
-
-  void removeOrder() {
-    if (orderCount > 1) {
-      orderCount -= 1;
-      notifyListeners();
-    }
-  }
-
-  Future<void> refreshQuotes() async {
-    isLoading = true;
-    notifyListeners();
-    try {
-      await _apiClient.postJson(
-        ApiEndpoints.quotes,
-        data: <String, dynamic>{
-          'from': pickupAddress,
-          'to': destinationAddress,
-          'branch': selectedBranch,
-          'branch_pickup': branchPickup,
-          'orders': orderCount,
-          'sort': sortMode.name,
-        },
-      );
-    } catch (_) {
-      // Keep local quote calculation in demo/offline mode.
-    } finally {
-      isLoading = false;
-      notifyListeners();
-    }
-  }
-
-  String confirmShipment() {
-    final QuoteOption top = quotes.first;
-    final int suffix = DateTime.now().millisecondsSinceEpoch % 9000 + 1000;
-    final String tracking = 'MSR-2612-$suffix';
-    lastConfirmedMessage =
-        '$tracking queued ($orderCount order${orderCount == 1 ? '' : 's'} · ${top.carrier} · ${top.priceOmr.toStringAsFixed(3)} OMR)';
-    notifyListeners();
-    return tracking;
-  }
+    return quotes..sort(fastest ? CarrierQuote.byTime : CarrierQuote.byPrice);
+  });
 }

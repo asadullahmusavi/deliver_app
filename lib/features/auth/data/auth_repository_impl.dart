@@ -1,4 +1,3 @@
-import '../../../core/config/env.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
@@ -20,34 +19,25 @@ class AuthRepositoryImpl implements AuthRepository {
     required String identifier,
     required String password,
   }) async {
-    try {
-      final Map<String, dynamic> payload = await _apiClient.postJson(
-        ApiEndpoints.login,
-        data: <String, dynamic>{
-          'identifier': identifier.trim(),
-          'password': password,
-        },
+    final Map<String, dynamic> payload = await _apiClient.postJson(
+      ApiEndpoints.login,
+      data: <String, dynamic>{
+        'identifier': identifier.trim(),
+        'password': password,
+      },
+    );
+
+    final Object? rawToken = payload['token'] ?? payload['access_token'];
+    final String token = rawToken is String ? rawToken.trim() : '';
+    if (token.isEmpty) {
+      throw const AppException(
+        message: 'Authentication response missing token',
+        code: 'missing_token',
       );
-
-      final Object? rawToken = payload['token'] ?? payload['access_token'];
-      final String token = rawToken?.toString().trim() ?? '';
-      if (token.isEmpty) {
-        throw const AppException(
-          message: 'Authentication response missing token',
-          code: 'missing_token',
-        );
-      }
-
-      await _tokenStorage.writeToken(token);
-      return token;
-    } on AppException {
-      if (!AppEnv.useDemoFallback) {
-        rethrow;
-      }
-      const String demoToken = 'demo_masar_session_token';
-      await _tokenStorage.writeToken(demoToken);
-      return demoToken;
     }
+
+    await _tokenStorage.writeToken(token);
+    return token;
   }
 
   @override
@@ -63,6 +53,6 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<bool> isAuthenticated() async {
     final String? token = await _tokenStorage.readToken();
-    return token != null && token.trim().isNotEmpty;
+    return token != null && token != 'demo_masar_session_token' && token.trim().isNotEmpty;
   }
 }

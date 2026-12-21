@@ -1,94 +1,43 @@
-import 'package:flutter/foundation.dart';
-import '../../../core/constants/app_constants.dart';
-import '../../../core/error/app_exception.dart';
+import '../../../core/utils/load_state.dart';
 import '../domain/shipment_entity.dart';
 import '../domain/shipments_repository.dart';
 
-enum ShipmentTabFilter {
-  all,
-  sent,
-  received,
-  inProgress,
-}
+enum ShipmentTabFilter { all, sent, received, inProgress }
 
-class ShipmentsController extends ChangeNotifier {
+class ShipmentsController extends LoadState<List<ShipmentEntity>> {
   ShipmentsController(this._repository);
 
   final ShipmentsRepository _repository;
+  final tracking = LoadState<ShipmentEntity?>();
+  ShipmentTabFilter activeTab = ShipmentTabFilter.all;
 
-  List<ShipmentEntity> _items = const <ShipmentEntity>[];
-  ShipmentTabFilter _activeTab = ShipmentTabFilter.all;
-  ShipmentEntity? _trackedResult;
-  bool _isLoading = false;
-  bool _isTracking = false;
-  int _points = 70;
-  String? _errorMessage;
+  Future<void> loadShipments() => run(_repository.fetchShipments);
 
-  List<ShipmentEntity> get items => _items;
-  ShipmentTabFilter get activeTab => _activeTab;
-  ShipmentEntity? get trackedResult => _trackedResult;
-  bool get isLoading => _isLoading;
-  bool get isTracking => _isTracking;
-  int get points => _points;
-  String? get errorMessage => _errorMessage;
-
-  int get shipmentsUntilFree {
-    final int remaining = AppConstants.rewardsGoalShipments - (_items.length % AppConstants.rewardsGoalShipments);
-    return remaining == 0 ? AppConstants.rewardsGoalShipments : remaining;
-  }
+  Future<void> track(String code) =>
+      tracking.run(() => _repository.trackShipment(code.trim()));
 
   List<ShipmentEntity> get filteredItems {
-    switch (_activeTab) {
+    final items = data ?? const <ShipmentEntity>[];
+    switch (activeTab) {
       case ShipmentTabFilter.all:
-        return _items;
+        return items;
       case ShipmentTabFilter.sent:
-        return _items
-            .where((ShipmentEntity e) => e.direction == ShipmentDirection.sent)
-            .toList();
+        return items.where((e) => e.direction == ShipmentDirection.sent).toList();
       case ShipmentTabFilter.received:
-        return _items
-            .where((ShipmentEntity e) => e.direction == ShipmentDirection.received)
-            .toList();
+        return items.where((e) => e.direction == ShipmentDirection.received).toList();
       case ShipmentTabFilter.inProgress:
-        return _items.where((ShipmentEntity e) => e.isInProgress).toList();
+        return items.where((e) => e.isInProgress).toList();
     }
   }
 
   void setTab(ShipmentTabFilter tab) {
-    _activeTab = tab;
+    activeTab = tab;
     notifyListeners();
   }
 
-  void addInviteBonus() {
-    _points += AppConstants.pointsPerInvite;
-    notifyListeners();
-  }
-
-  Future<void> loadShipments() async {
-    _isLoading = true;
-    _errorMessage = null;
-    notifyListeners();
-    try {
-      _items = await _repository.fetchShipments();
-    } on AppException catch (e) {
-      _errorMessage = e.message;
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
-  }
-
-  Future<void> track(String trackingNumber) async {
-    _isTracking = true;
-    _errorMessage = null;
-    notifyListeners();
-    try {
-      _trackedResult = await _repository.trackShipment(trackingNumber);
-    } on AppException catch (e) {
-      _errorMessage = e.message;
-    } finally {
-      _isTracking = false;
-      notifyListeners();
-    }
+  @override
+  void dispose() {
+    tracking.dispose();
+    super.dispose();
   }
 }

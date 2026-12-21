@@ -1,93 +1,73 @@
 import 'package:flutter/material.dart';
 import '../../../core/localization/app_locale_controller.dart';
-import '../../../core/theme/app_palette.dart';
-import '../../../shared/widgets/masar_widgets.dart';
-import 'branches_controller.dart';
+import '../../../core/utils/load_state.dart';
+import '../../../shared/widgets/request_feedback.dart';
+import '../data/branches_repository_impl.dart';
 
 class BranchesScreen extends StatefulWidget {
-  const BranchesScreen({
-    required this.controller,
-    required this.localeController,
-    super.key,
-  });
-
-  final BranchesController controller;
-  final AppLocaleController localeController;
+  const BranchesScreen({required this.repository, required this.loc, super.key});
+  final BranchesRepositoryImpl repository;
+  final AppLocaleController loc;
 
   @override
   State<BranchesScreen> createState() => _BranchesScreenState();
 }
 
 class _BranchesScreenState extends State<BranchesScreen> {
+  final results = LoadState<List<String>>();
+  String query = '';
+
   @override
   void initState() {
     super.initState();
-    widget.controller.load();
+    load();
+  }
+
+  Future<void> load() => results.run(widget.repository.fetchBranches);
+
+  @override
+  void dispose() {
+    results.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final AppLocaleController loc = widget.localeController;
-    return AnimatedBuilder(
-      animation: widget.controller,
-      builder: (BuildContext context, Widget? _) {
-        final String q = widget.controller.query.trim().toLowerCase();
-        final List<String> items = widget.controller.branches
-            .where((String b) => q.isEmpty || b.toLowerCase().contains(q))
-            .toList();
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: TextField(
-                    onChanged: widget.controller.setQuery,
-                    decoration: InputDecoration(
-                      hintText: loc.tr('search_branches'),
-                      prefixIcon: const Icon(Icons.search),
-                      filled: true,
-                      fillColor: AppPalette.surface,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(color: AppPalette.line),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                DemoBadge(label: loc.tr('demo_tag')),
-              ],
+    final loc = widget.loc;
+    return ListenableBuilder(
+      listenable: results,
+      builder: (context, _) {
+        final items = (results.data ?? const <String>[])
+            .where((name) => name.toLowerCase().contains(query)).toList();
+        return Column(children: [
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: TextField(
+              onChanged: (value) => setState(() => query = value.trim().toLowerCase()),
+              decoration: InputDecoration(
+                labelText: loc.tr('search_branches'),
+                prefixIcon: const Icon(Icons.search),
+              ),
             ),
-            const SizedBox(height: 12),
-            ...List.generate(items.length, (int i) {
-              return Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppPalette.surface,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppPalette.line),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    CompanyAvatar(companyIndex: i, size: 40, square: true),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        items[i],
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: AppPalette.ink,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-          ],
-        );
+          ),
+          if (results.busy) const LinearProgressIndicator(),
+          Expanded(
+            child: RefreshIndicator(
+              onRefresh: load,
+              child: ListView.builder(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: items.isEmpty && !results.busy ? 1 : items.length,
+                itemBuilder: (context, i) => items.isEmpty
+                    ? RequestFeedback(loc, retry: results.failed ? load : null)
+                    : Card(child: ListTile(
+                        leading: const Icon(Icons.storefront_outlined),
+                        title: SelectableText(items[i]),
+                      )),
+              ),
+            ),
+          ),
+        ]);
       },
     );
   }

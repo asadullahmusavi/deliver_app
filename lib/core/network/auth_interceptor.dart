@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'api_endpoints.dart';
 import '../error/app_exception.dart';
 import '../storage/token_storage.dart';
 
@@ -12,8 +13,18 @@ class AuthInterceptor extends Interceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    final token = await _tokenStorage.readToken();
-    if (token != null && token.trim().isNotEmpty) {
+    if (options.path == ApiEndpoints.login) {
+      handler.next(options);
+      return;
+    }
+    final String? token;
+    try {
+      token = await _tokenStorage.readToken();
+    } catch (error) {
+      handler.reject(DioException(requestOptions: options, error: error));
+      return;
+    }
+    if (token != null && token.trim().isNotEmpty && token != 'demo_masar_session_token') {
       options.headers['Authorization'] = 'Bearer $token';
     }
     handler.next(options);

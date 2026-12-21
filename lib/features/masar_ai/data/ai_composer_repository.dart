@@ -1,23 +1,20 @@
+import '../../../core/config/env.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/response_list.dart';
 
 class AiComposerRepository {
-  AiComposerRepository(this._apiClient);
-
-  final ApiClient _apiClient;
+  AiComposerRepository(this._client);
+  final ApiClient _client;
 
   Future<List<String>> composeOrders(String prompt) async {
-    try {
-      await _apiClient.postJson(
-        ApiEndpoints.aiCompose,
-        data: <String, dynamic>{'prompt': prompt},
-      );
-    } catch (_) {
-      // Demo fallback.
-    }
-    return const <String>[
-      'Tariq Al Hinai · Sohar · Electronics accessories',
-      'Nadia Al Lawati · Salalah · Document parcel',
-    ];
+    if (AppEnv.demo) return [prompt];
+    final json = await _client.postJson(
+      ApiEndpoints.aiCompose,
+      data: {'prompt': prompt},
+    );
+    return responseList(json, 'drafts')
+        .map((item) => displayLine(item, const ['recipient', 'city', 'contents']))
+        .toList();
   }
 }

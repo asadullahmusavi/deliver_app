@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 class AppLocaleController extends ChangeNotifier {
+  int _request = 0;
   Locale _locale = const Locale('en');
   Map<String, String> _strings = _enFallback;
 
@@ -56,7 +57,7 @@ class AppLocaleController extends ChangeNotifier {
 
   static const Map<String, String> _arFallback = <String, String>{
     'app_name': 'تريندز',
-    'sub_brand': 'مصار',
+    'sub_brand': 'مسار',
     'demo_tag': 'بيانات تجريبية',
     'track_shipment': 'تتبّع شحنتك',
     'track_placeholder': 'أدخل رقم التتبع',
@@ -82,7 +83,7 @@ class AppLocaleController extends ChangeNotifier {
     'close': 'إغلاق',
     'nav_new_shipment': 'شحنة جديدة',
     'nav_shipments': 'كل الشحنات',
-    'nav_masar_ai': 'مصار الذكي',
+    'nav_masar_ai': 'مسار الذكي',
     'nav_branches': 'الفروع',
     'branch_pickup': 'استلام من الفرع',
     'home_delivery': 'توصيل للمنزل',
@@ -90,7 +91,7 @@ class AppLocaleController extends ChangeNotifier {
     'fastest': 'الأسرع',
     'add_order': 'إضافة طلب',
     'review_confirm': 'تأكيد الشحنة',
-    'ai_title': 'مصار الذكي',
+    'ai_title': 'مسار الذكي',
     'ai_subtitle': 'مساعدك للشحن',
     'ai_placeholder': 'اكتب رسالة...',
     'ai_generate_btn': 'إنشاء المسودات',
@@ -99,10 +100,12 @@ class AppLocaleController extends ChangeNotifier {
 
   Future<void> load(Locale locale) async {
     final String code = locale.languageCode.toLowerCase() == 'ar' ? 'ar' : 'en';
-    _locale = Locale(code);
+    final request = ++_request;
     final Map<String, String> base = code == 'ar' ? _arFallback : _enFallback;
     try {
-      final String raw = await rootBundle.loadString('assets/translations/.json');
+      final String raw = await rootBundle.loadString('assets/translations/$code.json');
+      if (request != _request) return;
+      _locale = Locale(code);
       final Object? decoded = jsonDecode(raw);
       if (decoded is Map<String, dynamic>) {
         _strings = <String, String>{
@@ -114,6 +117,8 @@ class AppLocaleController extends ChangeNotifier {
         return;
       }
     } catch (_) {}
+    if (request != _request) return;
+    _locale = Locale(code);
     _strings = base;
     notifyListeners();
   }
@@ -126,7 +131,7 @@ class AppLocaleController extends ChangeNotifier {
   String tr(String key, {Map<String, String> params = const <String, String>{}}) {
     String out = _strings[key] ?? _enFallback[key] ?? key;
     for (final MapEntry<String, String> p in params.entries) {
-      out = out.replaceAll('{}', p.value);
+      out = out.replaceAll('{${p.key}}', p.value);
     }
     return out;
   }

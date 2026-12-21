@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
-import '../../core/theme/app_palette.dart';
+import '../../core/theme/app_colors.dart';
 
 class OmanBranchPin {
   const OmanBranchPin({
@@ -104,6 +104,7 @@ class OsrmRouteClient {
               durationMinutes: mins,
               isEstimated: false,
             );
+            if (_cache.length >= 32) _cache.remove(_cache.keys.first);
             _cache[key] = result;
             return result;
           }
@@ -122,7 +123,7 @@ class OsrmRouteClient {
       durationMinutes: (directKm / 45.0) * 60.0,
       isEstimated: true,
     );
-    _cache[key] = fallback;
+
     return fallback;
   }
 }
@@ -201,8 +202,11 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
         oldWidget.fromPoint != widget.fromPoint ||
         oldWidget.toPoint != widget.toPoint;
     if (coordsChanged) {
+      _route = null;
       _loadRoute();
-      if (_draggingPinId == null) _fitRouteCamera();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _draggingPinId == null) _fitRouteCamera();
+      });
     } else if (oldWidget.branches.length != widget.branches.length &&
         _draggingPinId == null) {
       _fitRouteCamera();
@@ -212,6 +216,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
   @override
   void dispose() {
     _previewDebounce?.cancel();
+    _mapController.dispose();
     super.dispose();
   }
 
@@ -236,7 +241,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
     _mapController.fitCamera(
       CameraFit.bounds(
         bounds: bounds,
-        padding: const EdgeInsets.fromLTRB(64, 96, 360, 120),
+        padding: const EdgeInsets.fromLTRB(68, 38, 38, 38),
       ),
     );
   }
@@ -244,7 +249,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
   void _zoomBy(double delta) {
     if (!_ready) return;
     final MapCamera cam = _mapController.camera;
-    final double nextZoom = (cam.zoom + delta).clamp(5.5, 17.5);
+    final double nextZoom = (cam.zoom + delta).clamp(5.5, 17.5).toDouble();
     _mapController.move(cam.center, nextZoom);
   }
 
@@ -309,7 +314,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
         widget.fromPoint,
         target,
       );
-      if (!mounted || !_isDrawingRoute) return;
+      if (!mounted || !_isDrawingRoute || target != _rubberBandEnd) return;
       setState(() => _previewRoadPoints = res.points);
     });
   }
@@ -354,7 +359,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                 _fitRouteCamera();
               },
               onTap: (TapPosition _, LatLng latLng) {
-                if (_isDrawingRoute) {
+                if (_isDrawingRoute && widget.selectionMode != 'from') {
                   _previewDebounce?.cancel();
                   setState(() {
                     _isDrawingRoute = false;
@@ -407,7 +412,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                   Polyline(
                     points: polyPoints,
                     strokeWidth: isFallback ? 3.2 : 4.5,
-                    color: isFallback ? AppPalette.navy : AppPalette.blue,
+                    color: isFallback ? AppColors.navy : AppColors.royalBlue,
                     // ignore: prefer_const_constructors
                     pattern: isFallback
                         ? StrokePattern.dashed(segments: <double>[8, 7])
@@ -500,7 +505,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                                   borderRadius: BorderRadius.circular(6),
                                   border: Border.all(
                                     color: selected
-                                        ? AppPalette.navy
+                                        ? AppColors.navy
                                         : const Color(0xFFCBD5E1),
                                   ),
                                 ),
@@ -509,7 +514,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                                   style: const TextStyle(
                                     fontSize: 9.5,
                                     fontWeight: FontWeight.w700,
-                                    color: AppPalette.navy,
+                                    color: AppColors.navy,
                                   ),
                                 ),
                               ),
@@ -542,7 +547,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                             vertical: 6,
                           ),
                           decoration: BoxDecoration(
-                            color: AppPalette.navy,
+                            color: AppColors.navy,
                             borderRadius: BorderRadius.circular(18),
                             border: Border.all(
                               color: fromSelected
@@ -589,7 +594,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                         duration: const Duration(milliseconds: 140),
                         child: Container(
                           decoration: BoxDecoration(
-                            color: AppPalette.blue,
+                            color: AppColors.royalBlue,
                             shape: BoxShape.circle,
                             border: Border.all(
                               color: toSelected
@@ -623,9 +628,18 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
             ],
           ),
         ),
+        const Positioned(
+          right: 4,
+          bottom: 2,
+          child: ColoredBox(
+            color: Colors.white70,
+            child: Text('© OpenStreetMap contributors · OSRM',
+                style: TextStyle(fontSize: 10)),
+          ),
+        ),
         Positioned(
           left: 14,
-          bottom: 112,
+          bottom: 36,
           child: Column(
             children: <Widget>[
               _MapControlButton(
@@ -668,7 +682,7 @@ class _MapControlButton extends StatelessWidget {
         child: SizedBox(
           width: 38,
           height: 38,
-          child: Icon(icon, size: 19, color: AppPalette.navy),
+          child: Icon(icon, size: 19, color: AppColors.navy),
         ),
       ),
     );
