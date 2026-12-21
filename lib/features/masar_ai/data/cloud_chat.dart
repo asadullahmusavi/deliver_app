@@ -51,7 +51,8 @@ class CloudChat {
       ..bodyBytes = utf8.encode(jsonEncode({
         'prompt': prompt,
         'locale': arabic ? 'ar' : 'en',
-        'history': history.skip(history.length > 3 ? history.length - 3 : 0).toList(),
+        'history':
+            history.skip(history.length > 3 ? history.length - 3 : 0).toList(),
       }));
     try {
       final response = await _client

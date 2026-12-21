@@ -51,3 +51,84 @@ test('Never return provider diagnostics, incomplete answers or reasoning fields'
   }) } });
   assert.equal(short.status, 422);
 });
+
+test('Retry incomplete output once using the same context and return the backup draft', async () => {
+  const calls = [];
+  const res = await send(sample, { AI: { async run(name, options) {
+    calls.push({ name, options });
+    if (calls.length === 1) {
+      return { choices: [{ finish_reason: 'length', message: { content: 'partial' } }] };
+    }
+    return { response: 'Draft to Sur' };
+  } } });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].options.chat_template_kwargs.enable_thinking, false);
+  assert.match(calls[1].name, /mistral-small/);
+  assert.deepEqual(calls[0].options.messages, calls[1].options.messages);
+  assert.equal(res.headers.get('x-masar-model'), 'mistral');
+  assert.deepEqual(await res.json(), { reply: 'Draft to Sur' });
+});
+
+test('Read only text parts and do not retry a filtered response', async () => {
+  const parts = [{ type: 'reasoning', text: 'hidden' }, { type: 'text', text: 'Sur' }];
+  const res = await send(sample, { AI: { run: async () => ({
+    choices: [{ message: { content: parts } }],
+  }) } });
+  assert.deepEqual(await res.json(), { reply: 'Sur' });
+  let calls = 0;
+  const blocked = await send(sample, { AI: { async run() {
+    calls++;
+    return { choices: [{ finish_reason: 'content_filter', message: {} }] };
+  } } });
+  assert.equal(blocked.status, 422);
+  assert.equal(calls, 1);
+});
+
+test('A slow primary leaves time for a complete fallback reply', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const started = Promise.withResolvers();
+  const request = send(sample, { AI: { async run(name) {
+    if (name.includes('gemma')) {
+      started.resolve();
+      return new Promise(() => {});
+    }
+    return { response: 'مسودة إلى صور' };
+  } } });
+  await started.promise;
+  t.mock.timers.tick(18000);
+  const response = await request;
+  assert.deepEqual(await response.json(), { reply: 'مسودة إلى صور' });
+});
+
+test('Brand replies handle common English and Arabic identity questions without inference', async () => {
+  for (const [expected, prompts] of [
+    ['I’m Masar AI by Treends.', [
+      'WHAT’S YOUR NAME?', 'Hi! Who are you?', 'what is the AI name?',
+      'Are you ChatGPT?', 'What should I call you?', 'your name pls', 'Introduce yourself.',
+    ]],
+    ['أنا مسار AI من تريندز.', [
+      'ما اسمك؟', 'إيش إسمك؟', 'هلا، ويش اسمك؟', 'مَنْ أَنْتَ؟',
+      'عرفني بنفسك', 'شو اسمك', 'ما هو اسم المساعد الذكي؟',
+    ]],
+    ['Hi! What are you sending?', ['Hello!', 'Hi Masar AI 👋']],
+    ['وعليكم السلام! ماذا سترسل؟', ['السلام عليكم']],
+  ]) {
+    for (const prompt of prompts) {
+      const res = await send({ ...sample, prompt });
+      assert.equal(res.status, 200, prompt);
+      assert.deepEqual(await res.json(), { reply: expected }, prompt);
+    }
+  }
+});
+
+test('Recipient names and combined questions keep the full shipping flow', async () => {
+  for (const prompt of ['What is the recipient’s name?', 'ما اسم المستلم؟',
+    'Hello, send books to Sur', 'Who are you and can you ship books to Sur?']) {
+    const res = await send({ ...sample, prompt }, { AI: { async run(_, { messages }) {
+      assert.match(messages[0].content, /Masar AI by Treends/);
+      assert.equal(messages.at(-1).content, prompt);
+      return { response: 'Shipment reply' };
+    } } });
+    assert.deepEqual(await res.json(), { reply: 'Shipment reply' });
+  }
+});

@@ -12,6 +12,7 @@ import 'package:delivery_portal/features/new_shipment/presentation/order_review.
 import 'package:delivery_portal/features/new_shipment/presentation/place_picker.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/planner_layout.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/route_editor.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/shipment_announcements.dart';
 import 'package:delivery_portal/features/shipments/data/shipment_dto.dart';
 import 'package:delivery_portal/features/shipments/data/shipments_api.dart';
 import 'package:delivery_portal/features/shipments/data/shipments_repository_impl.dart';
@@ -36,6 +37,35 @@ class _Repository implements ShipmentsRepository {
 }
 
 void main() {
+  for (final code in ['en','ar']) {
+    testWidgets('Shipment announcements rotate and open the visible action in $code', (tester) async {
+      final loc=AppLocaleController();
+      await tester.runAsync(()=>loc.load(Locale(code)));
+      final opened=<Announcement>[];
+      Widget app(double width, {bool reduced=false}) => MaterialApp(
+        theme:AppTheme.light(),
+        home:Scaffold(body:MediaQuery(data:MediaQueryData(size:Size(width,800),disableAnimations:reduced),
+          child:Directionality(textDirection:loc.textDirection,child:SizedBox(width:width,child:ShipmentAnnouncements(loc,opened.add))))));
+      await tester.pumpWidget(app(320));
+      expect(find.text(loc.tr(Announcement.start.title)), findsOneWidget);
+      await tester.pump(const Duration(seconds:8));
+      expect(find.text(loc.tr(Announcement.charity.title)), findsOneWidget);
+      await tester.pumpWidget(app(390,reduced:true));
+      await tester.pump(const Duration(seconds:10));
+      for(final item in [...Announcement.values.skip(1),Announcement.start]){
+        expect(find.text(loc.tr(item.title)), findsOneWidget);
+        await tester.tap(find.byType(FilledButton));
+        expect(opened.last,item);
+        await tester.tap(find.bySemanticsLabel(loc.tr('notice_next')));
+        await tester.pump();
+      }
+      await tester.pumpWidget(app(560,reduced:true));
+      await tester.fling(find.byType(ShipmentAnnouncements),Offset(code=='ar'?160:-160,0),600);
+      await tester.pumpAndSettle();
+      expect(find.text(loc.tr(Announcement.merchant.title)), findsOneWidget);
+    });
+  }
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('Both themes use the bundled Arabic and Latin typeface',
@@ -148,11 +178,10 @@ void main() {
                 textDirection: loc.textDirection,
                 child: PlannerLayout(
                   map: (_) => const ColoredBox(color: Colors.blueGrey),
-                  promo: const SizedBox.shrink(),
                   expanded: false,
                   onExpand: (_) {},
                   footer: ReviewBar(loc, basket, false, () {}),
-                  content: (_) => SingleChildScrollView(
+                  content: (_, __) => SingleChildScrollView(
                       child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(children: [

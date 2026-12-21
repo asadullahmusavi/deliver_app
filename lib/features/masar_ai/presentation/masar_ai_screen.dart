@@ -31,8 +31,7 @@ class MasarAiScreen extends StatefulWidget {
 class _MasarAiScreenState extends State<MasarAiScreen> {
   final scroll = ScrollController();
   final input = TextEditingController();
-  late final chat =
-      AppEnv.useChat ? ChatController(widget.createChat()) : null;
+  late final chat = AppEnv.useChat ? ChatController(widget.createChat()) : null;
   final drafts = LoadState<List<String>>();
 
   @override

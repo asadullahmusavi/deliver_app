@@ -14,18 +14,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-http.Response answer(String text) => http.Response.bytes(
-    utf8.encode(jsonEncode({
-      'reply': text
-    })),
-    200);
+http.Response answer(String text) =>
+    http.Response.bytes(utf8.encode(jsonEncode({'reply': text})), 200);
 
 void main() {
   test('Missing or insecure cloud endpoints send nothing', () async {
-    for (final url in ['', 'http://example.org','https://user@example.org']) {
-      final api=CloudChat(url:url,client:MockClient((_)async=>fail('Unexpected request')));
+    for (final url in ['', 'http://example.org', 'https://user@example.org']) {
+      final api = CloudChat(
+          url: url,
+          client: MockClient((_) async => fail('Unexpected request')));
       addTearDown(api.close);
-      await expectLater(api.reply('test', [],arabic:false),throwsA(ChatProblem.setup));
+      await expectLater(
+          api.reply('test', [], arabic: false), throwsA(ChatProblem.setup));
     }
   });
 
@@ -47,7 +47,8 @@ void main() {
           child: MasarAiScreen(
             loc: loc,
             repository: AiComposerRepository(portal),
-            createChat: () => CloudChat(url: 'https://example.org',
+            createChat: () => CloudChat(
+              url: 'https://example.org',
               client: MockClient((_) async => answer('ما مدينة الإرسال؟')),
             ),
           ),
@@ -68,19 +69,21 @@ void main() {
   test(
       'Cloud API receives limited context and Arabic without portal credentials',
       () async {
-    final api = CloudChat(url: 'https://example.org', client: MockClient((request) async {
-      expect(request.url.toString(), 'https://example.org/chat');
-      expect(request.headers.containsKey('Authorization'), isFalse);
-      final body = jsonDecode(utf8.decode(request.bodyBytes));
-      final history = body['history'] as List;
-      expect(body.keys, unorderedEquals(['locale','prompt','history']));
-      expect(body['prompt'], 'إلى صور');
-      expect(body['locale'], 'ar');
-      expect(history.length, 3);
-      expect(history.last['answer'], 'answer4');
-      expect(history.first['question'], 'question2');
-      return answer('مسودة إلى صور');
-    }));
+    final api = CloudChat(
+        url: 'https://example.org',
+        client: MockClient((request) async {
+          expect(request.url.toString(), 'https://example.org/chat');
+          expect(request.headers.containsKey('Authorization'), isFalse);
+          final body = jsonDecode(utf8.decode(request.bodyBytes));
+          final history = body['history'] as List;
+          expect(body.keys, unorderedEquals(['locale', 'prompt', 'history']));
+          expect(body['prompt'], 'إلى صور');
+          expect(body['locale'], 'ar');
+          expect(history.length, 3);
+          expect(history.last['answer'], 'answer4');
+          expect(history.first['question'], 'question2');
+          return answer('مسودة إلى صور');
+        }));
     addTearDown(api.close);
     expect(
         await api.reply('إلى صور',
@@ -92,10 +95,12 @@ void main() {
   test('Prevent duplicate requests, retry after quota limit and clear context',
       () async {
     var requests = 0;
-    final controller = ChatController(CloudChat(url: 'https://example.org', client: MockClient((_) async {
-      if (++requests == 1) return http.Response('{}', 429);
-      return answer('A draft');
-    })));
+    final controller = ChatController(CloudChat(
+        url: 'https://example.org',
+        client: MockClient((_) async {
+          if (++requests == 1) return http.Response('{}', 429);
+          return answer('A draft');
+        })));
     addTearDown(controller.dispose);
     final first = controller.send('Books', arabic: false);
     await controller.send('Extra', arabic: false);
@@ -111,14 +116,15 @@ void main() {
   });
 
   test('Reject malformed replies and avoid late notifications', () async {
-    final api =
-        CloudChat(url: 'https://example.org', client: MockClient((_) async => http.Response('bad', 200)));
+    final api = CloudChat(
+        url: 'https://example.org',
+        client: MockClient((_) async => http.Response('bad', 200)));
     addTearDown(api.close);
     await expectLater(
         api.reply('a', [], arabic: false), throwsA(ChatProblem.invalid));
     final pending = Completer<http.Response>();
-    final controller =
-        ChatController(CloudChat(url: 'https://example.org', client: MockClient((_) => pending.future)));
+    final controller = ChatController(CloudChat(
+        url: 'https://example.org', client: MockClient((_) => pending.future)));
     final task = controller.send('test', arabic: false);
     controller.dispose();
     pending.complete(answer('late'));

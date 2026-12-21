@@ -16,7 +16,8 @@ void main(List<String> args) {
   final content = '${const JsonEncoder.withIndent('  ').convert(prompts)}\n';
   if (args.contains('--check')) {
     if (file.readAsStringSync().replaceAll('\r\n', '\n') != content) {
-      throw StateError('Update the Worker with dart run tool/export_prompt.dart');
+      throw StateError(
+          'Update the Worker with dart run tool/export_prompt.dart');
     }
   } else {
     file.writeAsStringSync(content);

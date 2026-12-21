@@ -38,7 +38,7 @@ The public /chat route is a sample-data demo. It limits requests per client and 
 
 Sending a message shares that text and up to three previous exchanges with Cloudflare Workers AI. Avoid personal details. New chat clears the app's in-memory history. Only sample quotes are used. The model cannot submit orders or payments.
 
-Edit `lib/features/masar_ai/domain/shipping_prompt.dart` for the Arabic and English examples. After changing examples or sample rates, run `dart run tool/export_prompt.dart`, commit worker/shipping.json and redeploy. Run `node --test worker/index.test.mjs` to check the Worker without using a model. The live check above uses two requests. Without MASAR_AI_URL the demo shows a setup message and a configured live portal keeps its original authenticated draft endpoint.
+Edit `lib/features/masar_ai/domain/shipping_prompt.dart` for the Arabic and English examples. After changing examples or sample rates, run `dart run tool/export_prompt.dart`, commit worker/shipping.json and redeploy. Run `node --test worker/index.test.mjs` to check the Worker without using a model. The live check above uses two requests. When Gemma returns an incomplete answer or takes longer than 18 seconds, the Worker tries Mistral Small once on the same Cloudflare account. Both inferences count toward usage. Without MASAR_AI_URL the demo shows a setup message and a configured live portal keeps its original authenticated draft endpoint.
 
 ## Live API assumptions
 
