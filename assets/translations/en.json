@@ -240,7 +240,7 @@
   "ai_send": "Send message",
   "ai_working": "Masar is replying…",
   "ai_offline": "Can’t reach Ollama. Start it on your PC. For Android, reconnect USB and run the Masar PowerShell script again.",
-  "ai_missingModel": "Install the model on your PC with ollama pull qwen3:4b.",
+  "ai_missingModel": "Install the model on your PC with ollama pull qwen3:4b-instruct-2507-q4_K_M.",
   "ai_timeout": "The model took too long. Try a shorter request.",
   "ai_invalid": "No usable reply. Shorten your message and try again."
 }

@@ -22,7 +22,8 @@ http.Response answer(String text) => http.Response.bytes(
     200);
 
 void main() {
-  testWidgets('Send, read and clear an Arabic reply on a phone', (tester) async {
+  testWidgets('Send, read and clear an Arabic reply on a phone',
+      (tester) async {
     tester.view.physicalSize = const Size(360, 740);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

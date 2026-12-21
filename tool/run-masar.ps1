@@ -25,10 +25,10 @@ try {
         }
         if (-not $server) { throw 'Ollama did not start. Open Ollama on your PC and retry.' }
     }
-    if ($server.models.name -notcontains 'qwen3:4b') {
+    if ($server.models.name -notcontains 'qwen3:4b-instruct-2507-q4_K_M') {
         Write-Host 'First run downloads Qwen3 4B (about 2.5 GB).'
-        Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:11434/api/pull' -ContentType 'application/json' -Body '{"model":"qwen3:4b","stream":false}' -TimeoutSec 7200 | Out-Null
-        if ((Get-MasarModels).models.name -notcontains 'qwen3:4b') { throw 'Model download failed.' }
+        Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:11434/api/pull' -ContentType 'application/json' -Body '{"model":"qwen3:4b-instruct-2507-q4_K_M","stream":false}' -TimeoutSec 7200 | Out-Null
+        if ((Get-MasarModels).models.name -notcontains 'qwen3:4b-instruct-2507-q4_K_M') { throw 'Model download failed.' }
     }
     flutter pub get
     if ($LASTEXITCODE) { throw 'Flutter package setup failed.' }

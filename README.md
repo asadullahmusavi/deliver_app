@@ -24,7 +24,7 @@ flutter devices
 powershell.exe -NoProfile -File .\tool\run-masar.ps1 -Device DEVICE_ID
 ```
 
-Use `-Device chrome` for the PC browser. The launcher downloads qwen3:4b once (about 2.5 GB), starts Ollama if necessary, and runs Flutter in debug mode. Keep the PC running. For Android the launcher forwards device port 11434 to the PC over ADB. Other apps on that device could reach the local API while forwarding is active. Only use trusted devices. Press q to quit and remove the forwarding created by the script. After an interrupted session run `adb -s DEVICE_ID reverse --remove tcp:11434` if needed. Keep the server on loopback.
+Use `-Device chrome` for the PC browser. The launcher downloads qwen3:4b-instruct-2507-q4_K_M once (about 2.5 GB), starts Ollama if necessary, and runs Flutter in debug mode. Keep the PC running. For Android the launcher forwards device port 11434 to the PC over ADB. Other apps on that device could reach the local API while forwarding is active. Only use trusted devices. Press q to quit and remove the forwarding created by the script. After an interrupted session run `adb -s DEVICE_ID reverse --remove tcp:11434` if needed. Keep the server on loopback.
 
 Messages go to the local model when you press Send. Use sample data. No external API key or paid model subscription is needed. The chat retains up to 20 exchanges in memory and sends the most recent three with each question. New chat clears the app's conversation. Responses are informational drafts. Review all values manually. There is no connection to booking or payments.
 

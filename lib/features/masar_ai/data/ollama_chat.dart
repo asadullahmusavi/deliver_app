@@ -22,7 +22,7 @@ class OllamaChat {
   // A separate loopback-only client keeps portal authentication headers out of chat.
   OllamaChat({http.Client? client}) : _client = client ?? http.Client();
   final http.Client _client;
-  static const model = 'qwen3:4b';
+  static const model = 'qwen3:4b-instruct-2507-q4_K_M';
   static final _endpoint = Uri.parse('http://127.0.0.1:11434/api/chat');
   static const maxInput = 1200;
 
@@ -47,7 +47,6 @@ class OllamaChat {
       ..bodyBytes = utf8.encode(jsonEncode({
         'model': model,
         'stream': false,
-        'think': false,
         'messages': messages,
         'options': {'temperature': 0.2, 'num_predict': 420, 'num_ctx': 8192}
       }));
@@ -63,7 +62,8 @@ class OllamaChat {
         final content = data['message']['content'];
         if (content is String &&
             content.trim().isNotEmpty &&
-            data['done'] == true) {
+            data['done'] == true &&
+            data['done_reason'] != 'length') {
           return content.trim();
         }
       }
