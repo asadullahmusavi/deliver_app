@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../core/config/env.dart';
 import '../../../core/localization/app_locale_controller.dart';
-import '../../../core/theme/app_colors.dart';
+import '../../../shared/widgets/portal_brand.dart';
+import '../../new_shipment/presentation/place_picker.dart';
 import '../../../core/utils/load_state.dart';
 import '../../../shared/widgets/request_feedback.dart';
 import '../data/ai_composer_repository.dart';
@@ -37,65 +38,70 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
   Widget build(BuildContext context) {
     final loc = widget.loc;
     final tr = loc.tr;
-    return ListenableBuilder(
-      listenable: drafts,
-      builder: (context, _) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(24),
-              gradient: const LinearGradient(
-                colors: [AppColors.navyDeep, Color(0xFF46399B)],
-              ),
-            ),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.auto_awesome, color: Color(0xFFABDAFF), size: 32),
-              const SizedBox(height: 18),
-              Text(tr('ai_greeting'), style: const TextStyle(
-                fontSize: 23, color: Colors.white, fontWeight: FontWeight.w800,
+    final dock = MediaQuery.viewInsetsOf(context).bottom == 0;
+    return Theme(
+      data: ThemeData.dark(useMaterial3: true),
+      child: ListenableBuilder(
+        listenable: drafts,
+        builder: (context, _) => Column(children: [
+          Expanded(child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              const Center(child: MasarOrb(size: 98)),
+              const SizedBox(height: 20),
+              Text(tr('ai_greeting'), textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 22, color: Colors.white, fontWeight: FontWeight.bold)),
+              const SizedBox(height: 14),
+              Center(child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 360),
+                child: Text(tr(AppEnv.demo ? 'draft_demo' : 'draft_help'),
+                    textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
               )),
-              const SizedBox(height: 8),
-              Text(tr(AppEnv.demo ? 'draft_demo' : 'draft_help'),
-                  style: const TextStyle(color: Colors.white)),
+              const SizedBox(height: 26),
+              Text(tr('ai_examples_label')),
+              for (final key in ['example_order', 'example_two', 'example_three'])
+                Card(color: const Color(0xFF121A36), child: ListTile(
+                  title: Text(tr(key), style: const TextStyle(fontSize: 13)),
+                  onTap: drafts.busy ? null : () => input.text = tr(key),
+                )),
+              if (drafts.failed || drafts.data?.isEmpty == true)
+                RequestFeedback(loc, retry: drafts.failed ? generate : null),
+              if (drafts.data?.isNotEmpty == true) Text(tr('drafts')),
+              for (final draft in drafts.data ?? const <String>[])
+                Card(child: ListTile(title: SelectableText(draft))),
+            ],
+          )),
+          Padding(
+            padding: EdgeInsets.fromLTRB(8, 6, 8, dock ? 104 : 6),
+            child: Row(children: [
+              IconButton(
+                tooltip: tr('location_link'),
+                onPressed: drafts.busy ? null : () async {
+                  final place = await showDialog<Place>(context: context,
+                      builder: (_) => PlacePicker(loc, false));
+                  if (mounted && place != null) input.text = '${input.text} ${place.name}'.trim();
+                },
+                icon: const Icon(Icons.location_on_outlined),
+              ),
+              Expanded(child: TextField(
+                controller: input, readOnly: drafts.busy, maxLines: 2, minLines: 1,
+                decoration: InputDecoration(
+                  hintText: tr('ai_placeholder'), filled: true,
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(26)),
+                ),
+              )),
+              ValueListenableBuilder(
+                valueListenable: input,
+                builder: (context, value, _) => IconButton.filled(
+                  tooltip: tr('ai_generate_btn'),
+                  onPressed: drafts.busy || value.text.trim().isEmpty ? null : generate,
+                  icon: drafts.busy ? const SizedBox.square(dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send),
+                ),
+              ),
             ]),
           ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: input,
-            readOnly: drafts.busy,
-            minLines: 3,
-            maxLines: 7,
-            decoration: InputDecoration(hintText: tr('ai_placeholder')),
-          ),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
-              icon: const Icon(Icons.edit_note),
-              onPressed: drafts.busy ? null : () => input.text = tr('example_order'),
-              label: Text(tr('try_example')),
-            ),
-          ),
-          ValueListenableBuilder(
-            valueListenable: input,
-            builder: (context, value, _) => FilledButton.icon(
-              onPressed: drafts.busy || value.text.trim().isEmpty ? null : generate,
-              icon: const Icon(Icons.auto_awesome),
-              label: Text(tr(drafts.busy ? 'loading' : 'ai_generate_btn')),
-            ),
-          ),
-          const SizedBox(height: 16),
-          if (drafts.failed || drafts.data?.isEmpty == true)
-            RequestFeedback(loc, retry: drafts.failed ? generate : null),
-          if (drafts.data?.isNotEmpty == true)
-            Text(tr('drafts'), style: Theme.of(context).textTheme.titleLarge),
-          for (final draft in drafts.data ?? const <String>[])
-            Card(child: ListTile(
-              leading: const Icon(Icons.description_outlined),
-              title: SelectableText(draft),
-            )),
-        ],
+        ]),
       ),
     );
   }

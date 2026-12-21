@@ -1,4 +1,11 @@
-import 'package:delivery_portal/app/app.dart';
+import 'package:delivery_portal/features/new_shipment/domain/order_draft.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/place_picker.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/order_review.dart';
+import 'package:delivery_portal/core/network/api_client.dart';
+import 'package:delivery_portal/core/storage/token_storage.dart';
+import 'package:delivery_portal/features/shipments/data/shipments_api.dart';
+import 'package:delivery_portal/features/shipments/data/shipments_repository_impl.dart';
+import 'package:delivery_portal/features/shipments/presentation/shipments_screen.dart';
 import 'package:delivery_portal/core/localization/app_locale_controller.dart';
 import 'package:delivery_portal/core/network/response_list.dart';
 import 'package:delivery_portal/core/utils/load_state.dart';
@@ -23,6 +30,33 @@ class _Repository implements ShipmentsRepository {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('Basket charges one pickup fee and preserves separate selections', () {
+    final basket = DemoBasket();
+    basket.current.carrier = 'Wasalli';
+    expect(basket.total, 2600);
+    basket.add();
+    basket.donation = true;
+    expect(basket.total, 4400);
+    expect(basket.byCarrier, {'Wasalli': 2100, 'Daleeli': 1700});
+    basket.remove(1);
+    expect(basket.current.carrier, 'Wasalli');
+  });
+
+  test('Location links require supported coordinates', () {
+    expect(Place.parse('https://maps.example/?q=23.61%2C58.48')?.point.latitude, 23.61);
+    expect(Place.parse('0,0'), isNull);
+  });
+
+  testWidgets('Order review rejects missing recipient information', (tester) async {
+    final loc = AppLocaleController();
+    await tester.runAsync(() => loc.load(const Locale('en')));
+    await tester.pumpWidget(MaterialApp(home: OrderReview(loc, DemoBasket(), 'Bawshar')));
+    await tester.tap(find.textContaining('Complete order'));
+    await tester.pumpAndSettle();
+    expect(find.text('Required'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
 
   test('Disposed requests finish without notifying dead screens', () async {
     final state = LoadState<int>();
@@ -82,10 +116,14 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final loc = AppLocaleController();
     await tester.runAsync(() => loc.load(const Locale('en')));
-    await tester.pumpWidget(DeliveryPortalApp(localeController: loc));
+    final client = ApiClient(tokenStorage: TokenStorage());
+    addTearDown(client.close);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ShipmentsScreen(
+      repository: ShipmentsRepositoryImpl(ShipmentsApi(client)), loc: loc, onNew: () {},
+    ))));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'msr26124710');
-    await tester.tap(find.byIcon(Icons.search));
+    await tester.tap(find.text('Track'));
     await tester.pumpAndSettle();
     expect(find.text('Tariq Al Hinai'), findsOneWidget);
     expect(find.text('2.250 OMR'), findsOneWidget);

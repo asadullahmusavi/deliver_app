@@ -6,10 +6,14 @@ import '../../../core/utils/load_state.dart';
 import '../../../shared/widgets/oman_route_map.dart';
 import '../../../shared/widgets/request_feedback.dart';
 import '../../branches/data/branches_repository_impl.dart';
+import '../../shipments/domain/shipments_repository.dart';
+import '../../../core/config/env.dart';
+import 'demo_planner.dart';
 import 'new_shipment_controller.dart';
 
 class NewShipmentScreen extends StatefulWidget {
-  const NewShipmentScreen({required this.client, required this.loc, required this.branches, super.key});
+  const NewShipmentScreen({required this.client, required this.loc, required this.branches, required this.shipments, super.key});
+  final ShipmentsRepository shipments;
   final ApiClient client;
   final AppLocaleController loc;
   final BranchesRepositoryImpl branches;
@@ -27,7 +31,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   @override
   void initState() {
     super.initState();
-    loadBranches();
+    if (!AppEnv.demo) loadBranches();
   }
 
   Future<void> loadBranches() => branches.run(widget.branches.fetchBranches);
@@ -42,11 +46,12 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   @override
   Widget build(BuildContext context) {
     final loc = widget.loc;
+    if (AppEnv.demo) return DemoPlanner(loc, widget.shipments);
     final tr = loc.tr;
     return ListenableBuilder(
       listenable: Listenable.merge([model, branches]),
       builder: (context, _) => ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 112),
         children: [
           Text(tr('route_title'), style: Theme.of(context).textTheme.headlineSmall),
           const SizedBox(height: 6),

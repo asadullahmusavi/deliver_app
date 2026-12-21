@@ -131,6 +131,7 @@ class OsrmRouteClient {
 class OmanRouteMap extends StatefulWidget {
   const OmanRouteMap({
     required this.fromPoint,
+    this.hasDestination = true,
     required this.toPoint,
     this.branches = const <OmanBranchPin>[],
     this.fromLabel = 'From',
@@ -148,6 +149,7 @@ class OmanRouteMap extends StatefulWidget {
     super.key,
   });
 
+  final bool hasDestination;
   final LatLng fromPoint;
   final LatLng toPoint;
   final List<OmanBranchPin> branches;
@@ -199,6 +201,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
   void didUpdateWidget(covariant OmanRouteMap oldWidget) {
     super.didUpdateWidget(oldWidget);
     final bool coordsChanged =
+        oldWidget.hasDestination != widget.hasDestination ||
         oldWidget.fromPoint != widget.fromPoint ||
         oldWidget.toPoint != widget.toPoint;
     if (coordsChanged) {
@@ -222,6 +225,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
 
   Future<void> _loadRoute() async {
     final int token = ++_requestToken;
+    if (!widget.hasDestination) return;
     final OmanRouteResult result = await OsrmRouteClient.fetchRoute(
       widget.fromPoint,
       widget.toPoint,
@@ -233,6 +237,10 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
 
   void _fitRouteCamera() {
     if (!_ready) return;
+    if (!widget.hasDestination || widget.fromPoint == widget.toPoint) {
+      _mapController.move(widget.fromPoint, 12);
+      return;
+    }
     final List<LatLng> points = <LatLng>[widget.fromPoint, widget.toPoint];
     for (final OmanBranchPin b in widget.branches) {
       if (b.isSelected) points.add(b.point);
@@ -402,7 +410,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                   maxNativeZoom: 19,
                 ),
               ),
-              PolylineLayer(
+              if (widget.hasDestination || _isDrawingRoute) PolylineLayer(
                 polylines: <Polyline>[
                   Polyline(
                     points: polyPoints,
@@ -576,7 +584,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                       ),
                     ),
                   ),
-                  Marker(
+                  if (widget.hasDestination) Marker(
                     point: effectiveTo,
                     width: 44,
                     height: 44,
@@ -639,7 +647,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
         ),
         Positioned(
           left: 14,
-          bottom: 36,
+          bottom: 24,
           child: Column(
             children: <Widget>[
               _MapControlButton(

@@ -1,3 +1,4 @@
+import 'floating_dock.dart';
 import 'package:flutter/material.dart';
 import '../core/config/env.dart';
 import '../core/localization/app_locale_controller.dart';
@@ -37,60 +38,75 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final loc = widget.loc;
+    final dark = index == 1;
     final pages = [
-      ShipmentsScreen(repository: shipments, loc: loc, onNew: () => select(1)),
-      NewShipmentScreen(client: widget.client, loc: loc, branches: branches),
+      NewShipmentScreen(client: widget.client, loc: loc, branches: branches,
+          shipments: shipments),
       MasarAiScreen(repository: ai, loc: loc),
-      BranchesScreen(repository: branches, loc: loc),
+      ShipmentsScreen(repository: shipments, loc: loc, onNew: () => select(0)),
     ];
-    final destinations = <Widget>[
-      NavigationDestination(icon: const Icon(Icons.inventory_2_outlined), label: loc.tr('nav_shipments')),
-      NavigationDestination(icon: const Icon(Icons.add_box_outlined), label: loc.tr('nav_new_shipment')),
-      NavigationDestination(icon: const Icon(Icons.auto_awesome_outlined), label: loc.tr('nav_masar_ai')),
-      NavigationDestination(icon: const Icon(Icons.storefront_outlined), label: loc.tr('nav_branches')),
-    ];
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(loc.tr('app_name')),
-        actions: [
-          if (AppEnv.demo) Chip(label: Text(loc.tr('demo_tag'))),
-          const SizedBox(width: 8),
-          LanguageToggleButton(localeController: loc),
-          if (!AppEnv.demo)
-            IconButton(
-              tooltip: loc.tr('logout'),
-              icon: const Icon(Icons.logout),
-              onPressed: () async {
-                if (await widget.logout()) return;
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(loc.tr('logout_failed'))),
-                );
-              },
-            ),
-          const SizedBox(width: 12),
-        ],
-      ),
+      backgroundColor: dark ? const Color(0xFF050B21) : const Color(0xFFF3F5FC),
       body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: IndexedStack(
-              index: index,
-              children: [
-                for (int i = 0; i < pages.length; i++)
-                  TickerMode(enabled: index == i,
-                      child: visited.contains(i) ? pages[i] : const SizedBox.shrink()),
-              ],
-            ),
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            child: Row(children: [
+              Expanded(child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(
+                  dark ? loc.tr('ai_title') : "${loc.tr('app_name')}  │  ${loc.tr('sub_brand')}",
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900,
+                      color: dark ? Colors.white : const Color(0xFF101F49)),
+                ),
+              )),
+              if (AppEnv.demo)
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: Text(loc.tr('demo_tag'), style: TextStyle(
+                      fontSize: 11, color: dark ? Colors.orangeAccent : const Color(0xFFA05B04)))),
+              if (dark)
+                TextButton(onPressed: loc.toggleLocale,
+                    child: Text(loc.isArabic ? 'EN' : 'ع', style: const TextStyle(color: Colors.white)))
+              else
+                LanguageToggleButton(localeController: loc),
+              IconButton(
+                tooltip: loc.tr('branches'),
+                color: dark ? Colors.white : null,
+                icon: const Icon(Icons.storefront_outlined),
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => Scaffold(
+                    appBar: AppBar(title: Text(loc.tr('branches'))),
+                    body: BranchesScreen(repository: branches, loc: loc),
+                  ),
+                )),
+              ),
+              if (!AppEnv.demo)
+                IconButton(
+                  tooltip: loc.tr('logout'),
+                  color: dark ? Colors.white : null,
+                  icon: const Icon(Icons.logout),
+                  onPressed: () async {
+                    if (await widget.logout()) return;
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(loc.tr('logout_failed'))),
+                    );
+                  },
+                ),
+            ]),
           ),
-        ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: index,
-        labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
-        onDestinationSelected: select,
-        destinations: destinations,
+          Expanded(child: Stack(fit: StackFit.expand, children: [
+            IndexedStack(index: index, children: [
+              for (int i = 0; i < pages.length; i++)
+                TickerMode(enabled: index == i,
+                    child: visited.contains(i) ? pages[i] : const SizedBox.shrink()),
+            ]),
+            if (!keyboard)
+              Align(alignment: Alignment.bottomCenter, child: FloatingDock(loc, index, select)),
+          ])),
+        ]),
       ),
     );
   }
