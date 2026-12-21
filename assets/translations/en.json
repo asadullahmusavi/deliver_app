@@ -98,7 +98,6 @@
   "logout": "Sign out",
   "login_failed": "Could not sign in. Check your details and connection.",
   "logout_failed": "Could not sign out. Please try again.",
-  "draft_demo": "Preview your text locally. AI processing is off in demo mode.",
   "draft_help": "Enter the recipient, destination and parcel contents. Review each draft before use.",
   "example_order": "Send a box of books from Muscat to Salim in Sohar.",
   "try_example": "Insert an example",
@@ -233,14 +232,15 @@
   "Saham": "Saham",
   "Nizwa": "Nizwa",
   "Barka": "Barka",
-  "ai_local": "Local AI",
-  "ai_context": "Runs on your PC with Ollama. Use sample details only. Prices are estimates and no orders are booked.",
+  "ai_context": "Messages are processed by Cloudflare Workers AI. Use sample details only. No orders are booked.",
   "ai_disclaimer": "Sample rates · Review drafts before use",
   "ai_reset": "New chat",
   "ai_send": "Send message",
   "ai_working": "Masar is replying…",
-  "ai_offline": "Can’t reach Ollama. Start it on your PC. For Android, reconnect USB and run the Masar PowerShell script again.",
-  "ai_missingModel": "Install the model on your PC with ollama pull qwen3:4b-instruct-2507-q4_K_M.",
+  "ai_offline": "Cannot reach Masar AI. Check your connection and try again.",
   "ai_timeout": "The model took too long. Try a shorter request.",
-  "ai_invalid": "No usable reply. Shorten your message and try again."
+  "ai_invalid": "No usable reply. Shorten your message and try again.",
+  "ai_cloud": "Gemma 4",
+  "ai_quota": "The AI request limit was reached. Please try again later.",
+  "ai_setup": "Cloud chat needs a valid MASAR_AI_URL. Connect the Masar Worker and restart the app."
 }

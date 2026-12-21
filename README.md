@@ -13,24 +13,32 @@ flutter test
 flutter run
 ```
 
-With no API_BASE_URL the app opens a labeled preview. Try MSR-2612-4710. Shipments, branches and quotes use samples. Masar AI can use local inference in debug builds. New Shipment opens an interactive map. Choose a destination by name, paste coordinates or tap the map. Compare carriers, add orders and use sample recipient data to review. The simulated phone step accepts four digits, sends no SMS and never authenticates a live session. Payment and donation choices are previews only. No account, tracking record, charge or shipment is created. Opening the route planner loads OpenStreetMap tiles and sends coordinates to the public OSRM router. Use sample locations for testing.
+With no API_BASE_URL the app opens a labeled preview. Try MSR-2612-4710. Shipments, branches and quotes use samples. Masar AI can connect to a Cloudflare Worker. New Shipment opens an interactive map. Choose a destination by name, paste coordinates or tap the map. Compare carriers, add orders and use sample recipient data to review. The simulated phone step accepts four digits, sends no SMS and never authenticates a live session. Payment and donation choices are previews only. No account, tracking record, charge or shipment is created. Opening the route planner loads OpenStreetMap tiles and sends coordinates to the public OSRM router. Use sample locations for testing.
 
-## Local Masar AI on Windows
+## Masar AI with Google Gemma 4 on Cloudflare Workers AI
 
-Install [Ollama for Windows](https://ollama.com/download/windows). Connect a trusted USB debugging device or start the emulator. Run these in Windows PowerShell from the project folder, replacing DEVICE_ID with the ID printed by Flutter.
+Use a Cloudflare Workers Free account for quota-limited inference and Node.js 24 LTS. In Windows PowerShell, run these commands from the repository root. Allow Wrangler to open the browser and sign in to the intended Cloudflare account. Create a workers.dev subdomain if prompted.
 
 ```powershell
-flutter devices
-powershell.exe -NoProfile -File .\tool\run-masar.ps1 -Device DEVICE_ID
+npx.cmd --yes wrangler@4 login
+npx.cmd --yes wrangler@4 deploy
 ```
 
-Use `-Device chrome` for the PC browser. The launcher downloads qwen3:4b-instruct-2507-q4_K_M once (about 2.5 GB), starts Ollama if necessary, and runs Flutter in debug mode. Keep the PC running. For Android the launcher forwards device port 11434 to the PC over ADB. Other apps on that device could reach the local API while forwarding is active. Only use trusted devices. Press q to quit and remove the forwarding created by the script. After an interrupted session run `adb -s DEVICE_ID reverse --remove tcp:11434` if needed. Keep the server on loopback.
+Copy the HTTPS workers.dev URL printed by the deployment. The Worker uses the AI binding. Never put an account token or provider key into Flutter. To test the service and start the Android emulator app, run the following with the emulator already open.
 
-Messages go to the local model when you press Send. Use sample data. No external API key or paid model subscription is needed. The chat retains up to 20 exchanges in memory and sends the most recent three with each question. New chat clears the app's conversation. Responses are informational drafts. Review all values manually. There is no connection to booking or payments.
+```powershell
+$worker = Read-Host "Paste the HTTPS Worker URL"
+node .\tool\check-cloud.mjs $worker
+flutter run -d emulator-5554 "--dart-define=MASAR_AI_URL=$worker"
+```
 
-Edit `lib/features/masar_ai/domain/shipping_prompt.dart` to adjust bilingual examples and instructions. Carrier examples come from the demo planner. This is prompt customization, with no model weight changes. Run `dart run tool/check_masar.dart` with the model running to check English and Arabic replies.
+For Chrome use `flutter run -d chrome "--dart-define=MASAR_AI_URL=$worker"`. For an Android build include the same define in the Flutter build command. The Worker stays deployed after you close the PC. Set WEB_ORIGIN on the Worker for a deployed website's exact HTTPS origin. Local Flutter web ports are accepted by default.
 
-Local chat is enabled only in debug builds without API_BASE_URL. To use the original text preview pass `--dart-define=MASAR_LOCAL_AI=false`. Release builds without a backend use the preview. A configured live backend retains its existing authenticated draft endpoint.
+The public /chat route is a sample-data demo. It limits requests per client and per site per Cloudflare location. Anyone who can reach it can consume your free quota. CORS is not authentication. Require user authentication before onboarding customers. Stay on Workers Free to avoid paid overages. Delete the Worker when no longer wanted with `npx.cmd --yes wrangler@4 delete`.
+
+Sending a message shares that text and up to three previous exchanges with Cloudflare Workers AI. Avoid personal details. New chat clears the app's in-memory history. Only sample quotes are used. The model cannot submit orders or payments.
+
+Edit `lib/features/masar_ai/domain/shipping_prompt.dart` for the Arabic and English examples. After changing examples or sample rates, run `dart run tool/export_prompt.dart`, commit worker/shipping.json and redeploy. Run `node --test worker/index.test.mjs` to check the Worker without using a model. The live check above uses two requests. Without MASAR_AI_URL the demo shows a setup message and a configured live portal keeps its original authenticated draft endpoint.
 
 ## Live API assumptions
 

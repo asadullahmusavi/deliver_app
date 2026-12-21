@@ -1,0 +1,21 @@
+// Use only synthetic data. This command consumes two requests from the free quota.
+const url = new URL(process.argv[2]);
+if (url.protocol !== 'https:' || !url.hostname.endsWith('.workers.dev')) {
+  throw new Error('Paste the HTTPS workers.dev address printed by Wrangler.');
+}
+const history = [];
+for (const [locale, prompt] of [
+  ['en', 'Draft a shipment of books from Nizwa to Sur.'],
+  ['ar', 'غيّر الوجهة إلى صلالة وأجب بالعربية.'],
+]) {
+  const response = await fetch(new URL('/chat', url), {
+    method: 'POST', redirect: 'error', signal: AbortSignal.timeout(45000),
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ prompt, locale, history }),
+  });
+  if (!response.ok) throw new Error('Masar AI returned HTTP ' + response.status);
+  const { reply } = await response.json();
+  if (!reply?.trim()) throw new Error('Empty reply');
+  console.log(reply);
+  history.push({ question: prompt, answer: reply });
+}
