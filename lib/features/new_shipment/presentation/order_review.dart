@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../domain/order_draft.dart';
 import 'demo_payment.dart';
+import '../../../core/theme/portal_style.dart';
 
 class OrderReview extends StatefulWidget {
   const OrderReview(this.loc, this.basket, this.origin, {super.key});
@@ -38,17 +39,7 @@ class _OrderReviewState extends State<OrderReview> {
   Widget build(BuildContext context) {
     final tr = widget.loc.tr;
     final basket = widget.basket;
-    return Scaffold(
-      appBar: AppBar(title: Text(tr('review')), actions: [
-        Padding(padding: const EdgeInsets.all(12), child: Text(tr('demo_badge'))),
-      ]),
-      body: SafeArea(child: Center(child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 960),
-        child: Form(
-          key: form,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    final addresses = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Card(child: ListTile(
                 leading: const Icon(Icons.home_outlined),
                 title: Text(widget.origin),
@@ -56,6 +47,8 @@ class _OrderReviewState extends State<OrderReview> {
               )),
               for (int i = 0; i < basket.orders.length; i++)
                 _Recipient(basket.orders[i], widget.loc, () => setState(() {}), i + 1),
+    ]);
+    final summary = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Card(child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -66,8 +59,14 @@ class _OrderReviewState extends State<OrderReview> {
                   line(tr('pickup_fee'), 500),
                   if (basket.donation) line(tr('donation'), 100),
                   const Divider(),
-                  line(tr('total'), basket.total),
-                  Text(tr('simulation')),
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    decoration: BoxDecoration(gradient: PortalStyle.navy, borderRadius: BorderRadius.circular(14)),
+                    child: DefaultTextStyle.merge(style: const TextStyle(color: Colors.white, fontSize: 16),
+                      child: line(tr('total'), basket.total)),
+                  ),
+                  Text(tr('simulation'), style: const TextStyle(color: PortalStyle.muted, fontSize: 12)),
                 ]),
               )),
               Card(color: const Color(0xFFFFF9EF), child: SwitchListTile(
@@ -86,17 +85,38 @@ class _OrderReviewState extends State<OrderReview> {
                 ListTile(enabled: false, leading: const Icon(Icons.wallet_outlined),
                     title: Text(tr('credit')), subtitle: Text(tr('unavailable'))),
               ])),
-            ]),
-          ),
+    ]);
+    // Keep one form and one scroll position for the whole order, even when
+    // the summary fits alongside the recipient details in a desktop window.
+    final wide = MediaQuery.sizeOf(context).width >= 920;
+    return Scaffold(
+      backgroundColor: PortalStyle.mist,
+      appBar: AppBar(title: Text(tr('review')), actions: [
+        Padding(padding: const EdgeInsets.all(12), child: Text(tr('demo_badge'))),
+      ]),
+      body: SafeArea(child: Align(alignment: Alignment.topCenter,
+        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1120),
+          child: Form(key: form, child: SingleChildScrollView(
+            padding: EdgeInsets.all(wide ? 24 : 10),
+            child: wide ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(flex: 6, child: addresses),
+              const SizedBox(width: 16),
+              Expanded(flex: 5, child: summary),
+            ]) : Column(children: [addresses, summary]),
+          )),
         ),
-      ))),
-      bottomNavigationBar: SafeArea(child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(children: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('back_edit'))),
-          Expanded(child: FilledButton(onPressed: complete,
+      )),
+      bottomNavigationBar: Material(color: Colors.white, child: SafeArea(
+        child: Center(heightFactor: 1, child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1080),
+          child: Padding(padding: const EdgeInsets.all(14), child: Row(children: [
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('back_edit'))),
+            if (wide) const Spacer(),
+            const SizedBox(width: 8),
+            Expanded(child: FilledButton(onPressed: complete,
               child: Text("${tr('complete')} · ${DemoBasket.amount(basket.total)}", textAlign: TextAlign.center))),
-        ]),
+          ])),
+        )),
       )),
     );
   }
@@ -117,7 +137,12 @@ class _Recipient extends StatelessWidget {
     return Card(child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('$number · ${order.address}', style: Theme.of(context).textTheme.titleMedium),
+        Row(children: [
+          CircleAvatar(radius: 16, backgroundColor: PortalStyle.blue,
+              child: Text('$number', style: const TextStyle(color: Colors.white, fontSize: 14))),
+          const SizedBox(width: 10),
+          Expanded(child: Text(order.address, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+        ]),
         const SizedBox(height: 12),
         TextFormField(
           initialValue: order.recipient,

@@ -1,3 +1,6 @@
+import 'package:delivery_portal/features/new_shipment/presentation/planner_layout.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/route_editor.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/carrier_panel.dart';
 import 'package:delivery_portal/core/theme/app_theme.dart';
 import 'package:flutter/services.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/demo_payment.dart';
@@ -109,6 +112,43 @@ void main() {
     expect(selected, 2);
     expect(tester.takeException(), isNull);
   });
+
+  // Use a local map surface to test the panel without requesting tiles or routes.
+  for (final size in const [Size(320, 640), Size(390, 844), Size(1366, 820), Size(844, 390)]) {
+    testWidgets('Planner actions fit and stay reachable at $size', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final loc = AppLocaleController();
+      final arabic = size.width == 320 || size.width == 844;
+      await tester.runAsync(() => loc.load(Locale(arabic ? 'ar' : 'en')));
+      final basket = DemoBasket();
+      bool picked = false;
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.light(), home: Scaffold(
+        body: Directionality(textDirection: loc.textDirection, child: PlannerLayout(
+          map: (_) => const ColoredBox(color: Colors.blueGrey),
+          promo: const SizedBox.shrink(), expanded: false, onExpand: (_) {},
+          footer: ReviewBar(loc, basket, false, () {}),
+          content: (_) => SingleChildScrollView(child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(children: [
+              RouteEditor(loc: loc, pickup: loc.tr('home_bawshar'), basket: basket,
+                originSelected: false, edit: (_) {}, pick: (_) => picked = true,
+                onMap: () {}, add: () {}, remove: (_) {}, choose: (_) {}),
+              CarrierPanel(loc, basket.current, (_) {}, (_) {}),
+            ]),
+          )),
+        )),
+      )));
+      final search = find.text(loc.tr('search'));
+      await tester.ensureVisible(search);
+      await tester.pumpAndSettle();
+      await tester.tap(search);
+      expect(picked, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   test('Disposed requests finish without notifying dead screens', () async {
     final state = LoadState<int>();

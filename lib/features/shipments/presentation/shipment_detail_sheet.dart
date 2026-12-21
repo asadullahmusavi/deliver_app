@@ -41,7 +41,7 @@ class ShipmentCard extends StatelessWidget {
                     Text('${loc.tr(incoming ? 'received' : 'sent')} · ${item.carrier}'),
                   ],
                 )),
-                const Icon(Icons.chevron_right),
+                const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: AppColors.textMuted),
               ]),
               const Divider(height: 26),
               Text('${item.fromCity} ${loc.isArabic ? '←' : '→'} ${item.toCity}',
@@ -52,7 +52,7 @@ class ShipmentCard extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                   color: delivered ? const Color(0xFF147342) : AppColors.navy,
                 )),
-                Text(item.dateLabel),
+                Text(item.dateLabel, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
               ]),
             ],
           ),
@@ -81,7 +81,7 @@ class ShipmentDetailSheet extends StatelessWidget {
     };
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
+        padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             Expanded(child: SelectableText(shipment.trackingNumber,

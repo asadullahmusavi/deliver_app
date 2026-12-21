@@ -8,7 +8,7 @@ import 'carrier_panel.dart';
 import '../../../shared/widgets/oman_route_map.dart';
 import '../../../shared/widgets/portal_brand.dart';
 import '../../shipments/domain/shipments_repository.dart';
-import '../../shipments/presentation/shipments_screen.dart';
+import '../../shipments/presentation/tracking_field.dart';
 import '../domain/order_draft.dart';
 import 'new_shipment_controller.dart';
 import 'order_review.dart';

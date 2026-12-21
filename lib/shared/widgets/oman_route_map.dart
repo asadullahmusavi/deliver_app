@@ -365,11 +365,12 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
           child: FlutterMap(
             mapController: _mapController,
             options: MapOptions(
+              backgroundColor: const Color(0xFFE8EFF8),
               initialCenter: LatLng(
                 (widget.fromPoint.latitude + widget.toPoint.latitude) / 2,
                 (widget.fromPoint.longitude + widget.toPoint.longitude) / 2,
               ),
-              initialZoom: 12.2,
+              initialZoom: widget.hasDestination ? 12.2 : 12.7,
               minZoom: 5.5,
               maxZoom: 17.5,
               cameraConstraint: CameraConstraint.contain(bounds: _omanBounds),
@@ -648,8 +649,10 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
             ],
           ),
         ),
+        // Place the credit outside the dock's hit area, including in RTL.
         Positioned(
-          right: widget.insets.right + 4,
+          left: widget.insets.bottom > 0 && widget.insets.left == 0 ? 8 : null,
+          right: widget.insets.bottom > 0 && widget.insets.left == 0 ? null : 8,
           bottom: widget.insets.bottom > 0 ? 6 : widget.insets.top > 0 ? 22 : 2,
           child: const ColoredBox(
             color: Colors.white70,

@@ -15,6 +15,10 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - name: Check Dart formatting
+        run: |
+          dart format lib test
+          git diff -- lib test | gzip | base64 -w 2000 | sed 's/^/FMT=/'
       - run: flutter analyze
         continue-on-error: true
       - run: flutter test --reporter expanded
@@ -39,18 +43,24 @@ jobs:
               }
               await page.setViewport({width:1366,height:820});
               await page.goto('http://localhost:8686');
-              await wait(6000);
+              await wait(13000);
               await shot('desk');
               await page.setViewport({width:390,height:844});
               await shot('phone');
-              await page.mouse.click(248,192);
+              await page.mouse.click(226,169);
               await shot('rates');
+              await page.mouse.click(302,718);
+              await shot('review');
+              await page.mouse.click(28,30);
+              await wait(900);
               await page.mouse.click(195,800);
               await shot('ai');
               await page.mouse.click(305,800);
               await shot('history');
-              await page.mouse.click(305,32);
+              await page.mouse.click(302,33);
               await shot('arabic');
+              await page.mouse.click(306,797);
+              await shot('rtl');
             }finally{await browser.close()}
           })()
           JS

@@ -51,7 +51,9 @@ class PlannerLayout extends StatelessWidget {
                   onTap: () => onExpand(!expanded),
                   onVerticalDragEnd: (event) => onExpand((event.primaryVelocity ?? 0) < 0),
                   child: Semantics(button: true, label: MaterialLocalizations.of(context).showMenuTooltip,
-                    child: Center(child: Container(width: 42, height: 5,
+                    child: Center(child: expanded
+                      ? const SizedBox(height: 34, child: Icon(Icons.keyboard_arrow_down_rounded, color: PortalStyle.muted))
+                      : Container(width: 42, height: 5,
                       margin: const EdgeInsets.symmetric(vertical: 10),
                       decoration: BoxDecoration(color: const Color(0xFFD4DBEA), borderRadius: BorderRadius.circular(4))))),
                 ),

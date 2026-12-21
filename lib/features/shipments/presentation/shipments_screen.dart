@@ -6,6 +6,8 @@ import '../../../shared/widgets/request_feedback.dart';
 import '../domain/shipment_entity.dart';
 import '../domain/shipments_repository.dart';
 import 'shipment_detail_sheet.dart';
+import 'tracking_field.dart';
+import '../../../core/theme/portal_style.dart';
 import 'shipments_controller.dart';
 
 class ShipmentsScreen extends StatefulWidget {
@@ -46,7 +48,9 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
       builder: (context, _) {
         final items = controller.filteredItems;
         final records = controller.data ?? const <ShipmentEntity>[];
-        return RefreshIndicator(
+        return Center(child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: RefreshIndicator(
           onRefresh: controller.loadShipments,
           child: ListView.builder(
             key: const PageStorageKey<String>('shipments'),
@@ -62,51 +66,40 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(tr('nav_all_shipments'), style: Theme.of(context).textTheme.headlineSmall),
+                  Row(children: [
+                    Expanded(child: Text(tr('nav_all_shipments'), style: const TextStyle(
+                      fontSize: 25, fontWeight: FontWeight.w900, letterSpacing: -.5))),
+                    IconButton.filled(tooltip: tr('nav_new_shipment'), onPressed: widget.onNew,
+                      icon: const Icon(Icons.add)),
+                  ]),
                   const SizedBox(height: 12),
-                  TrackingField(repository: widget.repository, loc: loc),
+                  Card(margin: EdgeInsets.zero, child: Padding(padding: const EdgeInsets.all(16),
+                    child: TrackingField(repository: widget.repository, loc: widget.loc))),
                   if (AppEnv.demo) RewardsCard(loc),
-                  Row(children: [
-                    for (final stat in {
-                      'sent': records.where((e) => e.direction == ShipmentDirection.sent).length,
-                      'received': records.where((e) => e.direction == ShipmentDirection.received).length,
-                      'in_progress': records.where((e) => e.isInProgress).length,
-                      'delivered': records.where((e) => e.statusKey == 'delivered').length,
-                    }.entries)
-                      Expanded(child: Card(child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Column(children: [
-                          Text('${stat.value}', style: Theme.of(context).textTheme.titleLarge),
-                          Text(tr(stat.key), textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 11)),
-                        ]),
-                      ))),
-                  ]),
-                  const SizedBox(height: 20),
-                  Row(children: [
-                    Expanded(child: Text(tr('nav_shipments'),
-                        style: Theme.of(context).textTheme.titleLarge)),
-                    IconButton.filledTonal(
-                      tooltip: tr('nav_new_shipment'),
-                      onPressed: widget.onNew,
-                      icon: const Icon(Icons.add),
-                    ),
-                  ]),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                  const SizedBox(height: 6),
+                  _Summary(records,loc),
+                  const SizedBox(height: 16),
+                  Container(
+                    decoration: BoxDecoration(color: const Color(0xFFE6EBF5), borderRadius: BorderRadius.circular(15)),
+                    padding: const EdgeInsets.all(4),
                     child: Row(children: [
                       for (final filter in ShipmentTabFilter.values)
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(end: 8),
-                          child: ChoiceChip(
-                            label: Text(tr(filters[filter.index])),
-                            selected: controller.activeTab == filter,
-                            onSelected: (_) => controller.setTab(filter),
-                          ),
-                        ),
+                        Expanded(child: Semantics(selected: filter == controller.activeTab,
+                          child: Material(
+                            color: filter == controller.activeTab ? Colors.white : Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
+                            child: InkWell(onTap: () => controller.setTab(filter),
+                              borderRadius: BorderRadius.circular(12),
+                              child: SizedBox(height: 40, child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                child: FittedBox(fit: BoxFit.scaleDown, child: Text(tr(filters[filter.index]),
+                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700,
+                                      color: filter == controller.activeTab ? PortalStyle.ink : PortalStyle.muted))),
+                              ))),
+                          ))),
                     ]),
                   ),
+                  const SizedBox(height: 14),
                   if (controller.busy)
                     const LinearProgressIndicator()
                   else if (items.isEmpty)
@@ -115,103 +108,38 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
               );
             },
           ),
-        );
+        )));
       },
     );
   }
 }
 
-class TrackingField extends StatefulWidget {
-  const TrackingField({required this.repository, required this.loc, super.key});
-  final ShipmentsRepository repository;
+class _Summary extends StatelessWidget {
+  const _Summary(this.items, this.loc);
+  final List<ShipmentEntity> items;
   final AppLocaleController loc;
 
   @override
-  State<TrackingField> createState() => _TrackingFieldState();
-}
-
-class _TrackingFieldState extends State<TrackingField> {
-  late final controller = ShipmentsController(widget.repository);
-  final input = TextEditingController();
-  String? error;
-
-  @override
-  void dispose() {
-    input.dispose();
-    controller.dispose();
-    super.dispose();
-  }
-
-  void details(ShipmentEntity shipment) =>
-      showDetails(context, shipment, widget.loc);
-
-  Future<void> track() async {
-    if (controller.tracking.busy) return;
-    if (input.text.trim().isEmpty) {
-      setState(() => error = 'track_placeholder');
-      return;
-    }
-    FocusScope.of(context).unfocus();
-    setState(() => error = null);
-    await controller.track(input.text);
-    if (!mounted) return;
-    final result = controller.tracking.data;
-    if (result != null) {
-      details(result);
-    } else {
-      setState(() => error = controller.tracking.failed ? 'request_failed' : 'track_not_found');
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final tr = widget.loc.tr;
-    return ListenableBuilder(
-      listenable: controller.tracking,
-      builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(tr('track_shipment'), style: const TextStyle(fontWeight: FontWeight.w800)),
-        const SizedBox(height: 6),
-        TextField(
-          controller: input,
-          textDirection: TextDirection.ltr,
-          autocorrect: false,
-          readOnly: controller.tracking.busy,
-          onChanged: (_) {
-            if (error != null) setState(() => error = null);
-          },
-          onSubmitted: (_) => track(),
-          textInputAction: TextInputAction.search,
-          decoration: InputDecoration(
-            hintText: tr('track_placeholder'),
-            errorText: error == null ? null : tr(error!),
-            helperText: AppEnv.demo ? tr('track_example') : null,
-            prefixIcon: const Icon(Icons.search, size: 18),
-            suffixIcon: Padding(
-              padding: const EdgeInsets.all(4),
-              child: FilledButton(
-                onPressed: controller.tracking.busy ? null : track,
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF102052),
-                  minimumSize: const Size(56, 40),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                ),
-                child: Text(tr(controller.tracking.busy ? 'loading' : 'track_btn')),
-              ),
-            ),
-          ),
-        ),
+    final sent = items.where((s) => s.direction == ShipmentDirection.sent).length;
+    final counts = {
+      'sent': sent, 'received': items.length - sent,
+      'in_progress': items.where((s) => s.isInProgress).length,
+      'delivered': items.where((s) => s.statusKey == 'delivered').length,
+    };
+    return Card(margin: EdgeInsets.zero, child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(children: [
+        for (final entry in counts.entries) ...[
+          if (entry.key != 'sent') const SizedBox(height: 36, child: VerticalDivider(width: 1)),
+          Expanded(child: Column(children: [
+            Text('${entry.value}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text(loc.tr(entry.key),
+                style: const TextStyle(fontSize: 12, color: PortalStyle.muted)))),
+          ])),
+        ],
       ]),
-    );
-  }
-}
-void showDetails(BuildContext context, ShipmentEntity shipment, AppLocaleController loc) {
-  final sheet = ShipmentDetailSheet(shipment: shipment, loc: loc);
-  if (MediaQuery.sizeOf(context).width >= 640) {
-    showDialog<void>(context: context, builder: (_) => Dialog(
-      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: sheet),
     ));
-  } else {
-    showModalBottomSheet<void>(context: context, useSafeArea: true,
-        isScrollControlled: true, showDragHandle: true, builder: (_) => sheet);
   }
 }
