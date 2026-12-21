@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+import '../../../core/theme/carrier_color.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../shared/widgets/oman_route_map.dart';
 
@@ -47,31 +48,33 @@ class _PlacePickerState extends State<PlacePicker> {
     final result = Place.parse(query);
     final matches = widget.link
         ? [if (result != null) result]
-        : places.where((p) => p.name.toLowerCase().contains(query.toLowerCase()));
+        : places
+            .where((p) => p.name.toLowerCase().contains(query.toLowerCase()));
     return AlertDialog(
       scrollable: true,
       title: Text(tr(widget.link ? 'location_link' : 'search_by_name')),
-      content: SizedBox(width: 380, child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(autofocus: true, onChanged: (value) => setState(() => query = value.trim()),
-            decoration: InputDecoration(hintText: widget.link ? '23.613, 58.484' : 'Al Qurum')),
-        if (matches.isEmpty) Text(tr(widget.link ? 'coordinates_hint' : 'empty')),
-        for (final place in matches)
-          ListTile(title: Text(place.name), onTap: () => Navigator.pop(context, place)),
-      ])),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('close')))],
+      content: SizedBox(
+          width: 380,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+                autofocus: true,
+                onChanged: (value) => setState(() => query = value.trim()),
+                decoration: InputDecoration(
+                    hintText: widget.link ? '23.613, 58.484' : 'Al Qurum')),
+            if (matches.isEmpty)
+              Text(tr(widget.link ? 'coordinates_hint' : 'empty')),
+            for (final place in matches)
+              ListTile(
+                  title: Text(place.name),
+                  onTap: () => Navigator.pop(context, place)),
+          ])),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context), child: Text(tr('close')))
+      ],
     );
   }
 }
-
-const _colors = {
-  'Genakom VIP': Colors.orange,
-  'Daleeli': Colors.teal,
-  'Masar': Colors.blue,
-  'Wasalli': Colors.deepPurple,
-  'Asyad': Colors.indigo,
-};
-
-Color carrierColor(String carrier) => _colors[carrier] ?? Colors.blue;
 
 List<OmanBranchPin> demoPins(LatLng target, String selected) {
   const points = {
@@ -84,8 +87,13 @@ List<OmanBranchPin> demoPins(LatLng target, String selected) {
   const distance = Distance();
   return [
     for (final entry in points.entries)
-      OmanBranchPin(id: entry.key, name: entry.key, code: entry.key[0],
-          point: entry.value, color: carrierColor(entry.key), isSelected: selected == entry.key,
+      OmanBranchPin(
+          id: entry.key,
+          name: entry.key,
+          code: entry.key[0],
+          point: entry.value,
+          color: carrierColor(entry.key),
+          isSelected: selected == entry.key,
           distanceKm: distance(target, entry.value) / 1000),
   ];
 }

@@ -65,13 +65,7 @@ class _AppShellState extends State<AppShell> {
       branches: () => Navigator.push(
           context,
           MaterialPageRoute<void>(
-            builder: (_) => Scaffold(
-              appBar: AppBar(title: Text(loc.tr('branches'))),
-              body: Center(
-                  child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 740),
-                      child: BranchesScreen(repository: branches, loc: loc))),
-            ),
+            builder: (_) => BranchesScreen(repository: branches, loc: loc),
           )),
       logout: () async {
         if (await widget.logout()) return;

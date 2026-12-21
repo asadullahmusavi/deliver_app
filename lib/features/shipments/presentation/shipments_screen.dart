@@ -5,6 +5,7 @@ import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../../shared/widgets/portal_brand.dart';
 import '../../../shared/widgets/request_feedback.dart';
+import '../../engagement/presentation/shipment_actions.dart';
 import '../domain/shipment_entity.dart';
 import '../domain/shipments_repository.dart';
 import 'shipment_detail_sheet.dart';
@@ -64,8 +65,17 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
-                    itemCount: items.length + 1,
+                    // Preserve the rating when filters change the position of the action row.
+                    findChildIndexCallback: (key) =>
+                        key == const ValueKey('actions')
+                            ? items.length + 1
+                            : null,
+                    itemCount: items.length + (AppEnv.demo ? 2 : 1),
                     itemBuilder: (context, i) {
+                      if (i > items.length) {
+                        return ShipmentActions(loc,
+                            key: const ValueKey('actions'));
+                      }
                       if (i > 0) {
                         final item = items[i - 1];
                         return ShipmentCard(

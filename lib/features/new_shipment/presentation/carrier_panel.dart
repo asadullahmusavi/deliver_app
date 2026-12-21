@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
+import '../../../core/theme/carrier_color.dart';
 import '../../../core/theme/portal_style.dart';
 import '../domain/order_draft.dart';
-import 'place_picker.dart';
 
 class CarrierPanel extends StatelessWidget {
   const CarrierPanel(this.loc, this.order, this.changeMethod, this.select,

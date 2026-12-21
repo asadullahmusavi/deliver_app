@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
+import '../../engagement/presentation/merchant_signup.dart';
 import '../domain/order_draft.dart';
 import 'demo_payment.dart';
 
@@ -230,6 +231,13 @@ class _Recipient extends StatelessWidget {
               order.cod = value;
               refresh();
             }),
+        if (order.cod)
+          Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                  onPressed: () => showMerchantSignup(context, loc),
+                  icon: const Icon(Icons.storefront_outlined),
+                  label: Text(tr('merchant_title')))),
         if (order.cod)
           TextFormField(
             initialValue: order.collection,
