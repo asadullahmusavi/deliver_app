@@ -232,5 +232,15 @@
   "Sohar": "Sohar",
   "Saham": "Saham",
   "Nizwa": "Nizwa",
-  "Barka": "Barka"
+  "Barka": "Barka",
+  "ai_local": "Local AI",
+  "ai_context": "Runs on your PC with Ollama. Use sample details only. Prices are estimates and no orders are booked.",
+  "ai_disclaimer": "Sample rates · Review drafts before use",
+  "ai_reset": "New chat",
+  "ai_send": "Send message",
+  "ai_working": "Masar is replying…",
+  "ai_offline": "Can’t reach Ollama. Start it on your PC. For Android, reconnect USB and run the Masar PowerShell script again.",
+  "ai_missingModel": "Install the model on your PC with ollama pull qwen3:4b.",
+  "ai_timeout": "The model took too long. Try a shorter request.",
+  "ai_invalid": "No usable reply. Shorten your message and try again."
 }

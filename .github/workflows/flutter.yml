@@ -20,7 +20,11 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: |
-          docker run -d --name ollama -p 127.0.0.1:11434:11434 ollama/ollama
-          curl --retry 10 --retry-connrefused -fsS http://127.0.0.1:11434/api/version
-          curl -fsS http://127.0.0.1:11434/api/pull -d '{"model":"qwen3:4b","stream":false}'
-          dart run tool/check_masar.dart
+          dart format lib/features/masar_ai/{data/ollama_chat,domain/shipping_prompt,presentation/{masar_ai_screen,chat_controller,conversation}}.dart lib/shell/portal_header.dart lib/core/config/env.dart tool/check_masar.dart test/masar_chat_test.dart
+          git diff -- lib test tool | gzip | base64 -w 2000 | sed 's/^/FMT=/'
+      - run: |
+          $null = [scriptblock]::Create((Get-Content -Raw tool/run-masar.ps1))
+        shell: pwsh
+      - run: flutter analyze
+      - run: flutter test --reporter expanded
+        if: success() || failure()

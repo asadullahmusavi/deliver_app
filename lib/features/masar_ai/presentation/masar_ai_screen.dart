@@ -9,6 +9,9 @@ import '../../../shared/widgets/portal_brand.dart';
 import '../../../shared/widgets/request_feedback.dart';
 import '../../new_shipment/presentation/place_picker.dart';
 import '../data/ai_composer_repository.dart';
+import '../data/ollama_chat.dart';
+import 'chat_controller.dart';
+import 'conversation.dart';
 
 class MasarAiScreen extends StatefulWidget {
   const MasarAiScreen({required this.repository, required this.loc, super.key});
@@ -22,11 +25,13 @@ class MasarAiScreen extends StatefulWidget {
 class _MasarAiScreenState extends State<MasarAiScreen> {
   final scroll = ScrollController();
   final input = TextEditingController();
+  final chat = AppEnv.localChat ? ChatController(OllamaChat()) : null;
   final drafts = LoadState<List<String>>();
 
   @override
   void dispose() {
     scroll.dispose();
+    chat?.dispose();
     drafts.dispose();
     input.dispose();
     super.dispose();
@@ -34,9 +39,22 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
 
   Future<void> generate() async {
     final prompt = input.text.trim();
-    if (prompt.isEmpty || drafts.busy) return;
+    final assistant=chat;
+    if (prompt.isEmpty || drafts.busy || assistant?.busy==true) return;
     FocusScope.of(context).unfocus();
-    await drafts.run(() => widget.repository.composeOrders(prompt));
+    if(assistant==null){
+      await drafts.run(() => widget.repository.composeOrders(prompt));
+    }else{
+      input.clear();
+      final response=assistant.send(prompt,arabic:widget.loc.isArabic);
+      scrollToEnd();
+      await response;
+      if(mounted && assistant.problem!=null) input.text=prompt;
+    }
+    scrollToEnd();
+  }
+
+  void scrollToEnd(){
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && scroll.hasClients) {
         scroll.animateTo(scroll.position.maxScrollExtent,
@@ -49,6 +67,7 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
   Widget build(BuildContext context) {
     final loc = widget.loc;
     final tr = loc.tr;
+    final assistant=chat;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Theme(
       data: AppTheme.assistant(),
@@ -63,9 +82,14 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
             child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: ListenableBuilder(
-            listenable: drafts,
+            listenable: assistant ?? drafts,
             builder: (context, _) => Column(children: [
-              Expanded(
+              if(assistant!=null && (assistant.pending!=null||assistant.turns.isNotEmpty))
+                Expanded(child:Conversation(assistant,loc,scroll,(){
+                  input.clear();
+                  assistant.clear();
+                },generate))
+              else Expanded(
                   child: ListView(
                 controller: scroll,
                 padding: const EdgeInsets.fromLTRB(18, 24, 18, 12),
@@ -93,7 +117,7 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
                   if (AppEnv.demo)
                     Padding(
                         padding: const EdgeInsets.only(top: 10),
-                        child: Text(tr('draft_demo'),
+                        child: Text(tr(assistant!=null?'ai_context':'draft_demo'),
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                                 fontSize: 12, color: Color(0xFFAABCDD)))),
@@ -158,7 +182,7 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
               Padding(
                 padding: EdgeInsets.fromLTRB(
                     14, 8, 14, keyboard ? 8 : PortalStyle.dockSpace + 12),
-                child: _Composer(loc, input, drafts.busy, generate),
+                child: _Composer(loc, input, assistant?.busy??drafts.busy, generate),
               ),
             ]),
           ),
@@ -201,6 +225,10 @@ class _Composer extends StatelessWidget {
               child: TextField(
             controller: input,
             readOnly: busy,
+            maxLength: AppEnv.localChat ? OllamaChat.maxInput : null,
+            buildCounter: (context,{required currentLength, required isFocused,required maxLength})=>null,
+            textInputAction: TextInputAction.send,
+            onSubmitted: (_)=>generate(),
             maxLines: 2,
             minLines: 1,
             style: const TextStyle(color: Colors.white),
@@ -211,7 +239,7 @@ class _Composer extends StatelessWidget {
           ValueListenableBuilder(
             valueListenable: input,
             builder: (context, value, _) => IconButton.filled(
-              tooltip: loc.tr('ai_generate_btn'),
+              tooltip: loc.tr(AppEnv.localChat?'ai_send':'ai_generate_btn'),
               style: IconButton.styleFrom(
                   backgroundColor: PortalStyle.blue,
                   foregroundColor: Colors.white,

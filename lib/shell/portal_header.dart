@@ -99,7 +99,7 @@ class PortalHeader extends StatelessWidget {
                           decoration: BoxDecoration(
                               color: const Color(0xFFFFF2D9),
                               borderRadius: BorderRadius.circular(7)),
-                          child: Text(tr('demo_tag'),
+                          child: Text(tr(dark && AppEnv.localChat ? 'ai_local' : 'demo_tag'),
                               style: const TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,
