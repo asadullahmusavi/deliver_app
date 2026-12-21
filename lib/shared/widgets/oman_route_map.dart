@@ -206,6 +206,12 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
         oldWidget.toPoint != widget.toPoint;
     if (coordsChanged) {
       _route = null;
+      if (!widget.hasDestination || oldWidget.toPoint != widget.toPoint) {
+        _isDrawingRoute = false;
+        _previewDebounce?.cancel();
+        _rubberBandEnd = null;
+        _previewRoadPoints = null;
+      }
       _loadRoute();
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _draggingPinId == null) _fitRouteCamera();
@@ -462,10 +468,10 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                           widget.onSelectPin?.call(pinId);
                           widget.onSelectBranch?.call(branch.id);
                         },
-                        onPanStart: (_) => _startDrag(pinId, branch.point),
-                        onPanUpdate: _updateDrag,
-                        onPanEnd: (_) => _endDrag(),
-                        onPanCancel: _endDrag,
+                        onPanStart: widget.onBranchMoved == null ? null : (_) => _startDrag(pinId, branch.point),
+                        onPanUpdate: widget.onBranchMoved == null ? null : _updateDrag,
+                        onPanEnd: widget.onBranchMoved == null ? null : (_) => _endDrag(),
+                        onPanCancel: widget.onBranchMoved == null ? null : _endDrag,
                         child: AnimatedScale(
                           scale: selected ? 1.1 : 1.0,
                           duration: const Duration(milliseconds: 140),

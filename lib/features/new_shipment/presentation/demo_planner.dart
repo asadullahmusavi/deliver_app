@@ -89,6 +89,7 @@ class _DemoPlannerState extends State<DemoPlanner> {
       selectedPinId: movingOrigin ? 'from' : 'to',
       fromLabel: tr('from_label'),
       toLabel: '${basket.active + 1}',
+      onSelectionModeChanged: (mode) => setState(() => movingOrigin = mode == 'from'),
       onFromChanged: (value) { movingOrigin = true; setPoint(value); },
       onToChanged: (value) { movingOrigin = false; setPoint(value); },
       branches: point != null && order.pickup ? demoPins(point, order.carrier) : const [],
@@ -192,10 +193,15 @@ class _DemoPlannerState extends State<DemoPlanner> {
               Text(tr('map_help'), style: Theme.of(context).textTheme.bodySmall),
             ]),
           )),
-          if (point != null && !keyboard && box.maxHeight > 290)
+          if (point != null && !keyboard)
             Padding(padding: const EdgeInsets.all(12), child: Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(DemoBasket.amount(basket.total), style: const TextStyle(fontWeight: FontWeight.w900)),
+                if (!basket.ready)
+                  Text(tr('missing_stop'), style: const TextStyle(fontSize: 11))
+                else if (basket.orders.any((order) => order.destination == origin))
+                  Text(tr('same_points'), style: const TextStyle(fontSize: 11))
+                else
+                  Text(DemoBasket.amount(basket.total), style: const TextStyle(fontWeight: FontWeight.w900)),
                 Text(tr('incl_pickup_fee'), style: const TextStyle(fontSize: 11)),
               ])),
               Flexible(child: FilledButton(

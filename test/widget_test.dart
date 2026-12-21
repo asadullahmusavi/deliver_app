@@ -1,3 +1,5 @@
+import 'package:delivery_portal/features/new_shipment/presentation/demo_payment.dart';
+import 'package:delivery_portal/shell/floating_dock.dart';
 import 'package:delivery_portal/features/new_shipment/domain/order_draft.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/place_picker.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/order_review.dart';
@@ -55,6 +57,41 @@ void main() {
     await tester.tap(find.textContaining('Complete order'));
     await tester.pumpAndSettle();
     expect(find.text('Required'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Phone demo requires four digits before payment choices', (tester) async {
+    final loc = AppLocaleController();
+    await tester.runAsync(() => loc.load(const Locale('en')));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: DemoPayment(loc, DemoBasket()))));
+    await tester.tap(find.text('Sign up with phone number'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'Sample');
+    await tester.enterText(find.byType(TextFormField).last, '90000000');
+    await tester.tap(find.text('Try demo code'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '123');
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Apple Pay'), findsNothing);
+    await tester.enterText(find.byType(TextField), '1234');
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Apple Pay'), findsOneWidget);
+    expect(find.text('2.200 OMR'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Compact Arabic navigation selects the shipments tab', (tester) async {
+    final loc = AppLocaleController();
+    await tester.runAsync(() => loc.load(const Locale('ar')));
+    int selected = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Directionality(
+      textDirection: loc.textDirection,
+      child: SizedBox(width: 320, child: FloatingDock(loc, 0, (i) => selected = i)),
+    ))));
+    await tester.tap(find.text(loc.tr('nav_all_shipments')));
+    expect(selected, 2);
     expect(tester.takeException(), isNull);
   });
 

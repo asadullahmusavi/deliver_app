@@ -163,5 +163,6 @@
   "collect": "Amount to collect",
   "invalid_amount": "Enter a positive amount with up to three decimal places.",
   "example_two": "Send perfume to Salalah with Wasalli.",
-  "example_three": "Compare delivery to Sohar and Sur."
+  "example_three": "Compare delivery to Sohar and Sur.",
+  "missing_stop": "Select a destination for every order."
 }
