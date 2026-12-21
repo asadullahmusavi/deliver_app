@@ -49,6 +49,11 @@ jobs:
               await page.mouse.click(1294,37);
               await wait(4000);
               await shot('desktop');
+              await page.mouse.click(220,96);
+              await page.keyboard.type('xyzempty');
+              await shot('empty');
+              await page.keyboard.down('Control');await page.keyboard.press('a');await page.keyboard.up('Control');await page.keyboard.press('Backspace');
+              await wait(1000);
               await page.setViewport({width:390,height:844});
               await shot('mobile');
               await page.mouse.click(25,30);

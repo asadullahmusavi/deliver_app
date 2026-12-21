@@ -66,10 +66,16 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
                     // Preserve the rating when filters change the position of the action row.
-                    findChildIndexCallback: (key)=>key==const ValueKey('actions')?items.length+1:null,
+                    findChildIndexCallback: (key) =>
+                        key == const ValueKey('actions')
+                            ? items.length + 1
+                            : null,
                     itemCount: items.length + (AppEnv.demo ? 2 : 1),
                     itemBuilder: (context, i) {
-                      if (i > items.length) return ShipmentActions(loc,key:const ValueKey('actions'));
+                      if (i > items.length) {
+                        return ShipmentActions(loc,
+                            key: const ValueKey('actions'));
+                      }
                       if (i > 0) {
                         final item = items[i - 1];
                         return ShipmentCard(

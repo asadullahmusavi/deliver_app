@@ -79,82 +79,80 @@ class _BranchesScreenState extends State<BranchesScreen> {
                     child: ListenableBuilder(
                         listenable: results,
                         builder: (context, _) => directory())))));
-}
+  }
 
-Widget directory(){
- final tr=widget.loc.tr;
-                          if (results.busy){
-                            return const Center(
-                                child: CircularProgressIndicator());}
-                          final data = results.data ?? const <Branch>[];
-                          if (data.isEmpty){
-                            return Center(
-                                child: RequestFeedback(widget.loc,
-                                    retry: results.failed ? load : null));}
-                          final matches = filter.matches(data, label);
-                          final active = matches.contains(selected)
-                              ? selected
-                              : matches
-                                  .where((e) => e.point != null)
-                                  .firstOrNull;
-                          // Keep the active location first even when a distant pin is selected.
-                          final visible = [
-                            if (active != null) active,
-                            ...matches.where((b) => b != active)
-                          ];
-                          final map = active == null
-                              ? null
-                              : BranchMap(
-                                  matches,
-                                  active,
-                                  select,
-                                  [active.company, label(active.name)]
-                                      .where((e) => e.isNotEmpty)
-                                      .join(' · '),
-                                  tr);
-                          final filters = _filters(data, matches);
-                          Widget card(Branch b) => _BranchCard(
-                              b, b == active, label, () => select(b));
-                          final list = <Widget>[
-
-                            for (final b in visible) card(b),
-                          ];
-                          return LayoutBuilder(builder: (context, c) {
-                            final wide = c.maxWidth >= 900 &&
-                                c.maxHeight >= 510 &&
-                                data.any((b)=>b.point!=null);
-                            final browser = ListView(
-                                controller: scroll,
-                                keyboardDismissBehavior:
-                                    ScrollViewKeyboardDismissBehavior.onDrag,
-                                padding: const EdgeInsets.all(14),
-                                children: [
-                                  filters,
-                                  if (!wide && map != null)
-                                    Padding(
-                                        padding:
-                                            const EdgeInsets.only(bottom: 14),
-                                        child:
-                                            SizedBox(height: 244, child: map)),
-                                  if (!wide && matches.isEmpty) Center(child:RequestFeedback(widget.loc)),...list,
-                                ]);
-                            if (!wide) return browser;
-                            return Row(children: [
-                              SizedBox(width: 444, child: browser),
-                              Expanded(
-                                  child: Padding(
-                                      padding: const EdgeInsets.all(14),
-                                      child: SizedBox.expand(child: map??Center(child:RequestFeedback(widget.loc)))))
-                            ]);
-                          });
-
+  Widget directory() {
+    final tr = widget.loc.tr;
+    if (results.busy) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final data = results.data ?? const <Branch>[];
+    if (data.isEmpty) {
+      return Center(
+          child:
+              RequestFeedback(widget.loc, retry: results.failed ? load : null));
+    }
+    final matches = filter.matches(data, label);
+    final active = matches.contains(selected)
+        ? selected
+        : matches.where((e) => e.point != null).firstOrNull;
+    // Keep the active location first even when a distant pin is selected.
+    final visible = [
+      if (active != null) active,
+      ...matches.where((b) => b != active)
+    ];
+    final map = active == null
+        ? null
+        : BranchMap(
+            matches,
+            active,
+            select,
+            [active.company, label(active.name)]
+                .where((e) => e.isNotEmpty)
+                .join(' · '),
+            tr);
+    final filters = _filters(data, matches);
+    Widget card(Branch b) =>
+        _BranchCard(b, b == active, label, () => select(b));
+    final list = <Widget>[
+      for (final b in visible) card(b),
+    ];
+    return LayoutBuilder(builder: (context, c) {
+      final wide = c.maxWidth >= 900 &&
+          c.maxHeight >= 510 &&
+          data.any((b) => b.point != null);
+      final browser = ListView(
+          controller: scroll,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.all(14),
+          children: [
+            filters,
+            if (!wide && map != null)
+              Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: SizedBox(height: 244, child: map)),
+            if (!wide && matches.isEmpty)
+              Center(child: RequestFeedback(widget.loc)),
+            ...list,
+          ]);
+      if (!wide) return browser;
+      return Row(children: [
+        SizedBox(width: 444, child: browser),
+        Expanded(
+            child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: SizedBox.expand(
+                    child: map ?? Center(child: RequestFeedback(widget.loc)))))
+      ]);
+    });
   }
 
   void select(Branch b) {
     setState(() => selected = b);
-    if (scroll.hasClients){
+    if (scroll.hasClients) {
       scroll.animateTo(0,
-          duration: const Duration(milliseconds: 240), curve: Curves.easeOut);}
+          duration: const Duration(milliseconds: 240), curve: Curves.easeOut);
+    }
   }
 
   Widget _filters(List<Branch> data, List<Branch> matches) {
