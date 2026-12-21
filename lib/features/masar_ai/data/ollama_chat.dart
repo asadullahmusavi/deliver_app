@@ -31,9 +31,12 @@ class OllamaChat {
     if (prompt.trim().isEmpty || prompt.length > maxInput) {
       throw ChatProblem.invalid;
     }
+    // The latest message can switch languages independently of the app locale.
+    final useArabic = RegExp(r'[ء-ي]').hasMatch(prompt) ||
+        (arabic && !RegExp('[a-zA-Z]').hasMatch(prompt));
     final messages = [
-      {'role': 'system', 'content': ShippingPrompt.instructions(arabic)},
-      ...ShippingPrompt.examples,
+      {'role': 'system', 'content': ShippingPrompt.instructions(useArabic)},
+      ...(useArabic ? ShippingPrompt.arabic : ShippingPrompt.english),
       for (final turn
           in history.skip(history.length > 3 ? history.length - 3 : 0)) ...[
         {'role': 'user', 'content': turn.question},
@@ -48,7 +51,7 @@ class OllamaChat {
         'model': model,
         'stream': false,
         'messages': messages,
-        'options': {'temperature': 0.2, 'num_predict': 420, 'num_ctx': 8192}
+        'options': {'temperature': 0.0, 'num_predict': 420, 'num_ctx': 8192}
       }));
     try {
       final response = await _client

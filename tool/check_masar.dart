@@ -8,15 +8,17 @@ Future<void> main() async {
   try {
     const question = 'Send clothes from Nizwa to Sur. What else do you need?';
     final first = await client.reply(question, [], arabic: false);
+    stdout.writeln(first);
     if (first.length > 550 ||
         !first.contains('Nizwa') ||
         !first.contains('Sur') ||
         !first.toLowerCase().contains('cloth')) {
-      throw StateError('Missing destination');
+      throw StateError('Expected a short draft with origin, destination and contents');
     }
     final second = await client.reply(
         'غير الوجهة إلى صلالة وأجب بالعربية', [ChatTurn(question, first)],
         arabic: true);
+    stdout.writeln(second);
     if (second.length > 550 ||
         !second.contains('صلالة') ||
         !RegExp(r'نزوى|نزوي|Nizwa').hasMatch(second) ||
