@@ -132,6 +132,7 @@ class OmanRouteMap extends StatefulWidget {
   const OmanRouteMap({
     required this.fromPoint,
     this.hasDestination = true,
+    this.insets = EdgeInsets.zero,
     required this.toPoint,
     this.branches = const <OmanBranchPin>[],
     this.fromLabel = 'From',
@@ -149,6 +150,8 @@ class OmanRouteMap extends StatefulWidget {
     super.key,
   });
 
+  // Pixels covered by floating controls. Fit pins to the usable map viewport.
+  final EdgeInsets insets;
   final bool hasDestination;
   final LatLng fromPoint;
   final LatLng toPoint;
@@ -216,9 +219,13 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && _draggingPinId == null) _fitRouteCamera();
       });
-    } else if (oldWidget.branches.length != widget.branches.length &&
-        _draggingPinId == null) {
-      _fitRouteCamera();
+    } else if (oldWidget.branches.length != widget.branches.length ||
+        oldWidget.insets != widget.insets ||
+        oldWidget.branches.where((pin) => pin.isSelected).firstOrNull?.id !=
+            widget.branches.where((pin) => pin.isSelected).firstOrNull?.id) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _draggingPinId == null) _fitRouteCamera();
+      });
     }
   }
 
@@ -243,8 +250,11 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
 
   void _fitRouteCamera() {
     if (!_ready) return;
+    final inset = widget.insets;
     if (!widget.hasDestination || widget.fromPoint == widget.toPoint) {
-      _mapController.move(widget.fromPoint, 12);
+      _mapController.move(widget.fromPoint, 12.7, offset: Offset(
+        (inset.left - inset.right) / 2, (inset.top - inset.bottom) / 2,
+      ));
       return;
     }
     final List<LatLng> points = <LatLng>[widget.fromPoint, widget.toPoint];
@@ -255,7 +265,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
     _mapController.fitCamera(
       CameraFit.bounds(
         bounds: bounds,
-        padding: const EdgeInsets.fromLTRB(68, 38, 38, 38),
+        padding: inset + const EdgeInsets.fromLTRB(62, 46, 34, 32),
       ),
     );
   }
@@ -404,9 +414,9 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
             children: <Widget>[
               ColorFiltered(
                 colorFilter: const ColorFilter.matrix(<double>[
-                  0.92, 0, 0, 0, -4,
-                  0, 0.94, 0, 0, -2,
-                  0, 0, 0.98, 0, 4,
+                  0.46, 0.31, 0.06, 0, 30,
+                  0.10, 0.70, 0.05, 0, 32,
+                  0.09, 0.30, 0.46, 0, 44,
                   0, 0, 0, 1, 0,
                 ]),
                 child: TileLayer(
@@ -540,9 +550,8 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                   }),
                   Marker(
                     point: effectiveFrom,
-                    width: 82,
-                    height: 44,
-                    alignment: Alignment.topCenter,
+                    width: 56,
+                    height: 38,
                     child: GestureDetector(
                       onTap: () {
                         widget.onSelectionModeChanged?.call('from');
@@ -556,13 +565,10 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                         scale: fromSelected ? 1.1 : 1.0,
                         duration: const Duration(milliseconds: 140),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 6,
-                          ),
+                          padding: const EdgeInsets.all(4),
                           decoration: BoxDecoration(
                             color: AppColors.navy,
-                            borderRadius: BorderRadius.circular(18),
+                            borderRadius: BorderRadius.circular(13),
                             border: Border.all(
                               color: fromSelected
                                   ? const Color(0xFFF59E0B)
@@ -642,18 +648,18 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
             ],
           ),
         ),
-        const Positioned(
-          right: 4,
-          bottom: 2,
-          child: ColoredBox(
+        Positioned(
+          right: widget.insets.right + 4,
+          bottom: widget.insets.bottom > 0 ? 6 : widget.insets.top > 0 ? 22 : 2,
+          child: const ColoredBox(
             color: Colors.white70,
             child: Text('© OpenStreetMap contributors · OSRM',
                 style: TextStyle(fontSize: 10)),
           ),
         ),
         Positioned(
-          left: 14,
-          bottom: 24,
+          left: widget.insets.left + 12,
+          bottom: widget.insets.bottom + 26,
           child: Column(
             children: <Widget>[
               _MapControlButton(

@@ -43,10 +43,14 @@ jobs:
               await shot('desk');
               await page.setViewport({width:390,height:844});
               await shot('phone');
+              await page.mouse.click(248,192);
+              await shot('rates');
               await page.mouse.click(195,800);
               await shot('ai');
               await page.mouse.click(305,800);
               await shot('history');
+              await page.mouse.click(305,32);
+              await shot('arabic');
             }finally{await browser.close()}
           })()
           JS

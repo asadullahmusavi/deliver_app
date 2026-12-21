@@ -11,7 +11,8 @@ import '../features/new_shipment/presentation/new_shipment_screen.dart';
 import '../features/shipments/data/shipments_api.dart';
 import '../features/shipments/data/shipments_repository_impl.dart';
 import '../features/shipments/presentation/shipments_screen.dart';
-import '../shared/widgets/language_toggle_button.dart';
+import '../core/theme/portal_style.dart';
+import 'portal_header.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({required this.client, required this.loc, required this.logout, super.key});
@@ -46,68 +47,49 @@ class _AppShellState extends State<AppShell> {
       ShipmentsScreen(repository: shipments, loc: loc, onNew: () => select(0)),
     ];
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final overlay = AppEnv.demo && index == 0;
+    final size = MediaQuery.sizeOf(context);
+    final wide = overlay && PortalStyle.sidePanel(size);
+    final compact = size.width < 600;
+    final showDock = !keyboard && size.height >= 300;
+    final header = PortalHeader(
+      loc: loc,
+      dark: dark,
+      branches: () => Navigator.push(context, MaterialPageRoute<void>(
+        builder: (_) => Scaffold(
+          appBar: AppBar(title: Text(loc.tr('branches'))),
+          body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 740),
+            child: BranchesScreen(repository: branches, loc: loc))),
+        ),
+      )),
+      logout: () async {
+        if (await widget.logout()) return;
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(loc.tr('logout_failed'))));
+        }
+      },
+    );
+
     return Scaffold(
-      backgroundColor: dark ? const Color(0xFF050B21) : const Color(0xFFF3F5FC),
-      body: SafeArea(
-        child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            child: Row(children: [
-              Expanded(child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  dark ? loc.tr('ai_title') : "${loc.tr('app_name')}  │  ${loc.tr('sub_brand')}",
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900,
-                      color: dark ? Colors.white : const Color(0xFF101F49)),
-                ),
-              )),
-              if (AppEnv.demo)
-                Padding(padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Text(loc.tr('demo_tag'), style: TextStyle(
-                      fontSize: 11, color: dark ? Colors.orangeAccent : const Color(0xFFA05B04)))),
-              if (dark)
-                TextButton(onPressed: loc.toggleLocale,
-                    child: Text(loc.isArabic ? 'EN' : 'ع', style: const TextStyle(color: Colors.white)))
-              else
-                LanguageToggleButton(localeController: loc),
-              IconButton(
-                tooltip: loc.tr('branches'),
-                color: dark ? Colors.white : null,
-                icon: const Icon(Icons.storefront_outlined),
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => Scaffold(
-                    appBar: AppBar(title: Text(loc.tr('branches'))),
-                    body: BranchesScreen(repository: branches, loc: loc),
-                  ),
-                )),
-              ),
-              if (!AppEnv.demo)
-                IconButton(
-                  tooltip: loc.tr('logout'),
-                  color: dark ? Colors.white : null,
-                  icon: const Icon(Icons.logout),
-                  onPressed: () async {
-                    if (await widget.logout()) return;
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(loc.tr('logout_failed'))),
-                    );
-                  },
-                ),
-            ]),
-          ),
-          Expanded(child: Stack(fit: StackFit.expand, children: [
-            IndexedStack(index: index, children: [
-              for (int i = 0; i < pages.length; i++)
-                TickerMode(enabled: index == i,
-                    child: visited.contains(i) ? pages[i] : const SizedBox.shrink()),
-            ]),
-            if (!keyboard)
-              Align(alignment: Alignment.bottomCenter, child: FloatingDock(loc, index, select)),
-          ])),
+      backgroundColor: dark ? PortalStyle.night : PortalStyle.mist,
+      body: SafeArea(child: Stack(fit: StackFit.expand, children: [
+        // Keep the active draft and tab scroll positions alive when changing tabs.
+        IndexedStack(index: index, children: [
+          for (int i = 0; i < pages.length; i++)
+            TickerMode(enabled: index == i, child: Padding(
+              padding: EdgeInsets.only(top: i == 0 && AppEnv.demo ? 0 : PortalStyle.header),
+              child: visited.contains(i) ? pages[i] : const SizedBox.shrink(),
+            )),
         ]),
-      ),
+        if (!keyboard || !overlay)
+          Positioned(top: compact ? 10 : 16, left: compact ? 12 : 20, right: compact ? 12 : 20,
+            child: header),
+        if (showDock)
+          PositionedDirectional(start: 0, bottom: 0,
+            // On smaller laptops center the dock over the visible part of the map.
+            end: wide && size.width < 1340 ? PortalStyle.panelWidth + 16 : 0,
+            child: Center(child: FloatingDock(loc, index, select))),
+      ])),
     );
   }
 }

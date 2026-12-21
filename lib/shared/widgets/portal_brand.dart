@@ -11,11 +11,13 @@ class MasarOrb extends StatelessWidget {
     width: size, height: size,
     decoration: BoxDecoration(
       shape: BoxShape.circle,
-      gradient: const SweepGradient(
-        colors: [Color(0xFFFFA32B), Color(0xFF418AFF), Color(0xFFABC8F9), Color(0xFFFFA32B)],
+      gradient: const RadialGradient(
+        center: Alignment(.52, -.76), radius: 1.12,
+        stops: [0, .25, .54, .86, 1],
+        colors: [Color(0xFFFFDB85), Color(0xFFFFA42B), Color(0xFFB0C8FF), Color(0xFF317BFA), Color(0xFF1348D9)],
       ),
       border: Border.all(color: Colors.white, width: 3),
-      boxShadow: const [BoxShadow(color: Color(0x634682FF), blurRadius: 22)],
+      boxShadow: const [BoxShadow(color: Color(0x634682FF), blurRadius: 24, spreadRadius: 2)],
     ),
     child: Icon(Icons.auto_awesome, size: size * .36, color: Colors.white),
   );
@@ -30,7 +32,7 @@ class RewardsCard extends StatelessWidget {
     const orange = Color(0xFFFFA023);
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 12),
-      padding: const EdgeInsets.all(15),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(21),
         gradient: const LinearGradient(colors: [Color(0xFF071437), Color(0xFF182E70)]),
@@ -53,21 +55,22 @@ class RewardsCard extends StatelessWidget {
             child: Row(children: [
               for (int i = 0; i < 10; i++)
                 Expanded(child: Center(child: Container(
-                  constraints: const BoxConstraints(maxWidth: 40, maxHeight: 40),
+                  constraints: const BoxConstraints(maxWidth: 32, maxHeight: 32),
                   margin: const EdgeInsets.all(2),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: i < 7 ? orange : Colors.transparent,
                     border: Border.all(color: i < 7 ? orange : Colors.white30),
                   ),
-                  child: AspectRatio(aspectRatio: 1, child: FittedBox(
+                  child: AspectRatio(aspectRatio: 1, child: Padding(padding: const EdgeInsets.all(5), child: FittedBox(
                     child: Icon(i == 9 ? Icons.card_giftcard : Icons.check,
                         color: i < 7 ? AppColors.navy : i == 9 ? orange : Colors.transparent),
-                  )),
+                  ))),
                 ))),
             ]),
           ),
-          Wrap(spacing: 12, runSpacing: 6, children: [
+          const Divider(color: Colors.white12, height: 14),
+          Wrap(alignment: WrapAlignment.spaceBetween, spacing: 18, runSpacing: 6, children: [
             Text(loc.tr('each_shipment_bonus')),
             Text(loc.tr('invite_friend_bonus'), style: const TextStyle(color: orange)),
           ]),
