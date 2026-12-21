@@ -5,7 +5,6 @@ import '../../../core/theme/carrier_color.dart';
 import '../../../core/theme/portal_style.dart';
 import '../domain/order_draft.dart';
 
-
 class CarrierPanel extends StatelessWidget {
   const CarrierPanel(this.loc, this.order, this.changeMethod, this.select,
       {super.key});

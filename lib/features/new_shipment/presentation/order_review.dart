@@ -231,7 +231,13 @@ class _Recipient extends StatelessWidget {
               order.cod = value;
               refresh();
             }),
-        if(order.cod) Align(alignment:AlignmentDirectional.centerStart,child:TextButton.icon(onPressed:()=>showMerchantSignup(context,loc),icon:const Icon(Icons.storefront_outlined),label:Text(tr('merchant_title')))),
+        if (order.cod)
+          Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                  onPressed: () => showMerchantSignup(context, loc),
+                  icon: const Icon(Icons.storefront_outlined),
+                  label: Text(tr('merchant_title')))),
         if (order.cod)
           TextFormField(
             initialValue: order.collection,
