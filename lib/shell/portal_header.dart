@@ -101,7 +101,7 @@ class PortalHeader extends StatelessWidget {
                               borderRadius: BorderRadius.circular(7)),
                           child: Text(
                               tr(dark && AppEnv.cloudChat
-                                  ? 'ai_cloud'
+                                  ? 'app_name'
                                   : 'demo_tag'),
                               style: const TextStyle(
                                   fontSize: 10,

@@ -1,3 +1,4 @@
+import { introduction } from './introductions.mjs';
 import prompts from './shipping.json' with { type: 'json' };
 
 const model = '@cf/google/gemma-4-26b-a4b-it';
@@ -112,6 +113,9 @@ export default {
           !(await env.PER_SITE.limit({ key: 'masar' })).success) {
         return json({}, 429, headers);
       }
+      const direct = introduction(messages.at(-1).content);
+      if (direct) return json({ reply: direct }, 200, headers);
+
       const { reply, provider, blocked } = await generate(env.AI, messages);
       if (!reply) return json({ error: blocked ? 'blocked' : 'no_complete_reply' }, 422, headers);
       return json({ reply }, 200, { ...headers, 'X-Masar-Model': provider });

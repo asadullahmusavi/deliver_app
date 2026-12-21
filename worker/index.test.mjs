@@ -99,3 +99,36 @@ test('A slow primary leaves time for a complete fallback reply', async (t) => {
   const response = await request;
   assert.deepEqual(await response.json(), { reply: 'مسودة إلى صور' });
 });
+
+test('Brand replies handle common English and Arabic identity questions without inference', async () => {
+  for (const [expected, prompts] of [
+    ['I’m Masar AI by Treends.', [
+      'WHAT’S YOUR NAME?', 'Hi! Who are you?', 'what is the AI name?',
+      'Are you ChatGPT?', 'What should I call you?', 'your name pls', 'Introduce yourself.',
+    ]],
+    ['أنا مسار AI من تريندز.', [
+      'ما اسمك؟', 'إيش إسمك؟', 'هلا، ويش اسمك؟', 'مَنْ أَنْتَ؟',
+      'عرفني بنفسك', 'شو اسمك', 'ما هو اسم المساعد الذكي؟',
+    ]],
+    ['Hi! What are you sending?', ['Hello!', 'Hi Masar AI 👋']],
+    ['وعليكم السلام! ماذا سترسل؟', ['السلام عليكم']],
+  ]) {
+    for (const prompt of prompts) {
+      const res = await send({ ...sample, prompt });
+      assert.equal(res.status, 200, prompt);
+      assert.deepEqual(await res.json(), { reply: expected }, prompt);
+    }
+  }
+});
+
+test('Recipient names and combined questions keep the full shipping flow', async () => {
+  for (const prompt of ['What is the recipient’s name?', 'ما اسم المستلم؟',
+    'Hello, send books to Sur', 'Who are you and can you ship books to Sur?']) {
+    const res = await send({ ...sample, prompt }, { AI: { async run(_, { messages }) {
+      assert.match(messages[0].content, /Masar AI by Treends/);
+      assert.equal(messages.at(-1).content, prompt);
+      return { response: 'Shipment reply' };
+    } } });
+    assert.deepEqual(await res.json(), { reply: 'Shipment reply' });
+  }
+});

@@ -4,10 +4,15 @@ if (url.protocol !== 'https:' || !url.hostname.endsWith('.workers.dev')) {
   throw new Error('Paste the HTTPS workers.dev address printed by Wrangler.');
 }
 const history = [];
-for (const [locale, prompt] of [
+const brandOnly = process.argv.includes('--brand');
+const checks = brandOnly ? [
+  ['en', 'What is your name?', 'I’m Masar AI by Treends.'],
+  ['ar', 'ويش اسمك؟', 'أنا مسار AI من تريندز.'],
+] : [
   ['en', 'Draft a shipment of books from Nizwa to Sur.'],
   ['ar', 'غيّر الوجهة إلى صلالة وأجب بالعربية.'],
-]) {
+];
+for (const [locale, prompt, expected] of checks) {
   const response = await fetch(new URL('/chat', url), {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(45000),
     headers: { 'content-type': 'application/json' },
@@ -16,6 +21,7 @@ for (const [locale, prompt] of [
   if (!response.ok) throw new Error('Masar AI returned HTTP ' + response.status);
   const { reply } = await response.json();
   if (!reply?.trim()) throw new Error('Empty reply');
+  if (expected && reply !== expected) throw new Error('Unexpected brand reply for ' + locale);
   console.log(response.headers.get('x-masar-model') ?? 'Masar', reply);
   history.push({ question: prompt, answer: reply });
 }
