@@ -1,4 +1,4 @@
-// Use only synthetic data. This command consumes two requests from the free quota.
+// Use only synthetic data. Each of the two requests can use up to two inferences.
 const url = new URL(process.argv[2]);
 if (url.protocol !== 'https:' || !url.hostname.endsWith('.workers.dev')) {
   throw new Error('Paste the HTTPS workers.dev address printed by Wrangler.');
@@ -16,6 +16,6 @@ for (const [locale, prompt] of [
   if (!response.ok) throw new Error('Masar AI returned HTTP ' + response.status);
   const { reply } = await response.json();
   if (!reply?.trim()) throw new Error('Empty reply');
-  console.log(reply);
+  console.log(response.headers.get('x-masar-model') ?? 'Masar', reply);
   history.push({ question: prompt, answer: reply });
 }

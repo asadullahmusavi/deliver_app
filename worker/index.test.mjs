@@ -51,3 +51,51 @@ test('Never return provider diagnostics, incomplete answers or reasoning fields'
   }) } });
   assert.equal(short.status, 422);
 });
+
+test('Retry incomplete output once using the same context and return the backup draft', async () => {
+  const calls = [];
+  const res = await send(sample, { AI: { async run(name, options) {
+    calls.push({ name, options });
+    if (calls.length === 1) {
+      return { choices: [{ finish_reason: 'length', message: { content: 'partial' } }] };
+    }
+    return { response: 'Draft to Sur' };
+  } } });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].options.chat_template_kwargs.enable_thinking, false);
+  assert.match(calls[1].name, /mistral-small/);
+  assert.deepEqual(calls[0].options.messages, calls[1].options.messages);
+  assert.equal(res.headers.get('x-masar-model'), 'mistral');
+  assert.deepEqual(await res.json(), { reply: 'Draft to Sur' });
+});
+
+test('Read only text parts and do not retry a filtered response', async () => {
+  const parts = [{ type: 'reasoning', text: 'hidden' }, { type: 'text', text: 'Sur' }];
+  const res = await send(sample, { AI: { run: async () => ({
+    choices: [{ message: { content: parts } }],
+  }) } });
+  assert.deepEqual(await res.json(), { reply: 'Sur' });
+  let calls = 0;
+  const blocked = await send(sample, { AI: { async run() {
+    calls++;
+    return { choices: [{ finish_reason: 'content_filter', message: {} }] };
+  } } });
+  assert.equal(blocked.status, 422);
+  assert.equal(calls, 1);
+});
+
+test('A slow primary leaves time for a complete fallback reply', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const started = Promise.withResolvers();
+  const request = send(sample, { AI: { async run(name) {
+    if (name.includes('gemma')) {
+      started.resolve();
+      return new Promise(() => {});
+    }
+    return { response: 'مسودة إلى صور' };
+  } } });
+  await started.promise;
+  t.mock.timers.tick(18000);
+  const response = await request;
+  assert.deepEqual(await response.json(), { reply: 'مسودة إلى صور' });
+});

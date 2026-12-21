@@ -1,6 +1,7 @@
 import prompts from './shipping.json' with { type: 'json' };
 
 const model = '@cf/google/gemma-4-26b-a4b-it';
+const fallbackModel = '@cf/mistralai/mistral-small-3.1-24b-instruct';
 const maxBytes = 32768;
 
 const json = (data, status = 200, headers = {}) => Response.json(data, {
@@ -39,6 +40,46 @@ async function readBody(request) {
   return JSON.parse(await new Blob(chunks).text());
 }
 
+// Workers AI can return a chat completion or a plain response field.
+// Only use final answer text. Never expose partial or reasoning-only responses.
+function finalText(result) {
+  const choice = result?.choices?.[0];
+  const reason = choice?.finish_reason ?? result?.finish_reason;
+  if (choice?.message?.refusal || ['content_filter', 'refusal', 'safety'].includes(reason)) {
+    return { blocked: true };
+  }
+  if (reason && !['stop', 'end_turn', 'eos'].includes(reason)) return {};
+  const content = choice?.message?.content ?? result?.response;
+  const text = Array.isArray(content)
+    ? content.filter(part => part?.type === 'text' && typeof part.text === 'string')
+      .map(part => part.text).join('')
+    : content;
+  return validText(text, 3000) && !/<\/?think>/i.test(text) ? { reply: text.trim() } : {};
+}
+
+// Leave time for one shorter fallback within Flutter's 45-second timeout.
+async function generate(ai, messages) {
+  let timer;
+  let primary;
+  try {
+    primary = await Promise.race([
+      ai.run(model, {
+        messages, max_completion_tokens: 600, temperature: 0.1, stream: false,
+        chat_template_kwargs: { enable_thinking: false },
+      }),
+      new Promise(resolve => { timer = setTimeout(() => resolve(null), 18000); }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+  const answer = finalText(primary);
+  if (answer.reply || answer.blocked) return { ...answer, provider: 'gemma' };
+  const backup = await ai.run(fallbackModel, {
+    messages, max_tokens: 420, temperature: 0.1, stream: false,
+  });
+  return { ...finalText(backup), provider: 'mistral' };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -71,15 +112,9 @@ export default {
           !(await env.PER_SITE.limit({ key: 'masar' })).success) {
         return json({}, 429, headers);
       }
-      const result = await env.AI.run(model, {
-        messages, max_completion_tokens: 600, temperature: 0.1, stream: false,
-      });
-      const choice = result?.choices?.[0];
-      const reply = choice?.message?.content ?? result?.response;
-      if (choice?.finish_reason === 'length' || !validText(reply, 3000)) {
-        return json({}, 422, headers);
-      }
-      return json({ reply: reply.trim() }, 200, headers);
+      const { reply, provider, blocked } = await generate(env.AI, messages);
+      if (!reply) return json({ error: blocked ? 'blocked' : 'no_complete_reply' }, 422, headers);
+      return json({ reply }, 200, { ...headers, 'X-Masar-Model': provider });
     } catch (error) {
       // Never echo provider diagnostics, prompts or account details.
       const quota = error?.status === 429 || /quota|rate limit|daily limit/i.test(error?.message ?? '');
