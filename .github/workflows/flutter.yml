@@ -22,5 +22,7 @@ jobs:
       - run: flutter analyze
       - run: flutter test
         if: success() || failure()
+      - run: flutter build web --release --no-wasm-dry-run
+        if: success() || failure()
       - run: flutter build apk --debug
         if: success() || failure()

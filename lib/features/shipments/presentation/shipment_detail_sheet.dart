@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../../../core/constants/app_constants.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/app_colors.dart';
@@ -7,7 +8,8 @@ import '../../../core/utils/formatters.dart';
 import '../domain/shipment_entity.dart';
 
 class ShipmentCard extends StatelessWidget {
-  const ShipmentCard({required this.item, required this.loc, required this.onTap, super.key});
+  const ShipmentCard(
+      {required this.item, required this.loc, required this.onTap, super.key});
   final ShipmentEntity item;
   final AppLocaleController loc;
   final VoidCallback onTap;
@@ -33,27 +35,40 @@ class ShipmentCard extends StatelessWidget {
                       color: AppColors.navy),
                 ),
                 const SizedBox(width: 12),
-                Expanded(child: Column(
+                Expanded(
+                    child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(item.trackingNumber, textDirection: TextDirection.ltr,
+                    Text(item.trackingNumber,
+                        textDirection: TextDirection.ltr,
                         style: const TextStyle(fontWeight: FontWeight.w800)),
-                    Text('${loc.tr(incoming ? 'received' : 'sent')} · ${item.carrier}'),
+                    Text(
+                        '${loc.tr(incoming ? 'received' : 'sent')} · ${item.carrier}'),
                   ],
                 )),
-                const Icon(Icons.chevron_right),
+                const Icon(Icons.arrow_forward_ios_rounded,
+                    size: 15, color: AppColors.textMuted),
               ]),
               const Divider(height: 26),
-              Text('${item.fromCity} ${loc.isArabic ? '←' : '→'} ${item.toCity}',
+              Text(
+                  '${item.fromCity} ${loc.isArabic ? '←' : '→'} ${item.toCity}',
                   style: const TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
-              Wrap(alignment: WrapAlignment.spaceBetween, spacing: 10, children: [
-                Text(loc.tr(item.statusKey), style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: delivered ? const Color(0xFF147342) : AppColors.navy,
-                )),
-                Text(item.dateLabel),
-              ]),
+              Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  spacing: 10,
+                  children: [
+                    Text(loc.tr(item.statusKey),
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: delivered
+                              ? const Color(0xFF147342)
+                              : AppColors.navy,
+                        )),
+                    Text(item.dateLabel,
+                        style: const TextStyle(
+                            fontSize: 12, color: AppColors.textMuted)),
+                  ]),
             ],
           ),
         ),
@@ -63,7 +78,8 @@ class ShipmentCard extends StatelessWidget {
 }
 
 class ShipmentDetailSheet extends StatelessWidget {
-  const ShipmentDetailSheet({required this.shipment, required this.loc, super.key});
+  const ShipmentDetailSheet(
+      {required this.shipment, required this.loc, super.key});
   final ShipmentEntity shipment;
   final AppLocaleController loc;
 
@@ -77,18 +93,23 @@ class ShipmentDetailSheet extends StatelessWidget {
       'detail_recipient': shipment.recipient,
       'detail_contents': shipment.contents,
       'detail_date': shipment.dateLabel,
-      'detail_price': AppFormatters.formatOmr(shipment.priceOmr, localeCode: loc.locale.languageCode),
+      'detail_price': AppFormatters.formatOmr(shipment.priceOmr,
+          localeCode: loc.locale.languageCode),
     };
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            Expanded(child: SelectableText(shipment.trackingNumber,
-                textDirection: TextDirection.ltr, style: Theme.of(context).textTheme.titleLarge)),
+            Expanded(
+                child: SelectableText(shipment.trackingNumber,
+                    textDirection: TextDirection.ltr,
+                    style: Theme.of(context).textTheme.titleLarge)),
             IconButton(
               tooltip: MaterialLocalizations.of(context).copyButtonLabel,
-              onPressed: () => Clipboard.setData(ClipboardData(text: shipment.trackingNumber)),
+              onPressed: () => Clipboard.setData(
+                  ClipboardData(text: shipment.trackingNumber)),
               icon: const Icon(Icons.copy_outlined),
             ),
             const CloseButton(),
@@ -97,11 +118,16 @@ class ShipmentDetailSheet extends StatelessWidget {
             if (entry.value.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Expanded(child: Text(loc.tr(entry.key))),
-                  Expanded(child: Text(entry.value, textAlign: TextAlign.end,
-                      style: const TextStyle(fontWeight: FontWeight.w700))),
-                ]),
+                child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: Text(loc.tr(entry.key))),
+                      Expanded(
+                          child: Text(entry.value,
+                              textAlign: TextAlign.end,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w700))),
+                    ]),
               ),
           if (shipment.paidBySender) Text(loc.tr('paid_by_sender')),
           if (shipment.stepIndex >= 0) ...[
