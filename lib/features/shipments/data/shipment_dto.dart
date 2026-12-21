@@ -25,7 +25,10 @@ class ShipmentDto {
       trackingNumber: (json['tracking_number'] ?? json['id'] ?? '').toString(),
       direction: direction,
       statusKey: status,
-      stepIndex: AppFormatters.parseInt(json['step_index'], fallback: steps[status] ?? -1),
+      stepIndex: AppFormatters.parseInt(
+        json['step_index'],
+        fallback: steps[status] ?? -1,
+      ).clamp(-1, 4).toInt(),
       fromCity: (json['from_city'] ?? json['origin'] ?? '').toString(),
       toCity: (json['to_city'] ?? json['destination'] ?? '').toString(),
       carrier: (json['carrier'] ?? 'Masar').toString(),

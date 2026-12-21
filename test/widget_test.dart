@@ -1,6 +1,7 @@
 import 'package:delivery_portal/app/app.dart';
 import 'package:delivery_portal/core/localization/app_locale_controller.dart';
 import 'package:delivery_portal/core/network/response_list.dart';
+import 'package:delivery_portal/core/utils/load_state.dart';
 import 'package:delivery_portal/features/new_shipment/domain/carrier_quote.dart';
 import 'package:delivery_portal/features/shipments/data/shipment_dto.dart';
 import 'package:delivery_portal/features/shipments/domain/shipment_entity.dart';
@@ -22,6 +23,14 @@ class _Repository implements ShipmentsRepository {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('Disposed requests finish without notifying dead screens', () async {
+    final state = LoadState<int>();
+    final request = state.run(() async => 42);
+    state.dispose();
+    await request;
+    expect(state.busy, isFalse);
+  });
 
   test('Failed tracking clears the previous result', () async {
     final controller = ShipmentsController(_Repository());

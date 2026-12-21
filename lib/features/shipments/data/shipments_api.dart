@@ -28,6 +28,10 @@ class ShipmentsApi {
         ApiEndpoints.trackShipment,
         queryParameters: {'tracking_number': trackingNumber},
       );
+      if (json.containsKey('tracking_number')) return _parse(json);
+      if (!json.containsKey('shipment') && !json.containsKey('data')) {
+        throw const AppException(message: 'Invalid tracking response');
+      }
       final item = json['shipment'] ?? json['data'];
       return item == null ? null : _parse(item);
     } on AppException catch (error) {

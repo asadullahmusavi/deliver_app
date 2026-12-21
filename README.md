@@ -28,7 +28,7 @@ Pass --dart-define=API_BASE_URL=https://your-host.example/v1 at build or run tim
 | POST | /ai/compose-orders | drafts array of strings or recipient, city and contents objects for prompt |
 | POST | /shipments/quotes | quotes array with carrier, price_omr and eta_hours for from, to, branch, branch_pickup, orders and sort |
 
-Lists also accept items or data wrappers. Quotes send decimal coordinate pairs as strings. A selected branch is a label, not a verified geocoded destination. Picking it does not reposition the map. This client previews quotes only. There is no verified booking, payment, cancellation, reward or account registration contract. Session restoration checks local token presence. Sign out and sign in again if the service rejects an expired token.
+Lists also accept items or data wrappers. Quotes send decimal coordinate pairs as strings. A selected branch is a label, not a verified geocoded destination. Picking it does not reposition the map. This client previews quotes only. There is no verified booking, payment, cancellation, reward or account registration contract. Session restoration checks local token presence. A 401 from an authenticated request closes the current session and returns to sign-in.
 
 ## Android release
 

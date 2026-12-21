@@ -20,7 +20,15 @@ class DeliveryPortalApp extends StatefulWidget {
 
 class _DeliveryPortalAppState extends State<DeliveryPortalApp> {
   final storage = TokenStorage();
-  late final client = ApiClient(tokenStorage: storage);
+  final navigator = GlobalKey<NavigatorState>();
+  late final ApiClient client = ApiClient(
+    tokenStorage: storage,
+    onExpired: () {
+      if (!mounted || !auth.isAuthenticated) return;
+      navigator.currentState?.popUntil((route) => route.isFirst);
+      auth.expire();
+    },
+  );
   late final auth = AuthController(
     AuthRepositoryImpl(apiClient: client, tokenStorage: storage),
   );
@@ -44,6 +52,7 @@ class _DeliveryPortalAppState extends State<DeliveryPortalApp> {
     return ListenableBuilder(
       listenable: Listenable.merge([loc, auth]),
       builder: (context, _) => MaterialApp(
+        navigatorKey: navigator,
         debugShowCheckedModeBanner: false,
         title: loc.tr('app_name'),
         locale: loc.locale,

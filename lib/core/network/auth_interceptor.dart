@@ -4,7 +4,10 @@ import '../error/app_exception.dart';
 import '../storage/token_storage.dart';
 
 class AuthInterceptor extends Interceptor {
-  AuthInterceptor(this._tokenStorage);
+  AuthInterceptor(this._tokenStorage, this.onExpired);
+
+  final void Function()? onExpired;
+  int _generation = 0;
 
   final TokenStorage _tokenStorage;
 
@@ -14,9 +17,11 @@ class AuthInterceptor extends Interceptor {
     RequestInterceptorHandler handler,
   ) async {
     if (options.path == ApiEndpoints.login) {
+      _generation++;
       handler.next(options);
       return;
     }
+    options.extra['sessionGeneration'] = _generation;
     final String? token;
     try {
       token = await _tokenStorage.readToken();
@@ -33,6 +38,13 @@ class AuthInterceptor extends Interceptor {
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
     final statusCode = err.response?.statusCode;
+    final request = err.requestOptions;
+    if (statusCode == 401 &&
+        request.extra['sessionGeneration'] == _generation &&
+        request.headers.containsKey('Authorization')) {
+      _generation++;
+      onExpired?.call();
+    }
     final message = _extractMessage(err);
     handler.reject(
       DioException(

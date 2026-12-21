@@ -19,7 +19,13 @@ class ShipmentsScreen extends StatefulWidget {
 }
 
 class _ShipmentsScreenState extends State<ShipmentsScreen> {
-  late final controller = ShipmentsController(widget.repository)..loadShipments();
+  late final controller = ShipmentsController(widget.repository);
+
+  @override
+  void initState() {
+    super.initState();
+    controller.loadShipments();
+  }
   final input = TextEditingController();
   String? error;
 

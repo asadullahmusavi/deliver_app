@@ -5,7 +5,11 @@ import '../storage/token_storage.dart';
 import 'auth_interceptor.dart';
 
 class ApiClient {
-  ApiClient({required TokenStorage tokenStorage, Dio? dio})
+  ApiClient({
+    required TokenStorage tokenStorage,
+    Dio? dio,
+    void Function()? onExpired,
+  })
       : _dio = dio ??
             Dio(
               BaseOptions(
@@ -18,7 +22,7 @@ class ApiClient {
                 },
               ),
             ) {
-    _dio.interceptors.add(AuthInterceptor(tokenStorage));
+    _dio.interceptors.add(AuthInterceptor(tokenStorage, onExpired));
   }
 
   final Dio _dio;

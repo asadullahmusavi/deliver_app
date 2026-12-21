@@ -34,6 +34,11 @@ class AuthController extends ChangeNotifier {
     return true;
   });
 
+  Future<void> expire() {
+    isAuthenticated = false;
+    return logout();
+  }
+
   Future<void> logout() => _update(() async {
     await _repository.logout();
     return false;
