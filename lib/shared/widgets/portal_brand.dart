@@ -35,7 +35,7 @@ class RewardsCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(21),
         gradient: const LinearGradient(colors: [Color(0xFF071437), Color(0xFF182E70)]),
       ),
-      child: DefaultTextStyle(
+      child: DefaultTextStyle.merge(
         style: const TextStyle(color: Colors.white, fontSize: 13),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [

@@ -26,6 +26,11 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: false
+  fonts:
+    - family: Vazirmatn
+      fonts:
+        - asset: assets/fonts/Vazirmatn.ttf
   assets:
+    - assets/fonts/OFL.txt
     - assets/translations/en.json
     - assets/translations/ar.json

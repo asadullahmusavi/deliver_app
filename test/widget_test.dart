@@ -1,3 +1,5 @@
+import 'package:delivery_portal/core/theme/app_theme.dart';
+import 'package:flutter/services.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/demo_payment.dart';
 import 'package:delivery_portal/shell/floating_dock.dart';
 import 'package:delivery_portal/features/new_shipment/domain/order_draft.dart';
@@ -32,6 +34,19 @@ class _Repository implements ShipmentsRepository {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('Both themes use the bundled Arabic and Latin typeface', (tester) async {
+    await tester.runAsync(() async {
+      final loader = FontLoader('Vazirmatn')
+        ..addFont(rootBundle.load('assets/fonts/Vazirmatn.ttf'));
+      await loader.load();
+    });
+    for (final theme in [AppTheme.light(), AppTheme.assistant()]) {
+      expect(theme.textTheme.bodyMedium?.fontFamily, 'Vazirmatn');
+      expect(theme.textTheme.titleLarge?.fontFamily, 'Vazirmatn');
+      expect(theme.textTheme.labelLarge?.fontFamily, 'Vazirmatn');
+    }
+  });
 
   test('Basket charges one pickup fee and preserves separate selections', () {
     final basket = DemoBasket();
@@ -155,7 +170,7 @@ void main() {
     await tester.runAsync(() => loc.load(const Locale('en')));
     final client = ApiClient(tokenStorage: TokenStorage());
     addTearDown(client.close);
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ShipmentsScreen(
+    await tester.pumpWidget(MaterialApp(theme: AppTheme.light(), home: Scaffold(body: ShipmentsScreen(
       repository: ShipmentsRepositoryImpl(ShipmentsApi(client)), loc: loc, onNew: () {},
     ))));
     await tester.pumpAndSettle();

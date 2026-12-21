@@ -4,6 +4,14 @@ import 'app_colors.dart';
 class AppTheme {
   const AppTheme._();
 
+  static const fontFamily = 'Vazirmatn';
+
+  static ThemeData assistant() => ThemeData(
+    useMaterial3: true,
+    brightness: Brightness.dark,
+    fontFamily: fontFamily,
+  );
+
   static ThemeData light() {
     final ColorScheme scheme = ColorScheme.fromSeed(
       seedColor: AppColors.royalBlue,
@@ -13,12 +21,18 @@ class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      fontFamily: fontFamily,
       colorScheme: scheme.copyWith(primary: const Color(0xFF1856C9)),
       appBarTheme: const AppBarTheme(
         centerTitle: false,
         backgroundColor: AppColors.lightBackground,
         foregroundColor: AppColors.navy,
-        titleTextStyle: TextStyle(fontSize: 23, fontWeight: FontWeight.w900, color: AppColors.navy),
+        titleTextStyle: TextStyle(
+          fontFamily: fontFamily,
+          fontSize: 23,
+          fontWeight: FontWeight.w900,
+          color: AppColors.navy,
+        ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,

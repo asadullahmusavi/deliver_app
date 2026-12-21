@@ -33,3 +33,7 @@ Lists also accept items or data wrappers. Quotes send decimal coordinate pairs a
 ## Android release
 
 Replace the example application ID before distribution. Provide an untracked android/key.properties with storeFile (absolute path), storePassword, keyAlias and keyPassword. Without it release outputs are unsigned. Never commit keys or passwords. Test a signed release on a physical device before distribution.
+
+## Typography
+
+The full [Vazirmatn variable font](https://github.com/rastikerdar/vazirmatn/tree/6e553e33489a8f9dfaccc76860a2e3f3c1e66de7/fonts/variable) is bundled for English and Arabic, including the Masar AI theme. The SIL Open Font License is included in assets/fonts/OFL.txt. Map tiles contain their own rendered labels.

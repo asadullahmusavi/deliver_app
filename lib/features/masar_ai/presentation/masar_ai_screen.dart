@@ -4,6 +4,7 @@ import '../../../core/localization/app_locale_controller.dart';
 import '../../../shared/widgets/portal_brand.dart';
 import '../../new_shipment/presentation/place_picker.dart';
 import '../../../core/utils/load_state.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/request_feedback.dart';
 import '../data/ai_composer_repository.dart';
 
@@ -40,7 +41,7 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
     final tr = loc.tr;
     final dock = MediaQuery.viewInsetsOf(context).bottom == 0;
     return Theme(
-      data: ThemeData.dark(useMaterial3: true),
+      data: AppTheme.assistant(),
       child: ListenableBuilder(
         listenable: drafts,
         builder: (context, _) => Column(children: [
