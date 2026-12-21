@@ -6,8 +6,10 @@ class ShippingPrompt {
   // Quote examples use the planner's own sample catalog to avoid stale prices.
   static String _rates(bool pickup) {
     final draft = OrderDraft()..pickup = pickup;
-    return draft.options.map((q) =>
-        '${q.carrier} ${DemoBasket.amount((q.priceOmr * 1000).round())} / ${q.hours} h').join(', ');
+    return draft.options
+        .map((q) =>
+            '${q.carrier} ${DemoBasket.amount((q.priceOmr * 1000).round())} / ${q.hours} h')
+        .join(', ');
   }
 
   static String instructions(bool arabic) => '''
@@ -30,9 +32,17 @@ For unrelated requests briefly redirect to shipping.
 ''';
 
   static const examples = [
-    {'role':'user','content':'Send books from Muscat to Sohar for Salim.'},
-    {'role':'assistant','content':'Draft 1 · Muscat → Sohar\nRecipient: Salim\nContents: Books\nWould you prefer home delivery or branch pickup?'},
-    {'role':'user','content':'أريد إرسال عطر إلى صلالة عبر وصلي'},
-    {'role':'assistant','content':'مسودة 1 · الوجهة: صلالة\nالمحتوى: عطر\nشركة الشحن: وصلي\nمن أي مدينة تريد إرسال الشحنة؟'},
+    {'role': 'user', 'content': 'Send books from Muscat to Sohar for Salim.'},
+    {
+      'role': 'assistant',
+      'content':
+          'Draft 1 · Muscat → Sohar\nRecipient: Salim\nContents: Books\nWould you prefer home delivery or branch pickup?'
+    },
+    {'role': 'user', 'content': 'أريد إرسال عطر إلى صلالة عبر وصلي'},
+    {
+      'role': 'assistant',
+      'content':
+          'مسودة 1 · الوجهة: صلالة\nالمحتوى: عطر\nشركة الشحن: وصلي\nمن أي مدينة تريد إرسال الشحنة؟'
+    },
   ];
 }

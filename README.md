@@ -13,7 +13,24 @@ flutter test
 flutter run
 ```
 
-With no API_BASE_URL the app opens a labeled preview. Try MSR-2612-4710. Shipments, branches and quotes use samples. The draft editor previews input locally. New Shipment opens an interactive map. Choose a destination by name, paste coordinates or tap the map. Compare carriers, add orders and use sample recipient data to review. The simulated phone step accepts four digits, sends no SMS and never authenticates a live session. Payment and donation choices are previews only. No account, tracking record, charge or shipment is created. Opening the route planner loads OpenStreetMap tiles and sends coordinates to the public OSRM router. Use sample locations for testing.
+With no API_BASE_URL the app opens a labeled preview. Try MSR-2612-4710. Shipments, branches and quotes use samples. Masar AI can use local inference in debug builds. New Shipment opens an interactive map. Choose a destination by name, paste coordinates or tap the map. Compare carriers, add orders and use sample recipient data to review. The simulated phone step accepts four digits, sends no SMS and never authenticates a live session. Payment and donation choices are previews only. No account, tracking record, charge or shipment is created. Opening the route planner loads OpenStreetMap tiles and sends coordinates to the public OSRM router. Use sample locations for testing.
+
+## Local Masar AI on Windows
+
+Install [Ollama for Windows](https://ollama.com/download/windows). Connect a trusted USB debugging device or start the emulator. Run these in Windows PowerShell from the project folder, replacing DEVICE_ID with the ID printed by Flutter.
+
+```powershell
+flutter devices
+powershell.exe -NoProfile -File .\tool\run-masar.ps1 -Device DEVICE_ID
+```
+
+Use `-Device chrome` for the PC browser. The launcher downloads qwen3:4b once (about 2.5 GB), starts Ollama if necessary, and runs Flutter in debug mode. Keep the PC running. For Android the launcher forwards device port 11434 to the PC over ADB. Other apps on that device could reach the local API while forwarding is active. Only use trusted devices. Press q to quit and remove the forwarding created by the script. After an interrupted session run `adb -s DEVICE_ID reverse --remove tcp:11434` if needed. Keep the server on loopback.
+
+Messages go to the local model when you press Send. Use sample data. No external API key or paid model subscription is needed. The chat retains up to 20 exchanges in memory and sends the most recent three with each question. New chat clears the app's conversation. Responses are informational drafts. Review all values manually. There is no connection to booking or payments.
+
+Edit `lib/features/masar_ai/domain/shipping_prompt.dart` to adjust bilingual examples and instructions. Carrier examples come from the demo planner. This is prompt customization, with no model weight changes. Run `dart run tool/check_masar.dart` with the model running to check English and Arabic replies.
+
+Local chat is enabled only in debug builds without API_BASE_URL. To use the original text preview pass `--dart-define=MASAR_LOCAL_AI=false`. Release builds without a backend use the preview. A configured live backend retains its existing authenticated draft endpoint.
 
 ## Live API assumptions
 

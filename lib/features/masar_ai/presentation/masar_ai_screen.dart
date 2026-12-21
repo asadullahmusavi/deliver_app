@@ -14,7 +14,13 @@ import 'chat_controller.dart';
 import 'conversation.dart';
 
 class MasarAiScreen extends StatefulWidget {
-  const MasarAiScreen({required this.repository, required this.loc, super.key});
+  const MasarAiScreen({
+    required this.repository,
+    required this.loc,
+    this.createChat = OllamaChat.new,
+    super.key,
+  });
+  final OllamaChat Function() createChat;
   final AiComposerRepository repository;
   final AppLocaleController loc;
 
@@ -25,7 +31,8 @@ class MasarAiScreen extends StatefulWidget {
 class _MasarAiScreenState extends State<MasarAiScreen> {
   final scroll = ScrollController();
   final input = TextEditingController();
-  final chat = AppEnv.localChat ? ChatController(OllamaChat()) : null;
+  late final chat =
+      AppEnv.localChat ? ChatController(widget.createChat()) : null;
   final drafts = LoadState<List<String>>();
 
   @override
@@ -39,22 +46,22 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
 
   Future<void> generate() async {
     final prompt = input.text.trim();
-    final assistant=chat;
-    if (prompt.isEmpty || drafts.busy || assistant?.busy==true) return;
+    final assistant = chat;
+    if (prompt.isEmpty || drafts.busy || assistant?.busy == true) return;
     FocusScope.of(context).unfocus();
-    if(assistant==null){
+    if (assistant == null) {
       await drafts.run(() => widget.repository.composeOrders(prompt));
-    }else{
+    } else {
       input.clear();
-      final response=assistant.send(prompt,arabic:widget.loc.isArabic);
+      final response = assistant.send(prompt, arabic: widget.loc.isArabic);
       scrollToEnd();
       await response;
-      if(mounted && assistant.problem!=null) input.text=prompt;
+      if (mounted && assistant.problem != null) input.text = prompt;
     }
     scrollToEnd();
   }
 
-  void scrollToEnd(){
+  void scrollToEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && scroll.hasClients) {
         scroll.animateTo(scroll.position.maxScrollExtent,
@@ -67,7 +74,7 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
   Widget build(BuildContext context) {
     final loc = widget.loc;
     final tr = loc.tr;
-    final assistant=chat;
+    final assistant = chat;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Theme(
       data: AppTheme.assistant(),
@@ -84,105 +91,115 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
           child: ListenableBuilder(
             listenable: assistant ?? drafts,
             builder: (context, _) => Column(children: [
-              if(assistant!=null && (assistant.pending!=null||assistant.turns.isNotEmpty))
-                Expanded(child:Conversation(assistant,loc,scroll,(){
+              if (assistant != null &&
+                  (assistant.pending != null || assistant.turns.isNotEmpty))
+                Expanded(
+                    child: Conversation(assistant, loc, scroll, () {
                   input.clear();
                   assistant.clear();
-                },generate))
-              else Expanded(
-                  child: ListView(
-                controller: scroll,
-                padding: const EdgeInsets.fromLTRB(18, 24, 18, 12),
-                children: [
-                  const Center(child: MasarOrb(size: 90)),
-                  const SizedBox(height: 22),
-                  Text(tr('ai_greeting'),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                          fontSize: 24,
-                          height: 1.32,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -.35)),
-                  const SizedBox(height: 12),
-                  Center(
-                      child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 420),
-                          child: Text(tr('ai_intro'),
+                }, generate))
+              else
+                Expanded(
+                    child: ListView(
+                  controller: scroll,
+                  padding: const EdgeInsets.fromLTRB(18, 24, 18, 12),
+                  children: [
+                    const Center(child: MasarOrb(size: 90)),
+                    const SizedBox(height: 22),
+                    Text(tr('ai_greeting'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            fontSize: 24,
+                            height: 1.32,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -.35)),
+                    const SizedBox(height: 12),
+                    Center(
+                        child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 420),
+                            child: Text(tr('ai_intro'),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                    color: Color(0xFFC3CFE8),
+                                    height: 1.6,
+                                    fontSize: 14)))),
+                    if (AppEnv.demo)
+                      Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Text(
+                              tr(assistant != null
+                                  ? 'ai_context'
+                                  : 'draft_demo'),
                               textAlign: TextAlign.center,
                               style: const TextStyle(
-                                  color: Color(0xFFC3CFE8),
-                                  height: 1.6,
-                                  fontSize: 14)))),
-                  if (AppEnv.demo)
-                    Padding(
-                        padding: const EdgeInsets.only(top: 10),
-                        child: Text(tr(assistant!=null?'ai_context':'draft_demo'),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                                fontSize: 12, color: Color(0xFFAABCDD)))),
-                  const SizedBox(height: 26),
-                  Text(tr('ai_examples_label'),
-                      style: const TextStyle(
-                          fontSize: 14,
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 6),
-                  for (final key in [
-                    'example_order',
-                    'example_two',
-                    'example_three'
-                  ])
-                    Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Material(
-                          color: const Color(0xFF111E40),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(17),
-                              side: const BorderSide(color: Color(0xFF243354))),
-                          clipBehavior: Clip.antiAlias,
+                                  fontSize: 12, color: Color(0xFFAABCDD)))),
+                    const SizedBox(height: 26),
+                    Text(tr('ai_examples_label'),
+                        style: const TextStyle(
+                            fontSize: 14,
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700)),
+                    const SizedBox(height: 6),
+                    for (final key in [
+                      'example_order',
+                      'example_two',
+                      'example_three'
+                    ])
+                      Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: Material(
+                            color: const Color(0xFF111E40),
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(17),
+                                side:
+                                    const BorderSide(color: Color(0xFF243354))),
+                            clipBehavior: Clip.antiAlias,
+                            child: ListTile(
+                              contentPadding:
+                                  const EdgeInsets.symmetric(horizontal: 14),
+                              leading: Icon(
+                                  key == 'example_order'
+                                      ? Icons.inventory_2_outlined
+                                      : key == 'example_two'
+                                          ? Icons.local_shipping_outlined
+                                          : Icons.route_outlined,
+                                  color: const Color(0xFF8AB8FF),
+                                  size: 20),
+                              title: Text(tr(key),
+                                  style: const TextStyle(
+                                      fontSize: 14, color: Colors.white)),
+                              trailing: const Icon(Icons.arrow_forward_rounded,
+                                  size: 17, color: Colors.white54),
+                              onTap: drafts.busy
+                                  ? null
+                                  : () => input.text = tr(key),
+                            ),
+                          )),
+                    if (drafts.failed || drafts.data?.isEmpty == true)
+                      RequestFeedback(loc,
+                          retry: drafts.failed ? generate : null),
+                    if (drafts.data?.isNotEmpty == true)
+                      Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text(tr('drafts'),
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800))),
+                    for (final draft in drafts.data ?? const <String>[])
+                      Card(
+                          color: const Color(0xFF1B3265),
                           child: ListTile(
-                            contentPadding:
-                                const EdgeInsets.symmetric(horizontal: 14),
-                            leading: Icon(
-                                key == 'example_order'
-                                    ? Icons.inventory_2_outlined
-                                    : key == 'example_two'
-                                        ? Icons.local_shipping_outlined
-                                        : Icons.route_outlined,
-                                color: const Color(0xFF8AB8FF),
-                                size: 20),
-                            title: Text(tr(key),
-                                style: const TextStyle(
-                                    fontSize: 14, color: Colors.white)),
-                            trailing: const Icon(Icons.arrow_forward_rounded,
-                                size: 17, color: Colors.white54),
-                            onTap:
-                                drafts.busy ? null : () => input.text = tr(key),
-                          ),
-                        )),
-                  if (drafts.failed || drafts.data?.isEmpty == true)
-                    RequestFeedback(loc,
-                        retry: drafts.failed ? generate : null),
-                  if (drafts.data?.isNotEmpty == true)
-                    Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(tr('drafts'),
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800))),
-                  for (final draft in drafts.data ?? const <String>[])
-                    Card(
-                        color: const Color(0xFF1B3265),
-                        child: ListTile(
-                            title: SelectableText(draft,
-                                style: const TextStyle(color: Colors.white)))),
-                ],
-              )),
+                              title: SelectableText(draft,
+                                  style:
+                                      const TextStyle(color: Colors.white)))),
+                  ],
+                )),
               Padding(
                 padding: EdgeInsets.fromLTRB(
                     14, 8, 14, keyboard ? 8 : PortalStyle.dockSpace + 12),
-                child: _Composer(loc, input, assistant?.busy??drafts.busy, generate),
+                child: _Composer(
+                    loc, input, assistant?.busy ?? drafts.busy, generate),
               ),
             ]),
           ),
@@ -226,9 +243,13 @@ class _Composer extends StatelessWidget {
             controller: input,
             readOnly: busy,
             maxLength: AppEnv.localChat ? OllamaChat.maxInput : null,
-            buildCounter: (context,{required currentLength, required isFocused,required maxLength})=>null,
+            buildCounter: (context,
+                    {required currentLength,
+                    required isFocused,
+                    required maxLength}) =>
+                null,
             textInputAction: TextInputAction.send,
-            onSubmitted: (_)=>generate(),
+            onSubmitted: (_) => generate(),
             maxLines: 2,
             minLines: 1,
             style: const TextStyle(color: Colors.white),
@@ -239,7 +260,7 @@ class _Composer extends StatelessWidget {
           ValueListenableBuilder(
             valueListenable: input,
             builder: (context, value, _) => IconButton.filled(
-              tooltip: loc.tr(AppEnv.localChat?'ai_send':'ai_generate_btn'),
+              tooltip: loc.tr(AppEnv.localChat ? 'ai_send' : 'ai_generate_btn'),
               style: IconButton.styleFrom(
                   backgroundColor: PortalStyle.blue,
                   foregroundColor: Colors.white,

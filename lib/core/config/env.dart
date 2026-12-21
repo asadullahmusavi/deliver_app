@@ -13,6 +13,7 @@ class AppEnv {
   static const bool demo = apiBaseUrl == '';
 
   // Never route authenticated portal data to the developer's local model.
-  static const bool localChat = demo && kDebugMode &&
+  static const bool localChat = demo &&
+      kDebugMode &&
       bool.fromEnvironment('MASAR_LOCAL_AI', defaultValue: true);
 }
