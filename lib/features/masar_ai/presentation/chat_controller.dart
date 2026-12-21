@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart';
 
-import '../data/ollama_chat.dart';
+import '../data/cloud_chat.dart';
 
 class ChatController extends ChangeNotifier {
   ChatController(this._api);
-  final OllamaChat _api;
+  final CloudChat _api;
   final List<ChatTurn> _turns = [];
   List<ChatTurn> get turns => List.unmodifiable(_turns);
   String? pending;

@@ -19,8 +19,17 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test worker/index.test.mjs
       - run: |
-          docker run -d --name ollama -p 127.0.0.1:11434:11434 ollama/ollama
-          curl --retry 20 --retry-delay 2 --retry-all-errors -fsS http://127.0.0.1:11434/api/version
-          curl --retry 2 --retry-all-errors -fsS http://127.0.0.1:11434/api/pull -d '{"model":"qwen3:4b-instruct-2507-q4_K_M","stream":false}'
-          dart run tool/check_masar.dart
+          dart format lib/features/masar_ai/data/cloud_chat.dart lib/features/masar_ai/presentation/masar_ai_screen.dart lib/core/config/env.dart test/masar_chat_test.dart tool/export_prompt.dart
+          dart run tool/export_prompt.dart
+          git diff -- lib test tool worker | gzip | base64 -w 2000 | sed 's/^/FMT=/'
+      - run: npx --yes wrangler@4 deploy --dry-run
+        if: success() || failure()
+      - run: flutter analyze
+        if: success() || failure()
+      - run: flutter test
+        if: success() || failure()

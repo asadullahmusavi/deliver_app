@@ -9,7 +9,7 @@ import '../../../shared/widgets/portal_brand.dart';
 import '../../../shared/widgets/request_feedback.dart';
 import '../../new_shipment/presentation/place_picker.dart';
 import '../data/ai_composer_repository.dart';
-import '../data/ollama_chat.dart';
+import '../data/cloud_chat.dart';
 import 'chat_controller.dart';
 import 'conversation.dart';
 
@@ -17,10 +17,10 @@ class MasarAiScreen extends StatefulWidget {
   const MasarAiScreen({
     required this.repository,
     required this.loc,
-    this.createChat = OllamaChat.new,
+    this.createChat = CloudChat.new,
     super.key,
   });
-  final OllamaChat Function() createChat;
+  final CloudChat Function() createChat;
   final AiComposerRepository repository;
   final AppLocaleController loc;
 
@@ -32,7 +32,7 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
   final scroll = ScrollController();
   final input = TextEditingController();
   late final chat =
-      AppEnv.localChat ? ChatController(widget.createChat()) : null;
+      AppEnv.useChat ? ChatController(widget.createChat()) : null;
   final drafts = LoadState<List<String>>();
 
   @override
@@ -124,13 +124,11 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
                                     color: Color(0xFFC3CFE8),
                                     height: 1.6,
                                     fontSize: 14)))),
-                    if (AppEnv.demo)
+                    if (assistant != null)
                       Padding(
                           padding: const EdgeInsets.only(top: 10),
                           child: Text(
-                              tr(assistant != null
-                                  ? 'ai_context'
-                                  : 'draft_demo'),
+                              tr(AppEnv.cloudChat ? 'ai_context' : 'ai_setup'),
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                   fontSize: 12, color: Color(0xFFAABCDD)))),
@@ -242,7 +240,7 @@ class _Composer extends StatelessWidget {
               child: TextField(
             controller: input,
             readOnly: busy,
-            maxLength: AppEnv.localChat ? OllamaChat.maxInput : null,
+            maxLength: AppEnv.useChat ? CloudChat.maxInput : null,
             buildCounter: (context,
                     {required currentLength,
                     required isFocused,
@@ -260,7 +258,7 @@ class _Composer extends StatelessWidget {
           ValueListenableBuilder(
             valueListenable: input,
             builder: (context, value, _) => IconButton.filled(
-              tooltip: loc.tr(AppEnv.localChat ? 'ai_send' : 'ai_generate_btn'),
+              tooltip: loc.tr(AppEnv.useChat ? 'ai_send' : 'ai_generate_btn'),
               style: IconButton.styleFrom(
                   backgroundColor: PortalStyle.blue,
                   foregroundColor: Colors.white,

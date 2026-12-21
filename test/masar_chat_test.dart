@@ -6,7 +6,7 @@ import 'package:delivery_portal/core/network/api_client.dart';
 import 'package:delivery_portal/core/storage/token_storage.dart';
 import 'package:delivery_portal/core/theme/app_theme.dart';
 import 'package:delivery_portal/features/masar_ai/data/ai_composer_repository.dart';
-import 'package:delivery_portal/features/masar_ai/data/ollama_chat.dart';
+import 'package:delivery_portal/features/masar_ai/data/cloud_chat.dart';
 import 'package:delivery_portal/features/masar_ai/presentation/masar_ai_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:delivery_portal/features/masar_ai/presentation/chat_controller.dart';
@@ -16,12 +16,19 @@ import 'package:http/testing.dart';
 
 http.Response answer(String text) => http.Response.bytes(
     utf8.encode(jsonEncode({
-      'done': true,
-      'message': {'content': text}
+      'reply': text
     })),
     200);
 
 void main() {
+  test('Missing or insecure cloud endpoints send nothing', () async {
+    for (final url in ['', 'http://example.org','https://user@example.org']) {
+      final api=CloudChat(url:url,client:MockClient((_)async=>fail('Unexpected request')));
+      addTearDown(api.close);
+      await expectLater(api.reply('test', [],arabic:false),throwsA(ChatProblem.setup));
+    }
+  });
+
   testWidgets('Send, read and clear an Arabic reply on a phone',
       (tester) async {
     tester.view.physicalSize = const Size(360, 740);
@@ -40,7 +47,7 @@ void main() {
           child: MasarAiScreen(
             loc: loc,
             repository: AiComposerRepository(portal),
-            createChat: () => OllamaChat(
+            createChat: () => CloudChat(url: 'https://example.org',
               client: MockClient((_) async => answer('ما مدينة الإرسال؟')),
             ),
           ),
@@ -59,18 +66,19 @@ void main() {
   });
 
   test(
-      'Local API receives limited context and Arabic without portal credentials',
+      'Cloud API receives limited context and Arabic without portal credentials',
       () async {
-    final api = OllamaChat(client: MockClient((request) async {
-      expect(request.url.toString(), 'http://127.0.0.1:11434/api/chat');
+    final api = CloudChat(url: 'https://example.org', client: MockClient((request) async {
+      expect(request.url.toString(), 'https://example.org/chat');
       expect(request.headers.containsKey('Authorization'), isFalse);
       final body = jsonDecode(utf8.decode(request.bodyBytes));
-      final messages = body['messages'] as List;
-      expect(messages.first['role'], 'system');
-      expect(messages.first['content'], contains('1.700 OMR'));
-      expect(messages.last['content'], 'إلى صور');
-      expect(messages[messages.length - 2]['content'], 'answer4');
-      expect(messages.any((m) => m['content'] == 'question1'), isFalse);
+      final history = body['history'] as List;
+      expect(body.keys, unorderedEquals(['locale','prompt','history']));
+      expect(body['prompt'], 'إلى صور');
+      expect(body['locale'], 'ar');
+      expect(history.length, 3);
+      expect(history.last['answer'], 'answer4');
+      expect(history.first['question'], 'question2');
       return answer('مسودة إلى صور');
     }));
     addTearDown(api.close);
@@ -81,11 +89,11 @@ void main() {
         'مسودة إلى صور');
   });
 
-  test('Prevent duplicate requests, retry missing model and clear context',
+  test('Prevent duplicate requests, retry after quota limit and clear context',
       () async {
     var requests = 0;
-    final controller = ChatController(OllamaChat(client: MockClient((_) async {
-      if (++requests == 1) return http.Response('{}', 404);
+    final controller = ChatController(CloudChat(url: 'https://example.org', client: MockClient((_) async {
+      if (++requests == 1) return http.Response('{}', 429);
       return answer('A draft');
     })));
     addTearDown(controller.dispose);
@@ -93,7 +101,7 @@ void main() {
     await controller.send('Extra', arabic: false);
     await first;
     expect(requests, 1);
-    expect(controller.problem, ChatProblem.missingModel);
+    expect(controller.problem, ChatProblem.quota);
     expect(controller.turns, isEmpty);
     await controller.send('Books', arabic: false);
     expect(controller.turns.single.answer, 'A draft');
@@ -104,13 +112,13 @@ void main() {
 
   test('Reject malformed replies and avoid late notifications', () async {
     final api =
-        OllamaChat(client: MockClient((_) async => http.Response('bad', 200)));
+        CloudChat(url: 'https://example.org', client: MockClient((_) async => http.Response('bad', 200)));
     addTearDown(api.close);
     await expectLater(
         api.reply('a', [], arabic: false), throwsA(ChatProblem.invalid));
     final pending = Completer<http.Response>();
     final controller =
-        ChatController(OllamaChat(client: MockClient((_) => pending.future)));
+        ChatController(CloudChat(url: 'https://example.org', client: MockClient((_) => pending.future)));
     final task = controller.send('test', arabic: false);
     controller.dispose();
     pending.complete(answer('late'));
