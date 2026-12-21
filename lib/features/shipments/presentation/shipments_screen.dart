@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/config/env.dart';
 import '../../../core/localization/app_locale_controller.dart';
+import '../../../core/theme/portal_style.dart';
 import '../../../shared/widgets/portal_brand.dart';
 import '../../../shared/widgets/request_feedback.dart';
+import '../../engagement/presentation/shipment_actions.dart';
 import '../domain/shipment_entity.dart';
 import '../domain/shipments_repository.dart';
 import 'shipment_detail_sheet.dart';
-import 'tracking_field.dart';
-import '../../../core/theme/portal_style.dart';
 import 'shipments_controller.dart';
+import 'tracking_field.dart';
 
 class ShipmentsScreen extends StatefulWidget {
-  const ShipmentsScreen({required this.repository, required this.loc, required this.onNew, super.key});
+  const ShipmentsScreen(
+      {required this.repository,
+      required this.loc,
+      required this.onNew,
+      super.key});
   final ShipmentsRepository repository;
   final AppLocaleController loc;
   final VoidCallback onNew;
@@ -48,67 +54,114 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
       builder: (context, _) {
         final items = controller.filteredItems;
         final records = controller.data ?? const <ShipmentEntity>[];
-        return Center(child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 960),
-          child: RefreshIndicator(
-          onRefresh: controller.loadShipments,
-          child: ListView.builder(
-            key: const PageStorageKey<String>('shipments'),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 112),
-            physics: const AlwaysScrollableScrollPhysics(),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            itemCount: items.length + 1,
-            itemBuilder: (context, i) {
-              if (i > 0) {
-                final item = items[i - 1];
-                return ShipmentCard(item: item, loc: loc, onTap: () => details(item));
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(children: [
-                    Expanded(child: Text(tr('nav_all_shipments'), style: const TextStyle(
-                      fontSize: 25, fontWeight: FontWeight.w900, letterSpacing: -.5))),
-                    IconButton.filled(tooltip: tr('nav_new_shipment'), onPressed: widget.onNew,
-                      icon: const Icon(Icons.add)),
-                  ]),
-                  const SizedBox(height: 12),
-                  Card(margin: EdgeInsets.zero, child: Padding(padding: const EdgeInsets.all(16),
-                    child: TrackingField(repository: widget.repository, loc: widget.loc))),
-                  if (AppEnv.demo) RewardsCard(loc),
-                  const SizedBox(height: 6),
-                  _Summary(records,loc),
-                  const SizedBox(height: 16),
-                  Container(
-                    decoration: BoxDecoration(color: const Color(0xFFE6EBF5), borderRadius: BorderRadius.circular(15)),
-                    padding: const EdgeInsets.all(4),
-                    child: Row(children: [
-                      for (final filter in ShipmentTabFilter.values)
-                        Expanded(child: Semantics(selected: filter == controller.activeTab,
-                          child: Material(
-                            color: filter == controller.activeTab ? Colors.white : Colors.transparent,
-                            borderRadius: BorderRadius.circular(12),
-                            child: InkWell(onTap: () => controller.setTab(filter),
-                              borderRadius: BorderRadius.circular(12),
-                              child: SizedBox(height: 40, child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4),
-                                child: FittedBox(fit: BoxFit.scaleDown, child: Text(tr(filters[filter.index]),
-                                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700,
-                                      color: filter == controller.activeTab ? PortalStyle.ink : PortalStyle.muted))),
-                              ))),
-                          ))),
-                    ]),
+        return Center(
+            child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 960),
+                child: RefreshIndicator(
+                  onRefresh: controller.loadShipments,
+                  child: ListView.builder(
+                    key: const PageStorageKey<String>('shipments'),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 112),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    itemCount: items.length + (AppEnv.demo ? 2 : 1),
+                    itemBuilder: (context, i) {
+                      if(i>items.length) return ShipmentActions(loc);
+                      if (i > 0) {
+                        final item = items[i - 1];
+                        return ShipmentCard(
+                            item: item, loc: loc, onTap: () => details(item));
+                      }
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(children: [
+                            Expanded(
+                                child: Text(tr('nav_all_shipments'),
+                                    style: const TextStyle(
+                                        fontSize: 25,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: -.5))),
+                            IconButton.filled(
+                                tooltip: tr('nav_new_shipment'),
+                                onPressed: widget.onNew,
+                                icon: const Icon(Icons.add)),
+                          ]),
+                          const SizedBox(height: 12),
+                          Card(
+                              margin: EdgeInsets.zero,
+                              child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: TrackingField(
+                                      repository: widget.repository,
+                                      loc: widget.loc))),
+                          if (AppEnv.demo) RewardsCard(loc),
+                          const SizedBox(height: 6),
+                          _Summary(records, loc),
+                          const SizedBox(height: 16),
+                          Container(
+                            decoration: BoxDecoration(
+                                color: const Color(0xFFE6EBF5),
+                                borderRadius: BorderRadius.circular(15)),
+                            padding: const EdgeInsets.all(4),
+                            child: Row(children: [
+                              for (final filter in ShipmentTabFilter.values)
+                                Expanded(
+                                    child: Semantics(
+                                        selected:
+                                            filter == controller.activeTab,
+                                        child: Material(
+                                          color: filter == controller.activeTab
+                                              ? Colors.white
+                                              : Colors.transparent,
+                                          borderRadius:
+                                              BorderRadius.circular(12),
+                                          child: InkWell(
+                                              onTap: () =>
+                                                  controller.setTab(filter),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                              child: SizedBox(
+                                                  height: 40,
+                                                  child: Padding(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                        horizontal: 4),
+                                                    child: FittedBox(
+                                                        fit: BoxFit.scaleDown,
+                                                        child: Text(
+                                                            tr(filters[
+                                                                filter.index]),
+                                                            style: TextStyle(
+                                                                fontSize: 13,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                color: filter ==
+                                                                        controller
+                                                                            .activeTab
+                                                                    ? PortalStyle
+                                                                        .ink
+                                                                    : PortalStyle
+                                                                        .muted))),
+                                                  ))),
+                                        ))),
+                            ]),
+                          ),
+                          const SizedBox(height: 14),
+                          if (controller.busy)
+                            const LinearProgressIndicator()
+                          else if (items.isEmpty)
+                            RequestFeedback(loc,
+                                retry: controller.failed
+                                    ? controller.loadShipments
+                                    : null),
+                        ],
+                      );
+                    },
                   ),
-                  const SizedBox(height: 14),
-                  if (controller.busy)
-                    const LinearProgressIndicator()
-                  else if (items.isEmpty)
-                    RequestFeedback(loc, retry: controller.failed ? controller.loadShipments : null),
-                ],
-              );
-            },
-          ),
-        )));
+                )));
       },
     );
   }
@@ -121,25 +174,37 @@ class _Summary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sent = items.where((s) => s.direction == ShipmentDirection.sent).length;
+    final sent =
+        items.where((s) => s.direction == ShipmentDirection.sent).length;
     final counts = {
-      'sent': sent, 'received': items.length - sent,
+      'sent': sent,
+      'received': items.length - sent,
       'in_progress': items.where((s) => s.isInProgress).length,
       'delivered': items.where((s) => s.statusKey == 'delivered').length,
     };
-    return Card(margin: EdgeInsets.zero, child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: Row(children: [
-        for (final entry in counts.entries) ...[
-          if (entry.key != 'sent') const SizedBox(height: 36, child: VerticalDivider(width: 1)),
-          Expanded(child: Column(children: [
-            Text('${entry.value}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-            Padding(padding: const EdgeInsets.symmetric(horizontal: 3),
-              child: FittedBox(fit: BoxFit.scaleDown, child: Text(loc.tr(entry.key),
-                style: const TextStyle(fontSize: 12, color: PortalStyle.muted)))),
-          ])),
-        ],
-      ]),
-    ));
+    return Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Row(children: [
+            for (final entry in counts.entries) ...[
+              if (entry.key != 'sent')
+                const SizedBox(height: 36, child: VerticalDivider(width: 1)),
+              Expanded(
+                  child: Column(children: [
+                Text('${entry.value}',
+                    style: const TextStyle(
+                        fontSize: 22, fontWeight: FontWeight.w900)),
+                Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(loc.tr(entry.key),
+                            style: const TextStyle(
+                                fontSize: 12, color: PortalStyle.muted)))),
+              ])),
+            ],
+          ]),
+        ));
   }
 }

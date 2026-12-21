@@ -1,7 +1,8 @@
-import 'floating_dock.dart';
 import 'package:flutter/material.dart';
+
 import '../core/localization/app_locale_controller.dart';
 import '../core/network/api_client.dart';
+import '../core/theme/portal_style.dart';
 import '../features/branches/data/branches_repository_impl.dart';
 import '../features/branches/presentation/branches_screen.dart';
 import '../features/masar_ai/data/ai_composer_repository.dart';
@@ -10,11 +11,15 @@ import '../features/new_shipment/presentation/new_shipment_screen.dart';
 import '../features/shipments/data/shipments_api.dart';
 import '../features/shipments/data/shipments_repository_impl.dart';
 import '../features/shipments/presentation/shipments_screen.dart';
-import '../core/theme/portal_style.dart';
+import 'floating_dock.dart';
 import 'portal_header.dart';
 
 class AppShell extends StatefulWidget {
-  const AppShell({required this.client, required this.loc, required this.logout, super.key});
+  const AppShell(
+      {required this.client,
+      required this.loc,
+      required this.logout,
+      super.key});
   final ApiClient client;
   final AppLocaleController loc;
   final Future<bool> Function() logout;
@@ -31,16 +36,19 @@ class _AppShellState extends State<AppShell> {
   late final ai = AiComposerRepository(widget.client);
 
   void select(int value) => setState(() {
-    visited.add(value);
-    index = value;
-  });
+        visited.add(value);
+        index = value;
+      });
 
   @override
   Widget build(BuildContext context) {
     final loc = widget.loc;
     final dark = index == 1;
     final pages = [
-      NewShipmentScreen(client: widget.client, loc: loc, branches: branches,
+      NewShipmentScreen(
+          client: widget.client,
+          loc: loc,
+          branches: branches,
           shipments: shipments),
       MasarAiScreen(repository: ai, loc: loc),
       ShipmentsScreen(repository: shipments, loc: loc, onNew: () => select(0)),
@@ -54,40 +62,49 @@ class _AppShellState extends State<AppShell> {
     final header = PortalHeader(
       loc: loc,
       dark: dark,
-      branches: () => Navigator.push(context, MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(loc.tr('branches'))),
-          body: Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 740),
-            child: BranchesScreen(repository: branches, loc: loc))),
-        ),
-      )),
+      branches: () => Navigator.push(
+          context,
+          MaterialPageRoute<void>(
+            builder: (_) => BranchesScreen(repository: branches, loc: loc),
+          )),
       logout: () async {
         if (await widget.logout()) return;
         if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(loc.tr('logout_failed'))));
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(loc.tr('logout_failed'))));
         }
       },
     );
 
     return Scaffold(
       backgroundColor: dark ? PortalStyle.night : PortalStyle.mist,
-      body: SafeArea(child: Stack(fit: StackFit.expand, children: [
+      body: SafeArea(
+          child: Stack(fit: StackFit.expand, children: [
         // Keep the active draft and tab scroll positions alive when changing tabs.
         IndexedStack(index: index, children: [
           for (int i = 0; i < pages.length; i++)
-            TickerMode(enabled: index == i, child: Padding(
-              padding: EdgeInsets.only(top: i == 0 ? 0 : PortalStyle.header),
-              child: visited.contains(i) ? pages[i] : const SizedBox.shrink(),
-            )),
+            TickerMode(
+                enabled: index == i,
+                child: Padding(
+                  padding:
+                      EdgeInsets.only(top: i == 0 ? 0 : PortalStyle.header),
+                  child:
+                      visited.contains(i) ? pages[i] : const SizedBox.shrink(),
+                )),
         ]),
         if (!keyboard || !overlay)
-          Positioned(top: compact ? 10 : 16, left: compact ? 12 : 20, right: compact ? 12 : 20,
-            child: header),
+          Positioned(
+              top: compact ? 10 : 16,
+              left: compact ? 12 : 20,
+              right: compact ? 12 : 20,
+              child: header),
         if (showDock)
-          PositionedDirectional(start: 0, bottom: 0,
-            // On smaller laptops center the dock over the visible part of the map.
-            end: wide && size.width < 1340 ? PortalStyle.panelWidth + 16 : 0,
-            child: Center(child: FloatingDock(loc, index, select))),
+          PositionedDirectional(
+              start: 0,
+              bottom: 0,
+              // On smaller laptops center the dock over the visible part of the map.
+              end: wide && size.width < 1340 ? PortalStyle.panelWidth + 16 : 0,
+              child: Center(child: FloatingDock(loc, index, select))),
       ])),
     );
   }

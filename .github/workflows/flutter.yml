@@ -1,23 +1,27 @@
-name: Responsive preview
-on: push
+name: Flutter checks
+on: [push, pull_request]
 permissions:
   contents: read
 jobs:
-  preview:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
       - run: flutter pub get
-      - name: Check Dart formatting
-        run: |
-          dart format lib/core/theme/app_theme.dart lib/core/theme/portal_style.dart lib/features/masar_ai/presentation/masar_ai_screen.dart lib/features/new_shipment/presentation/carrier_panel.dart lib/features/new_shipment/presentation/demo_planner.dart lib/features/new_shipment/presentation/new_shipment_screen.dart lib/features/new_shipment/presentation/order_review.dart lib/features/new_shipment/presentation/planner_layout.dart lib/features/new_shipment/presentation/route_editor.dart lib/features/shipments/presentation/shipment_detail_sheet.dart lib/features/shipments/presentation/shipments_screen.dart lib/features/shipments/presentation/tracking_field.dart lib/shared/widgets/oman_route_map.dart lib/shared/widgets/portal_brand.dart lib/shell/app_shell.dart lib/shell/floating_dock.dart lib/shell/portal_header.dart test/widget_test.dart
+      - run: |
+          dart format lib/core/localization/oman.dart lib/core/theme/carrier_color.dart lib/features/branches/data/branches_repository_impl.dart lib/features/branches/data/demo_directory.dart lib/features/branches/domain/branch.dart lib/features/branches/presentation/branch_map.dart lib/features/branches/presentation/branches_screen.dart lib/features/engagement/presentation/action_dialog.dart lib/features/engagement/presentation/merchant_signup.dart lib/features/engagement/presentation/rating_dialog.dart lib/features/engagement/presentation/shipment_actions.dart lib/features/new_shipment/presentation/carrier_panel.dart lib/features/new_shipment/presentation/order_review.dart lib/features/new_shipment/presentation/place_picker.dart lib/features/shipments/presentation/shipments_screen.dart lib/shared/widgets/oman_route_map.dart lib/shared/widgets/portal_choices.dart lib/shared/widgets/portal_tiles.dart lib/shell/app_shell.dart test/directory_test.dart
           git diff -- lib test | gzip | base64 -w 2000 | sed 's/^/FMT=/'
       - run: flutter analyze
       - run: flutter test --reporter expanded
+        if: success() || failure()

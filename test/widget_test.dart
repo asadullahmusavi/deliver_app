@@ -1,27 +1,27 @@
-import 'package:delivery_portal/features/new_shipment/presentation/planner_layout.dart';
-import 'package:delivery_portal/features/new_shipment/presentation/route_editor.dart';
-import 'package:delivery_portal/features/new_shipment/presentation/carrier_panel.dart';
-import 'package:delivery_portal/core/theme/app_theme.dart';
-import 'package:flutter/services.dart';
-import 'package:delivery_portal/features/new_shipment/presentation/demo_payment.dart';
-import 'package:delivery_portal/shell/floating_dock.dart';
-import 'package:delivery_portal/features/new_shipment/domain/order_draft.dart';
-import 'package:delivery_portal/features/new_shipment/presentation/place_picker.dart';
-import 'package:delivery_portal/features/new_shipment/presentation/order_review.dart';
-import 'package:delivery_portal/core/network/api_client.dart';
-import 'package:delivery_portal/core/storage/token_storage.dart';
-import 'package:delivery_portal/features/shipments/data/shipments_api.dart';
-import 'package:delivery_portal/features/shipments/data/shipments_repository_impl.dart';
-import 'package:delivery_portal/features/shipments/presentation/shipments_screen.dart';
 import 'package:delivery_portal/core/localization/app_locale_controller.dart';
+import 'package:delivery_portal/core/network/api_client.dart';
 import 'package:delivery_portal/core/network/response_list.dart';
+import 'package:delivery_portal/core/storage/token_storage.dart';
+import 'package:delivery_portal/core/theme/app_theme.dart';
 import 'package:delivery_portal/core/utils/load_state.dart';
 import 'package:delivery_portal/features/new_shipment/domain/carrier_quote.dart';
+import 'package:delivery_portal/features/new_shipment/domain/order_draft.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/carrier_panel.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/demo_payment.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/order_review.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/place_picker.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/planner_layout.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/route_editor.dart';
 import 'package:delivery_portal/features/shipments/data/shipment_dto.dart';
+import 'package:delivery_portal/features/shipments/data/shipments_api.dart';
+import 'package:delivery_portal/features/shipments/data/shipments_repository_impl.dart';
 import 'package:delivery_portal/features/shipments/domain/shipment_entity.dart';
 import 'package:delivery_portal/features/shipments/domain/shipments_repository.dart';
 import 'package:delivery_portal/features/shipments/presentation/shipments_controller.dart';
+import 'package:delivery_portal/features/shipments/presentation/shipments_screen.dart';
+import 'package:delivery_portal/shell/floating_dock.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Repository implements ShipmentsRepository {
@@ -38,7 +38,8 @@ class _Repository implements ShipmentsRepository {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('Both themes use the bundled Arabic and Latin typeface', (tester) async {
+  testWidgets('Both themes use the bundled Arabic and Latin typeface',
+      (tester) async {
     await tester.runAsync(() async {
       final loader = FontLoader('Vazirmatn')
         ..addFont(rootBundle.load('assets/fonts/Vazirmatn.ttf'));
@@ -64,24 +65,29 @@ void main() {
   });
 
   test('Location links require supported coordinates', () {
-    expect(Place.parse('https://maps.example/?q=23.61%2C58.48')?.point.latitude, 23.61);
+    expect(Place.parse('https://maps.example/?q=23.61%2C58.48')?.point.latitude,
+        23.61);
     expect(Place.parse('0,0'), isNull);
   });
 
-  testWidgets('Order review rejects missing recipient information', (tester) async {
+  testWidgets('Order review rejects missing recipient information',
+      (tester) async {
     final loc = AppLocaleController();
     await tester.runAsync(() => loc.load(const Locale('en')));
-    await tester.pumpWidget(MaterialApp(home: OrderReview(loc, DemoBasket(), 'Bawshar')));
+    await tester.pumpWidget(
+        MaterialApp(home: OrderReview(loc, DemoBasket(), 'Bawshar')));
     await tester.tap(find.textContaining('Complete order'));
     await tester.pumpAndSettle();
     expect(find.text('Required'), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Phone demo requires four digits before payment choices', (tester) async {
+  testWidgets('Phone demo requires four digits before payment choices',
+      (tester) async {
     final loc = AppLocaleController();
     await tester.runAsync(() => loc.load(const Locale('en')));
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: DemoPayment(loc, DemoBasket()))));
+    await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: DemoPayment(loc, DemoBasket()))));
     await tester.tap(find.text('Sign up with phone number'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'Sample');
@@ -100,13 +106,17 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Compact Arabic navigation selects the shipments tab', (tester) async {
+  testWidgets('Compact Arabic navigation selects the shipments tab',
+      (tester) async {
     final loc = AppLocaleController();
     await tester.runAsync(() => loc.load(const Locale('ar')));
     int selected = 0;
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Directionality(
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Directionality(
       textDirection: loc.textDirection,
-      child: SizedBox(width: 320, child: FloatingDock(loc, 0, (i) => selected = i)),
+      child: SizedBox(
+          width: 320, child: FloatingDock(loc, 0, (i) => selected = i)),
     ))));
     await tester.tap(find.text(loc.tr('nav_all_shipments')));
     expect(selected, 2);
@@ -114,8 +124,14 @@ void main() {
   });
 
   // Use a local map surface to test the panel without requesting tiles or routes.
-  for (final size in const [Size(320, 640), Size(390, 844), Size(1366, 820), Size(844, 390)]) {
-    testWidgets('Planner actions fit and stay reachable at $size', (tester) async {
+  for (final size in const [
+    Size(320, 640),
+    Size(390, 844),
+    Size(1366, 820),
+    Size(844, 390)
+  ]) {
+    testWidgets('Planner actions fit and stay reachable at $size',
+        (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
@@ -125,22 +141,37 @@ void main() {
       await tester.runAsync(() => loc.load(Locale(arabic ? 'ar' : 'en')));
       final basket = DemoBasket();
       bool picked = false;
-      await tester.pumpWidget(MaterialApp(theme: AppTheme.light(), home: Scaffold(
-        body: Directionality(textDirection: loc.textDirection, child: PlannerLayout(
-          map: (_) => const ColoredBox(color: Colors.blueGrey),
-          promo: const SizedBox.shrink(), expanded: false, onExpand: (_) {},
-          footer: ReviewBar(loc, basket, false, () {}),
-          content: (_) => SingleChildScrollView(child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(children: [
-              RouteEditor(loc: loc, pickup: loc.tr('home_bawshar'), basket: basket,
-                originSelected: false, edit: (_) {}, pick: (_) => picked = true,
-                onMap: () {}, add: () {}, remove: (_) {}, choose: (_) {}),
-              CarrierPanel(loc, basket.current, (_) {}, (_) {}),
-            ]),
-          )),
-        )),
-      )));
+      await tester.pumpWidget(MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Directionality(
+                textDirection: loc.textDirection,
+                child: PlannerLayout(
+                  map: (_) => const ColoredBox(color: Colors.blueGrey),
+                  promo: const SizedBox.shrink(),
+                  expanded: false,
+                  onExpand: (_) {},
+                  footer: ReviewBar(loc, basket, false, () {}),
+                  content: (_) => SingleChildScrollView(
+                      child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(children: [
+                      RouteEditor(
+                          loc: loc,
+                          pickup: loc.tr('home_bawshar'),
+                          basket: basket,
+                          originSelected: false,
+                          edit: (_) {},
+                          pick: (_) => picked = true,
+                          onMap: () {},
+                          add: () {},
+                          remove: (_) {},
+                          choose: (_) {}),
+                      CarrierPanel(loc, basket.current, (_) {}, (_) {}),
+                    ]),
+                  )),
+                )),
+          )));
       final search = find.text(loc.tr('search'));
       await tester.ensureVisible(search);
       await tester.pumpAndSettle();
@@ -170,7 +201,8 @@ void main() {
   });
 
   test('Terminal statuses, numeric payment flags and step fallback', () {
-    final item = ShipmentDto.fromJson({'paid_by_sender': 1, 'status': 'Delivered'});
+    final item =
+        ShipmentDto.fromJson({'paid_by_sender': 1, 'status': 'Delivered'});
     expect(item.paidBySender, isTrue);
     expect(item.stepIndex, 4);
     expect(item.isInProgress, isFalse);
@@ -178,8 +210,13 @@ void main() {
   });
 
   test('Nested empty lists stay empty and malformed lists fail', () {
-    expect(responseList({'data': {'items': []}}, 'shipments'), isEmpty);
-    expect(() => responseList({'error': 'offline'}, 'shipments'), throwsException);
+    expect(
+        responseList({
+          'data': {'items': []}
+        }, 'shipments'),
+        isEmpty);
+    expect(
+        () => responseList({'error': 'offline'}, 'shipments'), throwsException);
   });
 
   test('Time sorting uses numeric hours and invalid quotes are rejected', () {
@@ -188,20 +225,25 @@ void main() {
       const CarrierQuote('B', 3, 8),
     ]..sort(CarrierQuote.byTime);
     expect(quotes.first.carrier, 'B');
-    expect(() => CarrierQuote.fromJson({'carrier': 'A'}), throwsFormatException);
+    expect(
+        () => CarrierQuote.fromJson({'carrier': 'A'}), throwsFormatException);
   });
 
-  testWidgets('English and Arabic assets resolve named placeholders', (tester) async {
+  testWidgets('English and Arabic assets resolve named placeholders',
+      (tester) async {
     final loc = AppLocaleController();
     await tester.runAsync(() => loc.load(const Locale('en')));
-    expect(loc.tr('branches_matching', params: const {'companies': '2', 'branches': '5'}),
+    expect(
+        loc.tr('branches_matching',
+            params: const {'companies': '2', 'branches': '5'}),
         '2 companies · 5 branches matching');
     await tester.runAsync(() => loc.load(const Locale('ar')));
     expect(loc.tr('sub_brand'), 'مسار');
     expect(loc.textDirection, TextDirection.rtl);
   });
 
-  testWidgets('Demo tracking shows real detail fields on a compact screen', (tester) async {
+  testWidgets('Demo tracking shows real detail fields on a compact screen',
+      (tester) async {
     tester.view.physicalSize = const Size(360, 740);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -210,9 +252,14 @@ void main() {
     await tester.runAsync(() => loc.load(const Locale('en')));
     final client = ApiClient(tokenStorage: TokenStorage());
     addTearDown(client.close);
-    await tester.pumpWidget(MaterialApp(theme: AppTheme.light(), home: Scaffold(body: ShipmentsScreen(
-      repository: ShipmentsRepositoryImpl(ShipmentsApi(client)), loc: loc, onNew: () {},
-    ))));
+    await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+            body: ShipmentsScreen(
+          repository: ShipmentsRepositoryImpl(ShipmentsApi(client)),
+          loc: loc,
+          onNew: () {},
+        ))));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'msr26124710');
     await tester.tap(find.text('Track'));

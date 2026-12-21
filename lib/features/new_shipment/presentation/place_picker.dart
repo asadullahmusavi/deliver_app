@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
+import '../../../core/theme/carrier_color.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../shared/widgets/oman_route_map.dart';
 
@@ -62,16 +63,6 @@ class _PlacePickerState extends State<PlacePicker> {
     );
   }
 }
-
-const _colors = {
-  'Genakom VIP': Colors.orange,
-  'Daleeli': Colors.teal,
-  'Masar': Colors.blue,
-  'Wasalli': Colors.deepPurple,
-  'Asyad': Colors.indigo,
-};
-
-Color carrierColor(String carrier) => _colors[carrier] ?? Colors.blue;
 
 List<OmanBranchPin> demoPins(LatLng target, String selected) {
   const points = {

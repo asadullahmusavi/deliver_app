@@ -18,7 +18,8 @@ class PortalStyle {
     BoxShadow(color: Color(0x090A1A44), blurRadius: 6, offset: Offset(0, 2)),
   ];
   static const navy = LinearGradient(
-    begin: Alignment.topLeft, end: Alignment.bottomRight,
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
     colors: [Color(0xFF0B173F), Color(0xFF1A3676)],
   );
 

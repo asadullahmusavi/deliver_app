@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/config/env.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
@@ -45,7 +46,8 @@ class _TrackingFieldState extends State<TrackingField> {
     if (result != null) {
       details(result);
     } else {
-      setState(() => error = controller.tracking.failed ? 'request_failed' : 'track_not_found');
+      setState(() => error =
+          controller.tracking.failed ? 'request_failed' : 'track_not_found');
     }
   }
 
@@ -54,16 +56,21 @@ class _TrackingFieldState extends State<TrackingField> {
     final tr = widget.loc.tr;
     return ListenableBuilder(
       listenable: controller.tracking,
-      builder: (context, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      builder: (context, _) =>
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          const Icon(Icons.inventory_2_outlined, size: 17, color: Color(0xFFD97706)),
+          const Icon(Icons.inventory_2_outlined,
+              size: 17, color: Color(0xFFD97706)),
           const SizedBox(width: 7),
-          Expanded(child: Text(tr('track_shipment'), style: const TextStyle(fontWeight: FontWeight.w800))),
+          Expanded(
+              child: Text(tr('track_shipment'),
+                  style: const TextStyle(fontWeight: FontWeight.w800))),
         ]),
         const SizedBox(height: 6),
         TextField(
           controller: input,
-          textDirection: input.text.isEmpty ? widget.loc.textDirection : TextDirection.ltr,
+          textDirection:
+              input.text.isEmpty ? widget.loc.textDirection : TextDirection.ltr,
           autocorrect: false,
           readOnly: controller.tracking.busy,
           onChanged: (_) {
@@ -75,7 +82,8 @@ class _TrackingFieldState extends State<TrackingField> {
             hintText: tr('track_placeholder'),
             errorText: error == null ? null : tr(error!),
             helperText: AppEnv.demo ? tr('track_example') : null,
-            prefixIcon: const Icon(Icons.search, size: 20, color: PortalStyle.blue),
+            prefixIcon:
+                const Icon(Icons.search, size: 20, color: PortalStyle.blue),
             suffixIcon: Padding(
               padding: const EdgeInsets.all(4),
               child: FilledButton(
@@ -85,7 +93,8 @@ class _TrackingFieldState extends State<TrackingField> {
                   minimumSize: const Size(56, 40),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                 ),
-                child: Text(tr(controller.tracking.busy ? 'loading' : 'track_btn')),
+                child: Text(
+                    tr(controller.tracking.busy ? 'loading' : 'track_btn')),
               ),
             ),
           ),
@@ -94,14 +103,24 @@ class _TrackingFieldState extends State<TrackingField> {
     );
   }
 }
-void showDetails(BuildContext context, ShipmentEntity shipment, AppLocaleController loc) {
+
+void showDetails(
+    BuildContext context, ShipmentEntity shipment, AppLocaleController loc) {
   final sheet = ShipmentDetailSheet(shipment: shipment, loc: loc);
   if (MediaQuery.sizeOf(context).width >= 640) {
-    showDialog<void>(context: context, builder: (_) => Dialog(
-      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 520), child: sheet),
-    ));
+    showDialog<void>(
+        context: context,
+        builder: (_) => Dialog(
+              child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  child: sheet),
+            ));
   } else {
-    showModalBottomSheet<void>(context: context, useSafeArea: true,
-        isScrollControlled: true, showDragHandle: true, builder: (_) => sheet);
+    showModalBottomSheet<void>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => sheet);
   }
 }

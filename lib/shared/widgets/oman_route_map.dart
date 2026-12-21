@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
+
 import '../../core/theme/app_colors.dart';
+import 'portal_tiles.dart';
 
 class OmanBranchPin {
   const OmanBranchPin({
@@ -44,7 +47,8 @@ class OmanRouteResult {
 class OsrmRouteClient {
   OsrmRouteClient._();
 
-  static final Map<String, OmanRouteResult> _cache = <String, OmanRouteResult>{};
+  static final Map<String, OmanRouteResult> _cache =
+      <String, OmanRouteResult>{};
   static const Distance _haversine = Distance();
 
   static Future<OmanRouteResult> fetchRoute(
@@ -67,9 +71,10 @@ class OsrmRouteClient {
     final http.Client httpClient = client ?? http.Client();
     final bool ownsClient = client == null;
     try {
-      final http.Response res = await httpClient
-          .get(uri, headers: const <String, String>{'Accept': 'application/json'})
-          .timeout(const Duration(seconds: 6));
+      final http.Response res = await httpClient.get(uri,
+          headers: const <String, String>{
+            'Accept': 'application/json'
+          }).timeout(const Duration(seconds: 6));
 
       if (res.statusCode == 200) {
         final Map<String, dynamic> body =
@@ -80,18 +85,15 @@ class OsrmRouteClient {
               routes.first as Map<String, dynamic>;
           final Map<String, dynamic> geometry =
               route['geometry'] as Map<String, dynamic>;
-          final List<dynamic> coords =
-              geometry['coordinates'] as List<dynamic>;
+          final List<dynamic> coords = geometry['coordinates'] as List<dynamic>;
 
-          final List<LatLng> pts = coords
-              .map((dynamic c) {
-                final List<dynamic> pair = c as List<dynamic>;
-                return LatLng(
-                  (pair[1] as num).toDouble(),
-                  (pair[0] as num).toDouble(),
-                );
-              })
-              .toList(growable: false);
+          final List<LatLng> pts = coords.map((dynamic c) {
+            final List<dynamic> pair = c as List<dynamic>;
+            return LatLng(
+              (pair[1] as num).toDouble(),
+              (pair[0] as num).toDouble(),
+            );
+          }).toList(growable: false);
 
           if (pts.length >= 2) {
             final double distKm =
@@ -116,7 +118,8 @@ class OsrmRouteClient {
       if (ownsClient) httpClient.close();
     }
 
-    final double directKm = _haversine.as(LengthUnit.Kilometer, origin, destination);
+    final double directKm =
+        _haversine.as(LengthUnit.Kilometer, origin, destination);
     final OmanRouteResult fallback = OmanRouteResult(
       points: <LatLng>[origin, destination],
       distanceKm: directKm,
@@ -205,8 +208,8 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
     super.didUpdateWidget(oldWidget);
     final bool coordsChanged =
         oldWidget.hasDestination != widget.hasDestination ||
-        oldWidget.fromPoint != widget.fromPoint ||
-        oldWidget.toPoint != widget.toPoint;
+            oldWidget.fromPoint != widget.fromPoint ||
+            oldWidget.toPoint != widget.toPoint;
     if (coordsChanged) {
       _route = null;
       if (!widget.hasDestination || oldWidget.toPoint != widget.toPoint) {
@@ -252,9 +255,11 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
     if (!_ready) return;
     final inset = widget.insets;
     if (!widget.hasDestination || widget.fromPoint == widget.toPoint) {
-      _mapController.move(widget.fromPoint, 12.7, offset: Offset(
-        (inset.left - inset.right) / 2, (inset.top - inset.bottom) / 2,
-      ));
+      _mapController.move(widget.fromPoint, 12.7,
+          offset: Offset(
+            (inset.left - inset.right) / 2,
+            (inset.top - inset.bottom) / 2,
+          ));
       return;
     }
     final List<LatLng> points = <LatLng>[widget.fromPoint, widget.toPoint];
@@ -375,9 +380,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
               maxZoom: 17.5,
               cameraConstraint: CameraConstraint.contain(bounds: _omanBounds),
               interactionOptions: InteractionOptions(
-                flags: isDragging
-                    ? InteractiveFlag.none
-                    : InteractiveFlag.all,
+                flags: isDragging ? InteractiveFlag.none : InteractiveFlag.all,
               ),
               onMapReady: () {
                 _ready = true;
@@ -413,61 +416,50 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
               },
             ),
             children: <Widget>[
-              ColorFiltered(
-                colorFilter: const ColorFilter.matrix(<double>[
-                  0.46, 0.31, 0.06, 0, 30,
-                  0.10, 0.70, 0.05, 0, 32,
-                  0.09, 0.30, 0.46, 0, 44,
-                  0, 0, 0, 1, 0,
-                ]),
-                child: TileLayer(
-                  urlTemplate:
-                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.treends.delivery_portal',
-                  maxNativeZoom: 19,
-                ),
-              ),
-              if (widget.hasDestination || _isDrawingRoute) PolylineLayer(
-                polylines: <Polyline>[
-                  Polyline(
-                    points: polyPoints,
-                    strokeWidth: isFallback ? 5.0 : 6.5,
-                    color: Colors.white.withValues(alpha: 0.9),
-                  ),
-                  Polyline(
-                    points: polyPoints,
-                    strokeWidth: isFallback ? 3.2 : 4.5,
-                    color: isFallback ? AppColors.navy : AppColors.royalBlue,
-                    // ignore: prefer_const_constructors
-                    pattern: isFallback
-                        ? StrokePattern.dashed(segments: <double>[8, 7])
-                        : const StrokePattern.solid(),
-                  ),
-                  if (_isDrawingRoute && _rubberBandEnd != null) ...<Polyline>[
+              const PortalTiles(),
+              if (widget.hasDestination || _isDrawingRoute)
+                PolylineLayer(
+                  polylines: <Polyline>[
                     Polyline(
-                      points: _previewRoadPoints ??
-                          <LatLng>[effectiveFrom, _rubberBandEnd!],
-                      strokeWidth: 6.0,
-                      color: Colors.white.withValues(alpha: 0.92),
+                      points: polyPoints,
+                      strokeWidth: isFallback ? 5.0 : 6.5,
+                      color: Colors.white.withValues(alpha: 0.9),
                     ),
                     Polyline(
-                      points: _previewRoadPoints ??
-                          <LatLng>[effectiveFrom, _rubberBandEnd!],
-                      strokeWidth: 3.6,
-                      color: const Color(0xFFF59E0B),
+                      points: polyPoints,
+                      strokeWidth: isFallback ? 3.2 : 4.5,
+                      color: isFallback ? AppColors.navy : AppColors.royalBlue,
                       // ignore: prefer_const_constructors
-                      pattern: StrokePattern.dashed(segments: <double>[10, 6]),
+                      pattern: isFallback
+                          ? StrokePattern.dashed(segments: <double>[8, 7])
+                          : const StrokePattern.solid(),
                     ),
+                    if (_isDrawingRoute &&
+                        _rubberBandEnd != null) ...<Polyline>[
+                      Polyline(
+                        points: _previewRoadPoints ??
+                            <LatLng>[effectiveFrom, _rubberBandEnd!],
+                        strokeWidth: 6.0,
+                        color: Colors.white.withValues(alpha: 0.92),
+                      ),
+                      Polyline(
+                        points: _previewRoadPoints ??
+                            <LatLng>[effectiveFrom, _rubberBandEnd!],
+                        strokeWidth: 3.6,
+                        color: const Color(0xFFF59E0B),
+                        // ignore: prefer_const_constructors
+                        pattern:
+                            StrokePattern.dashed(segments: <double>[10, 6]),
+                      ),
+                    ],
                   ],
-                ],
-              ),
+                ),
               MarkerLayer(
                 markers: <Marker>[
                   ...widget.branches.map((OmanBranchPin branch) {
                     final String pinId = 'branch:${branch.id}';
                     final LatLng point = _effectivePoint(pinId, branch.point);
-                    final bool selected =
-                        branch.isSelected ||
+                    final bool selected = branch.isSelected ||
                         widget.selectedPinId == pinId ||
                         _draggingPinId == pinId;
                     return Marker(
@@ -479,10 +471,16 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                           widget.onSelectPin?.call(pinId);
                           widget.onSelectBranch?.call(branch.id);
                         },
-                        onPanStart: widget.onBranchMoved == null ? null : (_) => _startDrag(pinId, branch.point),
-                        onPanUpdate: widget.onBranchMoved == null ? null : _updateDrag,
-                        onPanEnd: widget.onBranchMoved == null ? null : (_) => _endDrag(),
-                        onPanCancel: widget.onBranchMoved == null ? null : _endDrag,
+                        onPanStart: widget.onBranchMoved == null
+                            ? null
+                            : (_) => _startDrag(pinId, branch.point),
+                        onPanUpdate:
+                            widget.onBranchMoved == null ? null : _updateDrag,
+                        onPanEnd: widget.onBranchMoved == null
+                            ? null
+                            : (_) => _endDrag(),
+                        onPanCancel:
+                            widget.onBranchMoved == null ? null : _endDrag,
                         child: AnimatedScale(
                           scale: selected ? 1.1 : 1.0,
                           duration: const Duration(milliseconds: 140),
@@ -597,53 +595,54 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                       ),
                     ),
                   ),
-                  if (widget.hasDestination) Marker(
-                    point: effectiveTo,
-                    width: 44,
-                    height: 44,
-                    child: GestureDetector(
-                      onTap: () {
-                        widget.onSelectionModeChanged?.call('to');
-                        widget.onSelectPin?.call('to');
-                      },
-                      onPanStart: (_) => _startDrag('to', widget.toPoint),
-                      onPanUpdate: _updateDrag,
-                      onPanEnd: (_) => _endDrag(),
-                      onPanCancel: _endDrag,
-                      child: AnimatedScale(
-                        scale: toSelected ? 1.12 : 1.0,
-                        duration: const Duration(milliseconds: 140),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: AppColors.royalBlue,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: toSelected
-                                  ? const Color(0xFFF59E0B)
-                                  : Colors.white,
-                              width: toSelected ? 3.0 : 2.5,
-                            ),
-                            boxShadow: const <BoxShadow>[
-                              BoxShadow(
-                                color: Color(0x441E63E9),
-                                blurRadius: 10,
-                                offset: Offset(0, 4),
+                  if (widget.hasDestination)
+                    Marker(
+                      point: effectiveTo,
+                      width: 44,
+                      height: 44,
+                      child: GestureDetector(
+                        onTap: () {
+                          widget.onSelectionModeChanged?.call('to');
+                          widget.onSelectPin?.call('to');
+                        },
+                        onPanStart: (_) => _startDrag('to', widget.toPoint),
+                        onPanUpdate: _updateDrag,
+                        onPanEnd: (_) => _endDrag(),
+                        onPanCancel: _endDrag,
+                        child: AnimatedScale(
+                          scale: toSelected ? 1.12 : 1.0,
+                          duration: const Duration(milliseconds: 140),
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: AppColors.royalBlue,
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: toSelected
+                                    ? const Color(0xFFF59E0B)
+                                    : Colors.white,
+                                width: toSelected ? 3.0 : 2.5,
                               ),
-                            ],
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            widget.toLabel,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
+                              boxShadow: const <BoxShadow>[
+                                BoxShadow(
+                                  color: Color(0x441E63E9),
+                                  blurRadius: 10,
+                                  offset: Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              widget.toLabel,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
                 ],
               ),
             ],
@@ -653,7 +652,11 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
         Positioned(
           left: widget.insets.bottom > 0 && widget.insets.left == 0 ? 8 : null,
           right: widget.insets.bottom > 0 && widget.insets.left == 0 ? null : 8,
-          bottom: widget.insets.bottom > 0 ? 6 : widget.insets.top > 0 ? 22 : 2,
+          bottom: widget.insets.bottom > 0
+              ? 6
+              : widget.insets.top > 0
+                  ? 22
+                  : 2,
           child: const ColoredBox(
             color: Colors.white70,
             child: Text('© OpenStreetMap contributors · OSRM',
