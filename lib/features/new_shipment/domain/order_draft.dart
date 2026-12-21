@@ -33,7 +33,8 @@ class DemoBasket {
   OrderDraft get current => orders[active];
   bool get ready => orders.every((order) => order.destination != null);
   int get shipping => orders.fold<int>(0, (sum, order) => sum + order.baisa);
-  int get total => shipping + 500 + (donation ? 100 : 0);
+  static const pickupFee = 500;
+  int get total => shipping + pickupFee + (donation ? 100 : 0);
 
   Map<String, int> get byCarrier {
     final totals = <String, int>{};

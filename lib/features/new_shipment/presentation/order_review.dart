@@ -65,7 +65,7 @@ class _OrderReviewState extends State<OrderReview> {
             line(entry.key, entry.value),
           const Divider(),
           line(tr('shipping'), basket.shipping),
-          line(tr('pickup_fee'), 500),
+          line(tr('pickup_fee'), DemoBasket.pickupFee),
           if (basket.donation) line(tr('donation'), 100),
           const Divider(),
           Container(
