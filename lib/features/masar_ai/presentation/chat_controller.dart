@@ -8,6 +8,7 @@ class ChatController extends ChangeNotifier {
   final List<ChatTurn> _turns = [];
   List<ChatTurn> get turns => List.unmodifiable(_turns);
   String? pending;
+  bool _pendingArabic = false;
   ChatProblem? problem;
   bool _disposed = false;
   bool get configured => _api.configured;
@@ -18,6 +19,7 @@ class ChatController extends ChangeNotifier {
     if (busy || prompt.isEmpty || _disposed) return;
     problem = null;
     pending = prompt;
+    _pendingArabic = arabic;
     notifyListeners();
     try {
       final answer = await _api.reply(prompt, _turns, arabic: arabic);
@@ -31,6 +33,13 @@ class ChatController extends ChangeNotifier {
       problem = ChatProblem.offline;
     }
     if (!_disposed) notifyListeners();
+  }
+
+  Future<void> retry() async {
+    final prompt = pending;
+    if (prompt != null && problem != null) {
+      await send(prompt, arabic: _pendingArabic);
+    }
   }
 
   void clear() {

@@ -133,7 +133,7 @@ List<String> speechLocales(bool arabic, List<String> supported) {
 }
 
 class Dictation extends ChangeNotifier {
-  Dictation(this.input, this.voice, {this.conversation=false}) {
+  Dictation(this.input, this.voice, {this.conversation = false}) {
     input.addListener(_clearProblem);
   }
 

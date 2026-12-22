@@ -77,12 +77,12 @@ jobs:
 
               await page.setViewport({width:360,height:740});
               await shot('initial');
-              await page.mouse.click(180,330);
+              await page.mouse.click(180,302);
               await shot('active');
               await wait(1650);
               await shot('review');
               await page.setViewport({width:1100,height:780});
-              await wait(1700);
+              await wait(4600);
               await shot('desk');
               await page.mouse.click(630,720);
               await shot('chat');
