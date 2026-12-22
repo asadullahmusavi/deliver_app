@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../core/config/env.dart';
 import '../../../core/localization/app_locale_controller.dart';
@@ -12,14 +13,17 @@ import '../data/ai_composer_repository.dart';
 import '../data/cloud_chat.dart';
 import 'chat_controller.dart';
 import 'conversation.dart';
+import 'dictation.dart';
 
 class MasarAiScreen extends StatefulWidget {
   const MasarAiScreen({
     required this.repository,
     required this.loc,
+    this.createVoice = VoiceInput.new,
     this.createChat = CloudChat.new,
     super.key,
   });
+  final VoiceInput Function() createVoice;
   final CloudChat Function() createChat;
   final AiComposerRepository repository;
   final AppLocaleController loc;
@@ -28,14 +32,50 @@ class MasarAiScreen extends StatefulWidget {
   State<MasarAiScreen> createState() => _MasarAiScreenState();
 }
 
-class _MasarAiScreenState extends State<MasarAiScreen> {
+class _MasarAiScreenState extends State<MasarAiScreen>
+    with WidgetsBindingObserver {
   final scroll = ScrollController();
   final input = TextEditingController();
   late final chat = AppEnv.useChat ? ChatController(widget.createChat()) : null;
   final drafts = LoadState<List<String>>();
 
+  late final mic = Dictation(input, widget.createVoice());
+  late final changes = Listenable.merge([chat ?? drafts, mic]);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The shell retains inactive tabs. Release the microphone when leaving AI.
+    if (!TickerMode.of(context) || ModalRoute.isCurrentOf(context) == false) {
+      mic.cancel();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MasarAiScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (mic.arabic != widget.loc.isArabic) mic.cancel();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      mic.cancel();
+    }
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    mic.dispose();
     scroll.dispose();
     chat?.dispose();
     drafts.dispose();
@@ -44,7 +84,9 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
   }
 
   Future<void> generate() async {
+    if (mic.active) return;
     final prompt = input.text.trim();
+    if (AppEnv.useChat && prompt.length > CloudChat.maxInput) return;
     final assistant = chat;
     if (prompt.isEmpty || drafts.busy || assistant?.busy == true) return;
     FocusScope.of(context).unfocus();
@@ -88,12 +130,13 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
             child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
           child: ListenableBuilder(
-            listenable: assistant ?? drafts,
+            listenable: changes,
             builder: (context, _) => Column(children: [
               if (assistant != null &&
                   (assistant.pending != null || assistant.turns.isNotEmpty))
                 Expanded(
                     child: Conversation(assistant, loc, scroll, () {
+                  mic.cancel();
                   input.clear();
                   assistant.clear();
                 }, generate))
@@ -168,7 +211,7 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
                                       fontSize: 14, color: Colors.white)),
                               trailing: const Icon(Icons.arrow_forward_rounded,
                                   size: 17, color: Colors.white54),
-                              onTap: drafts.busy
+                              onTap: drafts.busy || mic.active
                                   ? null
                                   : () => input.text = tr(key),
                             ),
@@ -196,7 +239,7 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
                 padding: EdgeInsets.fromLTRB(
                     14, 8, 14, keyboard ? 8 : PortalStyle.dockSpace + 12),
                 child: _Composer(
-                    loc, input, assistant?.busy ?? drafts.busy, generate),
+                    loc, input, mic, assistant?.busy ?? drafts.busy, generate),
               ),
             ]),
           ),
@@ -207,24 +250,54 @@ class _MasarAiScreenState extends State<MasarAiScreen> {
 }
 
 class _Composer extends StatelessWidget {
-  const _Composer(this.loc, this.input, this.busy, this.generate);
+  const _Composer(this.loc, this.input, this.mic, this.busy, this.generate);
   final AppLocaleController loc;
   final TextEditingController input;
+  final Dictation mic;
   final bool busy;
   final VoidCallback generate;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) {
+    final tr = loc.tr;
+    final locked = busy || mic.active;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      ValueListenableBuilder(
+          valueListenable: input,
+          builder: (context, value, _) {
+            final status =
+                AppEnv.useChat && value.text.trim().length > CloudChat.maxInput
+                    ? 'voice_limit'
+                    : mic.active
+                        ? 'voice_${mic.state.name}'
+                        : mic.problem;
+            if (status == null) return const SizedBox.shrink();
+            return Semantics(
+                liveRegion: true,
+                child: Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(tr(status),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            color: mic.active
+                                ? const Color(0xffacd3ff)
+                                : const Color(0xffffcc8a),
+                            fontSize: 13))));
+          }),
+      Container(
         padding: const EdgeInsets.all(5),
         decoration: BoxDecoration(
             color: const Color(0xFF152344),
-            border: Border.all(color: const Color(0xFF364872)),
+            border: Border.all(
+                color: mic.active
+                    ? const Color(0xFF74B4FF)
+                    : const Color(0xFF364872)),
             borderRadius: BorderRadius.circular(27)),
         child: Row(children: [
           IconButton(
             tooltip: loc.tr('search_by_name'),
             icon: const Icon(Icons.place_outlined, color: Color(0xFFACCCFF)),
-            onPressed: busy
+            onPressed: locked
                 ? null
                 : () async {
                     final place = await showDialog<Place>(
@@ -238,8 +311,9 @@ class _Composer extends StatelessWidget {
           Expanded(
               child: TextField(
             controller: input,
-            readOnly: busy,
+            readOnly: locked,
             maxLength: AppEnv.useChat ? CloudChat.maxInput : null,
+            maxLengthEnforcement: MaxLengthEnforcement.none,
             buildCounter: (context,
                     {required currentLength,
                     required isFocused,
@@ -247,13 +321,33 @@ class _Composer extends StatelessWidget {
                 null,
             textInputAction: TextInputAction.send,
             onSubmitted: (_) => generate(),
-            maxLines: 2,
+            maxLines: 3,
             minLines: 1,
             style: const TextStyle(color: Colors.white),
             decoration: InputDecoration.collapsed(
                 hintText: loc.tr('ai_placeholder'),
                 hintStyle: const TextStyle(color: Color(0xFFADBCD9))),
           )),
+          IconButton.filled(
+              tooltip: tr(mic.active ? 'voice_stop' : 'voice_start'),
+              style: IconButton.styleFrom(
+                  backgroundColor: mic.active
+                      ? const Color(0xffc53651)
+                      : const Color(0xff304e83),
+                  foregroundColor: Colors.white),
+              onPressed: busy || mic.state == MicState.stopping
+                  ? null
+                  : () {
+                      FocusScope.of(context).unfocus();
+                      if (mic.active) {
+                        mic.stop();
+                      } else {
+                        mic.start(loc.isArabic);
+                      }
+                    },
+              icon: Icon(mic.active ? Icons.stop_rounded : Icons.mic_rounded,
+                  size: 22)),
+          const SizedBox(width: 5),
           ValueListenableBuilder(
             valueListenable: input,
             builder: (context, value, _) => IconButton.filled(
@@ -263,7 +357,12 @@ class _Composer extends StatelessWidget {
                   foregroundColor: Colors.white,
                   disabledBackgroundColor: const Color(0xFF274F9E),
                   disabledForegroundColor: Colors.white70),
-              onPressed: busy || value.text.trim().isEmpty ? null : generate,
+              onPressed: locked ||
+                      value.text.trim().isEmpty ||
+                      (AppEnv.useChat &&
+                          value.text.trim().length > CloudChat.maxInput)
+                  ? null
+                  : generate,
               icon: busy
                   ? const SizedBox.square(
                       dimension: 18,
@@ -272,5 +371,7 @@ class _Composer extends StatelessWidget {
             ),
           ),
         ]),
-      );
+      ),
+    ]);
+  }
 }
