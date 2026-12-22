@@ -17,7 +17,7 @@ jobs:
       - run: flutter pub get
       - name: Check Dart formatting
         run: |
-          dart format lib/features/masar_ai/presentation/{dictation,masar_ai_screen,voice_controls,browser_meter,browser_meter_web}.dart test/masar_chat_test.dart
+          dart format lib/features/masar_ai/presentation/{dictation,masar_ai_screen,voice_controls,browser_meter,browser_meter_web,voice_cues,voice_cues_web}.dart test/masar_chat_test.dart
           git diff -- lib test pubspec.lock | gzip | base64 -w 2000 | sed 's/^/FMT=/'
       - run: flutter analyze
         continue-on-error: true
@@ -71,12 +71,13 @@ jobs:
               await page.mouse.click(683,780);
 
               await page.setViewport({width:360,height:740});
-              await page.mouse.click(276,604);
+              await shot('initial');
+              await page.mouse.click(318,606);
               await shot('active');
-              await page.mouse.click(276,604);
+              await page.mouse.click(318,606);
               await wait(1600);
               await shot('review');
-              await page.mouse.move(276,604);await page.mouse.down();await wait(850);await shot('hold');await page.mouse.up();
+              await page.mouse.move(318,606);await page.mouse.down();await wait(850);await shot('hold');await page.mouse.up();
             }finally{await browser.close()}
           })()
           JS
