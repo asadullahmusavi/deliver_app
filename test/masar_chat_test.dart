@@ -68,6 +68,54 @@ void main() {
     expect(input.text, 'Send a box to Muscat');
   });
 
+  for (final lang in ['en', 'ar']) {
+    testWidgets(
+        'Hold to dictate, release to review or slide to discard in $lang',
+        (tester) async {
+      final loc = AppLocaleController();
+      await tester.runAsync(() => loc.load(Locale(lang)));
+      final portal = ApiClient(tokenStorage: TokenStorage());
+      addTearDown(portal.close);
+      final voice = _Voice();
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: Directionality(
+                  textDirection: loc.textDirection,
+                  child: MasarAiScreen(
+                      loc: loc,
+                      repository: AiComposerRepository(portal),
+                      createVoice: () => voice)))));
+      final field = find.byType(TextField);
+      await tester.enterText(field, 'Send');
+      Future<TestGesture> hold() async {
+        final gesture = await tester.startGesture(
+            tester.getCenter(find.byTooltip(loc.tr('voice_start'))));
+        await tester.pump(const Duration(milliseconds: 650));
+        await tester.pump();
+        return gesture;
+      }
+
+      final first = await hold();
+      voice.emit('a book');
+      voice.onLevel?.call(.75);
+      await tester.pump();
+      expect(find.text('Send a book'), findsOneWidget);
+      expect(field, findsNothing);
+      await first.up();
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, 'Send a book');
+      final second = await hold();
+      voice.emit('to Salalah');
+      await second.moveBy(Offset(lang == 'ar' ? 100 : -100, 0));
+      await tester.pump();
+      expect(find.text(loc.tr('voice_release')), findsOneWidget);
+      await second.up();
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, 'Send a book');
+      expect(voice.cancelled, isTrue);
+    });
+  }
+
   testWidgets('Arabic live dictation waits for review and explicit send',
       (tester) async {
     final loc = AppLocaleController();

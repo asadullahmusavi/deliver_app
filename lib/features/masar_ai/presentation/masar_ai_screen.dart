@@ -14,6 +14,7 @@ import '../data/cloud_chat.dart';
 import 'chat_controller.dart';
 import 'conversation.dart';
 import 'dictation.dart';
+import 'voice_controls.dart';
 
 class MasarAiScreen extends StatefulWidget {
   const MasarAiScreen({
@@ -146,7 +147,19 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                   controller: scroll,
                   padding: const EdgeInsets.fromLTRB(18, 24, 18, 12),
                   children: [
-                    const Center(child: MasarOrb(size: 90)),
+                    Center(
+                        child: ValueListenableBuilder(
+                            valueListenable: mic.levels,
+                            child: const MasarOrb(size: 90),
+                            builder: (context, levels, orb) => AnimatedScale(
+                                scale: mic.active &&
+                                        levels.isNotEmpty &&
+                                        !MediaQuery.disableAnimationsOf(context)
+                                    ? 1 + levels.last * .13
+                                    : 1,
+                                duration: const Duration(milliseconds: 120),
+                                curve: Curves.easeOut,
+                                child: orb))),
                     const SizedBox(height: 22),
                     Text(tr('ai_greeting'),
                         textAlign: TextAlign.center,
@@ -160,7 +173,8 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                     Center(
                         child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 420),
-                            child: Text(tr('ai_intro'),
+                            child: Text(
+                                tr(mic.active ? 'voice_review' : 'ai_intro'),
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                     color: Color(0xFFC3CFE8),
@@ -174,48 +188,52 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                   fontSize: 12, color: Color(0xFFAABCDD)))),
-                    const SizedBox(height: 26),
-                    Text(tr('ai_examples_label'),
-                        style: const TextStyle(
-                            fontSize: 14,
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 6),
-                    for (final key in [
-                      'example_order',
-                      'example_two',
-                      'example_three'
-                    ])
-                      Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: Material(
-                            color: const Color(0xFF111E40),
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(17),
-                                side:
-                                    const BorderSide(color: Color(0xFF243354))),
-                            clipBehavior: Clip.antiAlias,
-                            child: ListTile(
-                              contentPadding:
-                                  const EdgeInsets.symmetric(horizontal: 14),
-                              leading: Icon(
-                                  key == 'example_order'
-                                      ? Icons.inventory_2_outlined
-                                      : key == 'example_two'
-                                          ? Icons.local_shipping_outlined
-                                          : Icons.route_outlined,
-                                  color: const Color(0xFF8AB8FF),
-                                  size: 20),
-                              title: Text(tr(key),
-                                  style: const TextStyle(
-                                      fontSize: 14, color: Colors.white)),
-                              trailing: const Icon(Icons.arrow_forward_rounded,
-                                  size: 17, color: Colors.white54),
-                              onTap: drafts.busy || mic.active
-                                  ? null
-                                  : () => input.text = tr(key),
-                            ),
-                          )),
+                    if (!mic.active) ...[
+                      const SizedBox(height: 26),
+                      Text(tr('ai_examples_label'),
+                          style: const TextStyle(
+                              fontSize: 14,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 6),
+                      for (final key in [
+                        'example_order',
+                        'example_two',
+                        'example_three'
+                      ])
+                        Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            child: Material(
+                              color: const Color(0xFF111E40),
+                              shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(17),
+                                  side: const BorderSide(
+                                      color: Color(0xFF243354))),
+                              clipBehavior: Clip.antiAlias,
+                              child: ListTile(
+                                contentPadding:
+                                    const EdgeInsets.symmetric(horizontal: 14),
+                                leading: Icon(
+                                    key == 'example_order'
+                                        ? Icons.inventory_2_outlined
+                                        : key == 'example_two'
+                                            ? Icons.local_shipping_outlined
+                                            : Icons.route_outlined,
+                                    color: const Color(0xFF8AB8FF),
+                                    size: 20),
+                                title: Text(tr(key),
+                                    style: const TextStyle(
+                                        fontSize: 14, color: Colors.white)),
+                                trailing: const Icon(
+                                    Icons.arrow_forward_rounded,
+                                    size: 17,
+                                    color: Colors.white54),
+                                onTap: drafts.busy
+                                    ? null
+                                    : () => input.text = tr(key),
+                              ),
+                            )),
+                    ],
                     if (drafts.failed || drafts.data?.isEmpty == true)
                       RequestFeedback(loc,
                           retry: drafts.failed ? generate : null),
@@ -262,28 +280,31 @@ class _Composer extends StatelessWidget {
     final tr = loc.tr;
     final locked = busy || mic.active;
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      ValueListenableBuilder(
-          valueListenable: input,
-          builder: (context, value, _) {
-            final status =
-                AppEnv.useChat && value.text.trim().length > CloudChat.maxInput
-                    ? 'voice_limit'
-                    : mic.active
-                        ? 'voice_${mic.state.name}'
+      AnimatedSize(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          alignment: Alignment.bottomCenter,
+          child: mic.active
+              ? VoicePreview(loc, mic)
+              : ValueListenableBuilder(
+                  valueListenable: input,
+                  builder: (context, value, _) {
+                    final status = AppEnv.useChat &&
+                            value.text.trim().length > CloudChat.maxInput
+                        ? 'voice_limit'
                         : mic.problem;
-            if (status == null) return const SizedBox.shrink();
-            return Semantics(
-                liveRegion: true,
-                child: Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Text(tr(status),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            color: mic.active
-                                ? const Color(0xffacd3ff)
-                                : const Color(0xffffcc8a),
-                            fontSize: 13))));
-          }),
+                    if (status == null) return const SizedBox.shrink();
+                    return Semantics(
+                        liveRegion: true,
+                        child: Padding(
+                            padding: const EdgeInsets.only(bottom: 6),
+                            child: Text(tr(status),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                    color: Color(0xffffcc8a), fontSize: 13))));
+                  })),
       Container(
         padding: const EdgeInsets.all(5),
         decoration: BoxDecoration(
@@ -294,82 +315,78 @@ class _Composer extends StatelessWidget {
                     : const Color(0xFF364872)),
             borderRadius: BorderRadius.circular(27)),
         child: Row(children: [
-          IconButton(
-            tooltip: loc.tr('search_by_name'),
-            icon: const Icon(Icons.place_outlined, color: Color(0xFFACCCFF)),
-            onPressed: locked
-                ? null
-                : () async {
-                    final place = await showDialog<Place>(
-                        context: context,
-                        builder: (_) => PlacePicker(loc, false));
-                    if (context.mounted && place != null) {
-                      input.text = '${input.text} ${place.name}'.trim();
-                    }
-                  },
-          ),
           Expanded(
-              child: TextField(
-            controller: input,
-            readOnly: locked,
-            maxLength: AppEnv.useChat ? CloudChat.maxInput : null,
-            maxLengthEnforcement: MaxLengthEnforcement.none,
-            buildCounter: (context,
-                    {required currentLength,
-                    required isFocused,
-                    required maxLength}) =>
-                null,
-            textInputAction: TextInputAction.send,
-            onSubmitted: (_) => generate(),
-            maxLines: 3,
-            minLines: 1,
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration.collapsed(
-                hintText: loc.tr('ai_placeholder'),
-                hintStyle: const TextStyle(color: Color(0xFFADBCD9))),
-          )),
-          IconButton.filled(
-              tooltip: tr(mic.active ? 'voice_stop' : 'voice_start'),
-              style: IconButton.styleFrom(
-                  backgroundColor: mic.active
-                      ? const Color(0xffc53651)
-                      : const Color(0xff304e83),
-                  foregroundColor: Colors.white),
-              onPressed: busy || mic.state == MicState.stopping
-                  ? null
-                  : () {
-                      FocusScope.of(context).unfocus();
-                      if (mic.active) {
-                        mic.stop();
-                      } else {
-                        mic.start(loc.isArabic);
-                      }
-                    },
-              icon: Icon(mic.active ? Icons.stop_rounded : Icons.mic_rounded,
-                  size: 22)),
+              child: mic.active
+                  ? VoiceMeter(mic)
+                  : Row(children: [
+                      IconButton(
+                        tooltip: loc.tr('search_by_name'),
+                        icon: const Icon(Icons.place_outlined,
+                            color: Color(0xFFACCCFF)),
+                        onPressed: locked
+                            ? null
+                            : () async {
+                                final place = await showDialog<Place>(
+                                    context: context,
+                                    builder: (_) => PlacePicker(loc, false));
+                                if (context.mounted && place != null) {
+                                  input.text =
+                                      '${input.text} ${place.name}'.trim();
+                                }
+                              },
+                      ),
+                      Expanded(
+                          child: TextField(
+                        controller: input,
+                        readOnly: locked,
+                        maxLength: AppEnv.useChat ? CloudChat.maxInput : null,
+                        maxLengthEnforcement: MaxLengthEnforcement.none,
+                        buildCounter: (context,
+                                {required currentLength,
+                                required isFocused,
+                                required maxLength}) =>
+                            null,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (_) => generate(),
+                        maxLines: 3,
+                        minLines: 1,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: InputDecoration.collapsed(
+                            hintText: loc.tr('ai_placeholder'),
+                            hintStyle:
+                                const TextStyle(color: Color(0xFFADBCD9))),
+                      )),
+                    ])),
+          VoiceButton(loc, mic, busy),
           const SizedBox(width: 5),
-          ValueListenableBuilder(
-            valueListenable: input,
-            builder: (context, value, _) => IconButton.filled(
-              tooltip: loc.tr(AppEnv.useChat ? 'ai_send' : 'ai_generate_btn'),
-              style: IconButton.styleFrom(
-                  backgroundColor: PortalStyle.blue,
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor: const Color(0xFF274F9E),
-                  disabledForegroundColor: Colors.white70),
-              onPressed: locked ||
-                      value.text.trim().isEmpty ||
-                      (AppEnv.useChat &&
-                          value.text.trim().length > CloudChat.maxInput)
-                  ? null
-                  : generate,
-              icon: busy
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.send_rounded, size: 20),
+          if (mic.active)
+            IconButton(
+                tooltip: tr('voice_discard'),
+                onPressed: mic.discard,
+                icon: const Icon(Icons.close_rounded, color: Color(0xffacccff)))
+          else
+            ValueListenableBuilder(
+              valueListenable: input,
+              builder: (context, value, _) => IconButton.filled(
+                tooltip: loc.tr(AppEnv.useChat ? 'ai_send' : 'ai_generate_btn'),
+                style: IconButton.styleFrom(
+                    backgroundColor: PortalStyle.blue,
+                    foregroundColor: Colors.white,
+                    disabledBackgroundColor: const Color(0xFF274F9E),
+                    disabledForegroundColor: Colors.white70),
+                onPressed: locked ||
+                        value.text.trim().isEmpty ||
+                        (AppEnv.useChat &&
+                            value.text.trim().length > CloudChat.maxInput)
+                    ? null
+                    : generate,
+                icon: busy
+                    ? const SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.send_rounded, size: 20),
+              ),
             ),
-          ),
         ]),
       ),
     ]);

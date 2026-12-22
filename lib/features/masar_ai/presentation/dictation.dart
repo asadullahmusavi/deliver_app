@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import 'browser_meter.dart'
+    if (dart.library.js_interop) 'browser_meter_web.dart';
+
 /// The plugin keeps its initial callbacks for the lifetime of the app.
 /// Route status and errors only to the current composer.
 class VoiceInput {
@@ -10,6 +13,8 @@ class VoiceInput {
   static VoiceInput? _owner;
 
   void Function(String)? onError;
+  final _meter = BrowserMeter();
+  ValueChanged<double>? onLevel;
   VoidCallback? onDone;
   VoidCallback? onListening;
 
@@ -19,7 +24,12 @@ class VoiceInput {
       options: [SpeechToText.androidNoBluetooth],
       onError: (error) => _owner?.onError?.call(error.errorMsg),
       onStatus: (status) {
-        if (status == SpeechToText.listeningStatus) _owner?.onListening?.call();
+        if (status == SpeechToText.listeningStatus) {
+          final owner = _owner;
+          if (owner == null) return;
+          owner._meter.start((level) => owner.onLevel?.call(level));
+          owner.onListening?.call();
+        }
         if (status == SpeechToText.doneStatus) _owner?.onDone?.call();
       },
     );
@@ -35,19 +45,26 @@ class VoiceInput {
         listenFor: const Duration(seconds: 60),
         pauseFor: const Duration(seconds: 5),
       ),
+      onSoundLevelChange: (db) =>
+          onLevel?.call(((db + 2) / 14).clamp(0.0, 1.0).toDouble()),
       onResult: (result) => update(result.recognizedWords),
     );
   }
 
-  Future<void> stop() => _speech.stop();
+  Future<void> stop() {
+    _meter.stop();
+    return _speech.stop();
+  }
 
   Future<void> cancel() async {
+    _meter.stop();
     if (_owner != this) return;
     _owner = null;
     await _speech.cancel();
   }
 
   void detach() {
+    _meter.stop();
     if (_owner == this) _owner = null;
   }
 }
@@ -73,17 +90,41 @@ class Dictation extends ChangeNotifier {
   Timer? _timeout;
   int _session = 0;
   bool? arabic;
+  TextEditingValue _before = TextEditingValue.empty;
+  final holdHint = ValueNotifier<String?>(null);
+  final levels = ValueNotifier<List<double>>(const []);
+  DateTime? startedAt;
+
+  // Only the explicit discard gesture rolls back a pre-existing typed draft.
+  void discard() {
+    if (!active) return;
+    cancel();
+    input.value = _before;
+  }
 
   Future<void> start(bool useArabic) async {
     if (active) return;
     arabic = useArabic;
     final session = ++_session;
+    _before = input.value;
     final original = input.text;
+    startedAt = null;
+    levels.value = const [];
+    voice.onLevel = (value) {
+      if (session != _session ||
+          state != MicState.listening ||
+          !value.isFinite) {
+        return;
+      }
+      final history = levels.value;
+      levels.value = [...history.skip(history.length >= 72 ? 1 : 0), value];
+    };
     state = MicState.starting;
     problem = null;
     notifyListeners();
     voice.onListening = () {
       if (session != _session || state != MicState.starting) return;
+      startedAt = DateTime.now();
       state = MicState.listening;
       notifyListeners();
     };
@@ -154,6 +195,7 @@ class Dictation extends ChangeNotifier {
     _session++;
     _timeout?.cancel();
     voice.detach();
+    holdHint.value = null;
     state = MicState.idle;
     problem = error;
     notifyListeners();
@@ -171,6 +213,8 @@ class Dictation extends ChangeNotifier {
     _timeout?.cancel();
     if (active) unawaited(voice.cancel().catchError((Object _) {}));
     voice.detach();
+    levels.dispose();
+    holdHint.dispose();
     input.removeListener(_clearProblem);
     super.dispose();
   }
