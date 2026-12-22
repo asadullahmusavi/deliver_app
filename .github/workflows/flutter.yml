@@ -42,12 +42,38 @@ jobs:
                 for(const line of data.match(/.{1,2500}/g))console.log('VIEW'+key+'='+line);
               }
               await page.setViewport({width:1366,height:820});
+              await page.evaluateOnNewDocument(()=>{
+                class MockSpeech extends EventTarget {
+                  fire(type,props={}){
+                    const e=Object.assign(new Event(type),props);
+                    this.dispatchEvent(e);
+                    this['on'+type]?.(e);
+                  }
+                  phrase(text, final){
+                    const result=Object.assign([{transcript:text,confidence:.99}],{isFinal:final});
+                    this.fire('result',{resultIndex:0,results:[result]});
+                  }
+                  start(){
+                    setTimeout(()=>{this.fire('start');this.fire('speechstart');this.phrase('Send a box',false)},200);
+                  }
+                  stop(){
+                    this.phrase('Send a box to Muscat',true);
+                    this.fire('speechend');this.fire('end');
+                  }
+                  abort(){this.fire('end')}
+                }
+                window.SpeechRecognition=window.webkitSpeechRecognition=MockSpeech;
+              });
               await page.goto('http://localhost:8686');
               await wait(6500);
               await page.mouse.click(683,780);
-              await shot('desk');
+
               await page.setViewport({width:360,height:740});
-              await shot('phone');
+              await page.mouse.click(276,604);
+              await shot('active');
+              await page.mouse.click(276,604);
+              await wait(1600);
+              await shot('review');
             }finally{await browser.close()}
           })()
           JS

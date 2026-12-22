@@ -15,6 +15,12 @@ flutter run
 
 With no API_BASE_URL the app opens a labeled preview. Try MSR-2612-4710. Shipments, branches and quotes use samples. Masar AI can connect to a Cloudflare Worker. New Shipment opens an interactive map. Choose a destination by name, paste coordinates or tap the map. Compare carriers, add orders and use sample recipient data to review. The simulated phone step accepts four digits, sends no SMS and never authenticates a live session. Payment and donation choices are previews only. No account, tracking record, charge or shipment is created. Opening the route planner loads OpenStreetMap tiles and sends coordinates to the public OSRM router. Use sample locations for testing.
 
+## Voice and text in Masar AI
+
+Tap the microphone in Masar AI and grant microphone access. Speak a short request in the app language (Arabic or English). Interim words update the draft as the recognizer supplies them. Tap Stop or pause, review the transcript, then tap Send. To add another phrase, tap the microphone again. Leaving the chat stops dictation.
+
+Use Chrome on localhost or HTTPS, or an Android device with a speech recognition service. Browser and Android speech services may process audio online. Masar sends only text to the Worker after you tap Send. Use sample details. If speech recognition or the selected language is unavailable, you can still type.
+
 ## Masar AI with Google Gemma 4 on Cloudflare Workers AI
 
 Use a Cloudflare Workers Free account for quota-limited inference and Node.js 24 LTS. In Windows PowerShell, run these commands from the repository root. Allow Wrangler to open the browser and sign in to the intended Cloudflare account. Create a workers.dev subdomain if prompted.

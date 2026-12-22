@@ -55,7 +55,15 @@ class VoiceInput {
 enum MicState { idle, starting, listening, stopping }
 
 class Dictation extends ChangeNotifier {
-  Dictation(this.input, this.voice);
+  Dictation(this.input, this.voice) {
+    input.addListener(_clearProblem);
+  }
+
+  void _clearProblem() {
+    if (problem == null) return;
+    problem = null;
+    notifyListeners();
+  }
 
   final VoiceInput voice;
   final TextEditingController input;
@@ -80,33 +88,46 @@ class Dictation extends ChangeNotifier {
       notifyListeners();
     };
     voice.onError = (code) {
-      if(session != _session) return;
-      final message = switch(code) {
-        'error_permission' || 'error_not_allowed' || 'not-allowed' || 'error_insufficient_permissions' => 'voice_permission',
-        'error_no_match' || 'error_speech_timeout' || 'no-speech' => 'voice_empty',
+      if (session != _session) return;
+      final message = switch (code) {
+        'error_permission' ||
+        'error_not_allowed' ||
+        'not-allowed' ||
+        'error_insufficient_permissions' =>
+          'voice_permission',
+        'error_no_match' ||
+        'error_speech_timeout' ||
+        'no-speech' =>
+          'voice_empty',
         _ => 'voice_unavailable',
       };
       _finish(message);
     };
     voice.onDone = () {
-      if (session == _session) _finish(input.text == original ? 'voice_empty' : null);
+      if (session == _session) {
+        _finish(input.text == original ? 'voice_empty' : null);
+      }
     };
-    _timeout = Timer(const Duration(seconds:75),cancel);
+    _timeout = Timer(const Duration(seconds: 75), cancel);
     try {
       final ready = await voice.prepare();
-      if(session != _session) return;
-      if(!ready) {
+      if (session != _session) return;
+      if (!ready) {
         _finish('voice_access');
         return;
       }
       await voice.listen(useArabic ? 'ar-OM' : 'en-US', (words) {
-        if(session != _session || words.trim().isEmpty) return;
+        if (session != _session || words.trim().isEmpty) return;
         // Each partial is a replacement hypothesis, not a new message.
-        final text = [original.trimRight(), words.trim()].where((s)=>s.isNotEmpty).join(' ');
-        input.value = TextEditingValue(text:text,selection:TextSelection.collapsed(offset:text.length));
+        final text = [original.trimRight(), words.trim()]
+            .where((s) => s.isNotEmpty)
+            .join(' ');
+        input.value = TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length));
       });
     } catch (_) {
-      if(session == _session) _finish('voice_unavailable');
+      if (session == _session) _finish('voice_unavailable');
     }
   }
 
@@ -121,11 +142,11 @@ class Dictation extends ChangeNotifier {
     notifyListeners();
     // Some recognizers deliver one last correction after stop returns.
     _timeout?.cancel();
-    _timeout = Timer(const Duration(seconds:2),cancel);
+    _timeout = Timer(const Duration(seconds: 2), cancel);
     try {
       await voice.stop();
     } catch (_) {
-      if(session == _session) cancel();
+      if (session == _session) cancel();
     }
   }
 
@@ -150,6 +171,7 @@ class Dictation extends ChangeNotifier {
     _timeout?.cancel();
     if (active) unawaited(voice.cancel().catchError((Object _) {}));
     voice.detach();
+    input.removeListener(_clearProblem);
     super.dispose();
   }
 }

@@ -8,6 +8,7 @@ import 'package:delivery_portal/core/theme/app_theme.dart';
 import 'package:delivery_portal/features/masar_ai/data/ai_composer_repository.dart';
 import 'package:delivery_portal/features/masar_ai/data/cloud_chat.dart';
 import 'package:delivery_portal/features/masar_ai/presentation/masar_ai_screen.dart';
+import 'package:delivery_portal/features/masar_ai/presentation/dictation.dart';
 import 'package:flutter/material.dart';
 import 'package:delivery_portal/features/masar_ai/presentation/chat_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,7 +18,89 @@ import 'package:http/testing.dart';
 http.Response answer(String text) =>
     http.Response.bytes(utf8.encode(jsonEncode({'reply': text})), 200);
 
+class _Voice extends VoiceInput {
+  bool allowed = true;
+  bool cancelled = false;
+  String? language;
+  late ValueChanged<String> emit;
+
+  @override
+  Future<bool> prepare() async => allowed;
+
+  @override
+  Future<void> listen(String locale, ValueChanged<String> update) async {
+    language = locale;
+    emit = update;
+    onListening?.call();
+  }
+
+  @override
+  Future<void> stop() async => onDone?.call();
+
+  @override
+  Future<void> cancel() async {
+    cancelled = true;
+  }
+}
+
 void main() {
+  test('Permission failure, partial correction and late microphone events', () async {
+    final input=TextEditingController(text:'Send');
+    final voice=_Voice()..allowed=false;
+    final mic=Dictation(input,voice);
+    addTearDown(input.dispose);
+    addTearDown(mic.dispose);
+    await mic.start(false);
+    expect(mic.active,isFalse);
+    expect(mic.problem,'voice_access');
+    expect(input.text,'Send');
+    voice.allowed=true;
+    await mic.start(false);
+    expect(voice.language,'en-US');
+    voice.emit('a bag');
+    expect(input.text,'Send a bag');
+    voice.emit('a box to Muscat');
+    expect(input.text,'Send a box to Muscat');
+    mic.cancel();
+    expect(voice.cancelled,isTrue);
+    voice.emit('late result');
+    expect(input.text,'Send a box to Muscat');
+  });
+
+  testWidgets('Arabic live dictation waits for review and explicit send', (tester) async {
+    final loc=AppLocaleController();
+    await tester.runAsync(()=>loc.load(const Locale('ar')));
+    final portal=ApiClient(tokenStorage:TokenStorage());
+    addTearDown(portal.close);
+    final voice=_Voice();
+    var sent=0;
+    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Directionality(
+      textDirection: TextDirection.rtl,
+      child:MasarAiScreen(loc:loc,repository:AiComposerRepository(portal),createVoice:()=>voice,
+      createChat:()=>CloudChat(url:'https://example.org',client:MockClient((_) async {
+        sent++;
+        return answer('تم');
+      })))))));
+    final field=find.byType(TextField);
+    await tester.enterText(field,'أرسل');
+    await tester.tap(find.byTooltip(loc.tr('voice_start')));
+    await tester.pumpAndSettle();
+    expect(voice.language,'ar-OM');
+    voice.emit('كتب');
+    await tester.pump();
+    expect(find.text('أرسل كتب'),findsOneWidget);
+    voice.emit('كتب إلى مسقط');
+    await tester.pump();
+    expect(find.text('أرسل كتب إلى مسقط'),findsOneWidget);
+    await tester.tap(find.byTooltip(loc.tr('voice_stop')));
+    await tester.pumpAndSettle();
+    expect(sent,0);
+    await tester.enterText(field,'أرسل كتب إلى صور');
+    await tester.tap(find.byTooltip(loc.tr('ai_send')));
+    await tester.pumpAndSettle();
+    expect(sent,1);
+  });
+
   test('Missing or insecure cloud endpoints send nothing', () async {
     for (final url in ['', 'http://example.org', 'https://user@example.org']) {
       final api = CloudChat(
