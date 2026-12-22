@@ -17,13 +17,13 @@ jobs:
       - run: flutter pub get
       - name: Check Dart formatting
         run: |
-          dart format lib/features/masar_ai/presentation/{dictation,masar_ai_screen,voice_controls,browser_meter,browser_meter_web,voice_cues,voice_cues_web}.dart test/masar_chat_test.dart
+          dart format lib/features/masar_ai/presentation/live lib/features/masar_ai/presentation/{dictation,masar_ai_screen,conversation,chat_controller}.dart lib/features/masar_ai/data/cloud_chat.dart test/voice_session_test.dart
           git diff -- lib test pubspec.lock | gzip | base64 -w 2000 | sed 's/^/FMT=/'
       - run: flutter analyze
         continue-on-error: true
       - run: flutter test --reporter expanded
         continue-on-error: true
-      - run: flutter build web --release --no-wasm-dry-run
+      - run: flutter build web --release --dart-define=MASAR_AI_URL=https://example.org --no-wasm-dry-run
       - run: |
           npm install --no-save --ignore-scripts puppeteer-core@24
           python3 -m http.server 8686 --directory build/web >/tmp/http.log 2>&1 &
@@ -35,14 +35,17 @@ jobs:
             try{
               const page=await browser.newPage();
               page.on('pageerror',e=>console.log(String(e).slice(0,150)));
-              page.on('console',e=>{if(e.type()==='error')console.log(e.text().slice(0,110))});
+              page.on('console',e=>{if(e.type()==='error'||e.text().includes('QA_'))console.log(e.text().slice(0,110))});
               async function shot(key) {
                 await wait(1000);
-                const data=await page.screenshot({type:'jpeg',quality:54,encoding:'base64'});
+                const data=await page.screenshot({type:'jpeg',quality:76,encoding:'base64'});
                 for(const line of data.match(/.{1,2500}/g))console.log('VIEW'+key+'='+line);
               }
               await page.setViewport({width:1366,height:820});
               await page.evaluateOnNewDocument(()=>{
+                Object.defineProperty(window,'speechSynthesis',{value:{
+                  getVoices:()=>[],cancel(){clearTimeout(this.t)},speak(u){ console.log('QA_SPEAK',u.text); this.t=setTimeout(()=>u.dispatchEvent(new Event('end')), u.text.startsWith('Hi')?2200:6500); }
+                }});
                 class MockSpeech extends EventTarget {
                   fire(type,props={}){
                     const e=Object.assign(new Event(type),props);
@@ -66,18 +69,23 @@ jobs:
                 }
                 window.SpeechRecognition=window.webkitSpeechRecognition=MockSpeech;
               });
+              await page.setRequestInterception(true);
+              page.on('request',req=>{if(req.url().startsWith('https://example.org/chat')){req.respond({status:200,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type'},contentType:'application/json',body:JSON.stringify({reply:'Who should receive the box in Muscat?'})})}else req.continue()});
               await page.goto('http://localhost:8686');
               await wait(6500);
               await page.mouse.click(683,780);
 
               await page.setViewport({width:360,height:740});
-              await page.mouse.click(145,550);await shot('initial');
-              await page.mouse.click(318,606);
+              await shot('initial');
+              await page.mouse.click(180,330);
               await shot('active');
-              await page.mouse.click(318,606);
-              await wait(1600);
+              await wait(1650);
               await shot('review');
-              await page.mouse.move(318,606);await page.mouse.down();await wait(850);await shot('hold');await page.mouse.up();
+              await page.setViewport({width:1100,height:780});
+              await wait(1700);
+              await shot('desk');
+              await page.mouse.click(630,720);
+              await shot('chat');
             }finally{await browser.close()}
           })()
           JS

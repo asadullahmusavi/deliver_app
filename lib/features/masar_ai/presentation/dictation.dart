@@ -40,12 +40,15 @@ class VoiceInput {
     );
   }
 
+  List<String>? _supported;
+
   Future<List<String>> locales() async {
     if (kIsWeb) return const [];
+    if (_supported != null) return _supported!;
     try {
       final available =
           await _speech.locales().timeout(const Duration(seconds: 2));
-      return available.map((l) => l.localeId).toList();
+      return _supported = available.map((l) => l.localeId).toList();
     } catch (_) {
       // Some recognizers can listen but cannot enumerate language packs.
       return const [];
@@ -53,7 +56,7 @@ class VoiceInput {
   }
 
   Future<void> listen(String locale, ValueChanged<String> update) async {
-    final commit=onSegment;
+    final commit = onSegment;
     await _speech.listen(
       listenOptions: SpeechListenOptions(
         localeId: locale,
@@ -88,9 +91,9 @@ class VoiceInput {
       onSoundLevelChange: (db) =>
           onLevel?.call(((db + 2) / 14).clamp(0.0, 1.0).toDouble()),
       onResult: (result) {
-        if(result.recognizedWords.trim().isEmpty) return;
+        if (result.recognizedWords.trim().isEmpty) return;
         update(result.recognizedWords);
-        if(result.resultTypeValue==ResultType.intermediate) commit?.call();
+        if (result.resultTypeValue == ResultType.intermediate) commit?.call();
       },
     );
   }
@@ -130,11 +133,12 @@ List<String> speechLocales(bool arabic, List<String> supported) {
 }
 
 class Dictation extends ChangeNotifier {
-  Dictation(this.input, this.voice) {
+  Dictation(this.input, this.voice, {this.conversation=false}) {
     input.addListener(_clearProblem);
   }
 
   final VoiceInput voice;
+  final bool conversation;
   final TextEditingController input;
   final holdHint = ValueNotifier<String?>(null);
   final levels = ValueNotifier<List<double>>(const []);
@@ -210,7 +214,7 @@ class Dictation extends ChangeNotifier {
     state = MicState.starting;
     notifyListeners();
     voice.onError = (_) {
-      if (turn==_turn) _finish('voice_access');
+      if (turn == _turn) _finish('voice_access');
     };
     _timeout = Timer(const Duration(minutes: 2), stop);
     try {
@@ -239,7 +243,9 @@ class Dictation extends ChangeNotifier {
     // Android can finalize an intermediate phrase without ending the session.
     // The next callback can contain either the whole utterance or just its tail.
     voice.onSegment = () {
-      if (turn == _turn) segment = input.text.substring(prefix.trimRight().length).trim();
+      if (turn == _turn) {
+        segment = input.text.substring(prefix.trimRight().length).trim();
+      }
     };
     _restart = null;
     voice.onListening = () {
@@ -260,7 +266,7 @@ class Dictation extends ChangeNotifier {
     };
     void complete() {
       if (turn != _turn) return;
-      if (state != MicState.stopping && received) {
+      if (!conversation && state != MicState.stopping && received) {
         // Android ends a session on a short pause. Reopen once per productive
         // turn, with a quiet timeout instead of an endless empty retry loop.
         _silence?.cancel();
@@ -306,8 +312,8 @@ class Dictation extends ChangeNotifier {
         _silence?.cancel();
         received = true;
         final next = words.trim();
-        final cumulative = next==segment || next.startsWith('$segment ');
-        final text = [prefix.trimRight(), if(!cumulative) segment, next]
+        final cumulative = next == segment || next.startsWith('$segment ');
+        final text = [prefix.trimRight(), if (!cumulative) segment, next]
             .where((s) => s.isNotEmpty)
             .join(' ');
         // A final correction can occasionally omit a whole clause. Make the
@@ -317,6 +323,11 @@ class Dictation extends ChangeNotifier {
           _alternatives.add(input.text);
         }
         _write(text);
+        // Some web engines stay open across sentence boundaries. A quiet
+        // interval after a partial result ends only a hands-free turn.
+        if (conversation && state == MicState.listening) {
+          _silence = Timer(const Duration(milliseconds: 1900), stop);
+        }
       });
     } catch (_) {
       if (turn == _turn) _finish('voice_unavailable');

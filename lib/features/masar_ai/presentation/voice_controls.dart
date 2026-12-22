@@ -4,9 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/config/env.dart';
-import '../data/cloud_chat.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
+import '../data/cloud_chat.dart';
 import 'dictation.dart';
 
 TextDirection? voiceDirection(String text) {

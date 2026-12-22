@@ -130,24 +130,25 @@ void main() {
         TextDirection.rtl);
   });
 
-  testWidgets('Android intermediate and cumulative phrases stay in one draft', (tester) async {
-    final input=TextEditingController(text:'Send');
-    final voice=_Voice();
-    final mic=Dictation(input,voice)..sound=false;
+  testWidgets('Android intermediate and cumulative phrases stay in one draft',
+      (tester) async {
+    final input = TextEditingController(text: 'Send');
+    final voice = _Voice();
+    final mic = Dictation(input, voice)..sound = false;
     addTearDown(input.dispose);
     addTearDown(mic.dispose);
     await mic.start(true);
     voice.onError!('error_language_unavailable');
-    await tester.pump(const Duration(milliseconds:350));
-    expect(voice.language,'ar-SA');
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(voice.language, 'ar-SA');
     voice.emit('طرد');
     voice.onSegment!();
     voice.emit('إلى صور');
-    expect(input.text,'Send طرد إلى صور');
+    expect(input.text, 'Send طرد إلى صور');
     voice.emit('طرد إلى مسقط');
-    expect(input.text,'Send طرد إلى مسقط');
+    expect(input.text, 'Send طرد إلى مسقط');
     await mic.stop();
-    expect(mic.active,isFalse);
+    expect(mic.active, isFalse);
   });
 
   for (final lang in ['en', 'ar']) {

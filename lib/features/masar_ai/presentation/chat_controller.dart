@@ -10,6 +10,7 @@ class ChatController extends ChangeNotifier {
   String? pending;
   ChatProblem? problem;
   bool _disposed = false;
+  bool get configured => _api.configured;
   bool get busy => pending != null && problem == null;
 
   Future<void> send(String text, {required bool arabic}) async {

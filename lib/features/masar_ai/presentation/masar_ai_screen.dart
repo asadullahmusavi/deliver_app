@@ -14,6 +14,9 @@ import '../data/cloud_chat.dart';
 import 'chat_controller.dart';
 import 'conversation.dart';
 import 'dictation.dart';
+import 'live/speech_output.dart';
+import 'live/voice_page.dart';
+import 'live/voice_session.dart';
 import 'voice_controls.dart';
 
 class MasarAiScreen extends StatefulWidget {
@@ -111,6 +114,27 @@ class _MasarAiScreenState extends State<MasarAiScreen>
     scrollToEnd();
   }
 
+  Future<void> openVoice() async {
+    final assistant = chat;
+    if (assistant == null || !assistant.configured || assistant.busy || mic.active) return;
+    FocusScope.of(context).unfocus();
+    final session = VoiceSession(
+      chat: assistant,
+      voice: widget.createVoice(),
+      arabic: mic.arabic ?? widget.loc.isArabic,
+      speaker: SpeechOutput(),
+    );
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(
+        fullscreenDialog: true, builder: (_) => VoicePage(widget.loc, session)));
+    if (!mounted) return;
+    // Interrupted speech is still recoverable without overwriting a typed draft.
+    setState(() => mic.history.addAll(session.mic.history));
+    if (assistant.problem != null && input.text.isEmpty) {
+      input.text = assistant.pending ?? '';
+    }
+    scrollToEnd();
+  }
+
   void scrollToEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && scroll.hasClients) {
@@ -147,7 +171,7 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                     child: Conversation(assistant, loc, scroll, () {
                   mic.reset();
                   assistant.clear();
-                }, generate))
+                }, generate, talk:assistant.configured && !mic.active && !assistant.busy ? openVoice : null))
               else
                 Expanded(
                     child: ListView(
@@ -187,60 +211,88 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                                     color: Color(0xFFC3CFE8),
                                     height: 1.6,
                                     fontSize: 14)))),
+                    if (assistant != null && assistant.configured && !mic.active) ...[
+                      const SizedBox(height: 18),
+                      Center(child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(28),
+                          gradient: const LinearGradient(colors: [Color(0xff2267de),Color(0xff447ce3)]),
+                          boxShadow: const [BoxShadow(color:Color(0x553379fa),blurRadius:24,offset:Offset(0,6))]),
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: Colors.transparent,foregroundColor:Colors.white,
+                            minimumSize: const Size(194,54),shape:const StadiumBorder()),
+                          onPressed: openVoice,
+                          icon:const Icon(Icons.graphic_eq_rounded, size:25),
+                          label:Text(tr('ai_talk'),style:const TextStyle(fontSize:16,fontWeight:FontWeight.w800))))),
+                      const SizedBox(height: 12),
+                      Text(tr('live_auto'),textAlign:TextAlign.center,
+                        style:const TextStyle(color:Color(0xffbfd5fa),fontSize:13)),
+                    ],
                     if (assistant != null)
                       Padding(
                           padding: const EdgeInsets.only(top: 10),
                           child: Text(
-                              tr(AppEnv.cloudChat ? 'ai_context' : 'ai_setup'),
+                              tr(assistant.configured ? 'ai_context' : 'ai_setup'),
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                   fontSize: 12, color: Color(0xFFAABCDD)))),
-                    if (!mic.active) ...[
-                      const SizedBox(height: 26),
-                      Text(tr('ai_examples_label'),
-                          style: const TextStyle(
-                              fontSize: 14,
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 6),
-                      for (final key in [
-                        'example_order',
-                        'example_two',
-                        'example_three'
-                      ])
-                        Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Material(
-                              color: const Color(0xFF111E40),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(17),
-                                  side: const BorderSide(
-                                      color: Color(0xFF243354))),
-                              clipBehavior: Clip.antiAlias,
-                              child: ListTile(
-                                contentPadding:
-                                    const EdgeInsets.symmetric(horizontal: 14),
-                                leading: Icon(
-                                    key == 'example_order'
-                                        ? Icons.inventory_2_outlined
-                                        : key == 'example_two'
-                                            ? Icons.local_shipping_outlined
-                                            : Icons.route_outlined,
-                                    color: const Color(0xFF8AB8FF),
-                                    size: 20),
-                                title: Text(tr(key),
-                                    style: const TextStyle(
-                                        fontSize: 14, color: Colors.white)),
-                                trailing: const Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: 17,
-                                    color: Colors.white54),
-                                onTap: drafts.busy
-                                    ? null
-                                    : () => input.text = tr(key),
-                              ),
-                            )),
-                    ],
+                    if (!mic.active)
+                      ValueListenableBuilder(
+                        valueListenable: input,
+                        builder: (_, value, child) => value.text.trim().isEmpty
+                            ? child!
+                            : const SizedBox.shrink(),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(height: 26),
+                            Text(tr('ai_examples_label'),
+                                style: const TextStyle(
+                                    fontSize: 14,
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 6),
+                            for (final key in [
+                              'example_order',
+                              'example_two',
+                              'example_three'
+                            ])
+                              Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 4),
+                                  child: Material(
+                                    color: const Color(0xFF111E40),
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(17),
+                                        side: const BorderSide(
+                                            color: Color(0xFF243354))),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: ListTile(
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(horizontal: 14),
+                                      leading: Icon(
+                                          key == 'example_order'
+                                              ? Icons.inventory_2_outlined
+                                              : key == 'example_two'
+                                                  ? Icons.local_shipping_outlined
+                                                  : Icons.route_outlined,
+                                          color: const Color(0xFF8AB8FF),
+                                          size: 20),
+                                      title: Text(tr(key),
+                                          style: const TextStyle(
+                                              fontSize: 14, color: Colors.white)),
+                                      trailing: const Icon(
+                                          Icons.arrow_forward_rounded,
+                                          size: 17,
+                                          color: Colors.white54),
+                                      onTap: drafts.busy
+                                          ? null
+                                          : () => input.text = tr(key),
+                                    ),
+                                  )),
+                          ],
+                        ),
+                      ),
                     if (drafts.failed || drafts.data?.isEmpty == true)
                       RequestFeedback(loc,
                           retry: drafts.failed ? generate : null),
@@ -303,8 +355,16 @@ class _Composer extends StatelessWidget {
                         ? 'voice_limit'
                         : mic.problem;
                     if (status == null) {
-                      if (busy || value.text.trim().isEmpty || MediaQuery.viewInsetsOf(context).bottom>0) { return const SizedBox.shrink(); }
-                      return Padding(padding:const EdgeInsets.only(bottom:2),child:Text(tr('voice_more'),style:const TextStyle(color:Color(0xffacccff),fontSize:12)));
+                      if (busy ||
+                          value.text.trim().isEmpty ||
+                          MediaQuery.viewInsetsOf(context).bottom > 0) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Text(tr('voice_more'),
+                              style: const TextStyle(
+                                  color: Color(0xffacccff), fontSize: 12)));
                     }
                     return Semantics(
                         liveRegion: true,

@@ -7,10 +7,13 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private val speech = MasarSpeech(this)
     private var cues: ToneGenerator? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "masar/speech")
+            .setMethodCallHandler(speech)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "masar/voice")
             .setMethodCallHandler { call, result ->
                 val tone = when (call.method) {
@@ -30,6 +33,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        speech.close()
         cues?.release()
         cues = null
         super.cleanUpFlutterEngine(flutterEngine)
