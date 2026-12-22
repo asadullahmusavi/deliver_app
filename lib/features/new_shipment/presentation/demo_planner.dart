@@ -18,8 +18,9 @@ import 'route_editor.dart';
 import 'shipment_announcements.dart';
 
 class DemoPlanner extends StatefulWidget {
-  const DemoPlanner(this.loc, this.repository, {required this.openBranches,required this.openAi,super.key});
-  final VoidCallback openBranches,openAi;
+  const DemoPlanner(this.loc, this.repository,
+      {required this.openBranches, required this.openAi, super.key});
+  final VoidCallback openBranches, openAi;
   final AppLocaleController loc;
   final ShipmentsRepository repository;
 
@@ -106,7 +107,9 @@ class _DemoPlannerState extends State<DemoPlanner> {
       case Announcement.vip:
         // Sample routes are offered only while the current destination is blank.
         if (item == Announcement.vip) {
-          basket.current..pickup = true..carrier = 'Genakom VIP';
+          basket.current
+            ..pickup = true
+            ..carrier = 'Genakom VIP';
         }
         destination(const LatLng(23.613, 58.484), loc.tr('qurum'));
       case Announcement.merchant:
@@ -117,14 +120,24 @@ class _DemoPlannerState extends State<DemoPlanner> {
         widget.openBranches();
       case Announcement.charity:
       case Announcement.rewards:
-        showDialog<void>(context:context,builder:(context)=> AlertDialog(
-          insetPadding:const EdgeInsets.symmetric(horizontal:12, vertical:20),
-          scrollable:true,
-          title:Text(loc.tr(item.label)),
-          content:SizedBox(width:380,child:item == Announcement.rewards
-            ? RewardsCard(loc) : Text(loc.tr('notice_charity_info'))),
-          actions:[TextButton(onPressed:()=>Navigator.pop(context),child:Text(loc.tr('close')))],
-        ));
+        showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+                  insetPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
+                  scrollable: true,
+                  title: Text(loc.tr(item.label)),
+                  content: SizedBox(
+                      width: 380,
+                      child: item == Announcement.rewards
+                          ? RewardsCard(loc)
+                          : Text(loc.tr('notice_charity_info'))),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: Text(loc.tr('close')))
+                  ],
+                ));
     }
   }
 
@@ -151,7 +164,9 @@ class _DemoPlannerState extends State<DemoPlanner> {
         : ReviewBar(widget.loc, basket,
             basket.orders.any((o) => o.destination == origin), review);
     return PlannerLayout(
-      promo: point == null && !movingOrigin ? ShipmentAnnouncements(widget.loc, openAnnouncement) : null,
+      promo: point == null && !movingOrigin
+          ? ShipmentAnnouncements(widget.loc, openAnnouncement)
+          : null,
       expanded: expanded,
       onExpand: (value) => setState(() => expanded = value),
       footer: footer,
@@ -182,7 +197,7 @@ class _DemoPlannerState extends State<DemoPlanner> {
             EdgeInsets.fromLTRB(18, wide ? 18 : 0, 18, inlineFooter ? 110 : 20),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if(inlinePromo != null) ...[inlinePromo,const SizedBox(height:12)],
+          if (inlinePromo != null) ...[inlinePromo, const SizedBox(height: 12)],
           if (wide) ...[
             _DonationBanner(widget.loc),
             const SizedBox(height: 16),

@@ -20,7 +20,8 @@ class NewShipmentScreen extends StatefulWidget {
       required this.loc,
       required this.branches,
       required this.shipments,
-      required this.openAi, required this.openBranches,
+      required this.openAi,
+      required this.openBranches,
       super.key});
   final VoidCallback openAi, openBranches;
   final ShipmentsRepository shipments;
@@ -57,7 +58,10 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   @override
   Widget build(BuildContext context) {
     final loc = widget.loc;
-    if (AppEnv.demo) return DemoPlanner(loc, widget.shipments,openAi:widget.openAi,openBranches:widget.openBranches);
+    if (AppEnv.demo) {
+      return DemoPlanner(loc, widget.shipments,
+          openAi: widget.openAi, openBranches: widget.openBranches);
+    }
     final tr = loc.tr;
     return ListenableBuilder(
       listenable: Listenable.merge([model, branches]),

@@ -17,8 +17,8 @@ jobs:
       - run: flutter pub get
       - name: Check Dart formatting
         run: |
-          dart format lib/features/new_shipment/presentation/demo_planner.dart lib/features/new_shipment/presentation/new_shipment_screen.dart lib/features/new_shipment/presentation/planner_layout.dart lib/features/new_shipment/presentation/shipment_announcements.dart lib/shell/app_shell.dart test/widget_test.dart
-          git diff -- lib test | gzip | base64 -w 2000 | sed 's/^/FMT=/'
+          dart format lib/features/masar_ai/presentation/{dictation,masar_ai_screen}.dart test/masar_chat_test.dart
+          git diff -- lib test pubspec.lock | gzip | base64 -w 2000 | sed 's/^/FMT=/'
       - run: flutter analyze
         continue-on-error: true
       - run: flutter test --reporter expanded
@@ -43,12 +43,11 @@ jobs:
               }
               await page.setViewport({width:1366,height:820});
               await page.goto('http://localhost:8686');
-              await wait(13000);
+              await wait(6500);
+              await page.mouse.click(683,780);
               await shot('desk');
-              await page.setViewport({width:390,height:844});
+              await page.setViewport({width:360,height:740});
               await shot('phone');
-              await wait(6800);
-              await shot('next');
             }finally{await browser.close()}
           })()
           JS

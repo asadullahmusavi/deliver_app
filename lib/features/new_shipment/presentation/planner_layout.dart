@@ -42,7 +42,8 @@ class PlannerLayout extends StatelessWidget {
                   : (h * .38).clamp(175.0, 420.0).toDouble();
       final sheetTop = top.clamp(0.0, (h - 110).clamp(0.0, h)).toDouble();
       // Keep the pin and zoom controls usable on short screens and at large type sizes.
-      final overlay = promo != null && !keyboard &&
+      final overlay = promo != null &&
+          !keyboard &&
           MediaQuery.textScalerOf(context).scale(14) <= 16 &&
           (wide ? h > 530 : !expanded && sheetTop >= 318);
       final mapInsets = wide
@@ -61,8 +62,12 @@ class PlannerLayout extends StatelessWidget {
             height: wide ? h : (h * .38).clamp(220.0, 420.0).toDouble() + 18,
             child: map(mapInsets)),
         if (overlay)
-          PositionedDirectional(start: wide ? 20 : 12, top: constraints.maxWidth < 600 ? 66 : 80,
-              width: (constraints.maxWidth - (wide ? panelWidth + 60 : 24)).clamp(0.0,560.0).toDouble(),
+          PositionedDirectional(
+              start: wide ? 20 : 12,
+              top: constraints.maxWidth < 600 ? 66 : 80,
+              width: (constraints.maxWidth - (wide ? panelWidth + 60 : 24))
+                  .clamp(0.0, 560.0)
+                  .toDouble(),
               child: promo!),
         PositionedDirectional(
           top: sheetTop,
@@ -111,7 +116,9 @@ class PlannerLayout extends StatelessWidget {
                                           borderRadius:
                                               BorderRadius.circular(4))))),
                     ),
-                  Expanded(child: content(!fixedFooter, overlay || keyboard ? null : promo)),
+                  Expanded(
+                      child: content(
+                          !fixedFooter, overlay || keyboard ? null : promo)),
                   if (fixedFooter && footer != null) footer!,
                   if (!wide && fixedFooter) SizedBox(height: dock),
                 ])),

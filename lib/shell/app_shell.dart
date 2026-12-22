@@ -45,10 +45,10 @@ class _AppShellState extends State<AppShell> {
     final loc = widget.loc;
     final dark = index == 1;
     void openBranches() => Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-            builder: (_) => BranchesScreen(repository: branches, loc: loc),
-          ));
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => BranchesScreen(repository: branches, loc: loc),
+        ));
     final pages = [
       NewShipmentScreen(
           openBranches: openBranches,
