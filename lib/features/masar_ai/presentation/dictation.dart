@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
-import 'browser_meter.dart' if (dart.library.js_interop) 'browser_meter_web.dart';
+import 'browser_meter.dart'
+    if (dart.library.js_interop) 'browser_meter_web.dart';
 
 /// The plugin keeps its initial callbacks for the lifetime of the app.
 /// Route status and errors only to the current composer.
@@ -25,8 +26,8 @@ class VoiceInput {
       onStatus: (status) {
         if (status == SpeechToText.listeningStatus) {
           final owner = _owner;
-          if(owner == null) return;
-          owner._meter.start((level)=>owner.onLevel?.call(level));
+          if (owner == null) return;
+          owner._meter.start((level) => owner.onLevel?.call(level));
           owner.onListening?.call();
         }
         if (status == SpeechToText.doneStatus) _owner?.onDone?.call();
@@ -44,7 +45,8 @@ class VoiceInput {
         listenFor: const Duration(seconds: 60),
         pauseFor: const Duration(seconds: 5),
       ),
-      onSoundLevelChange: (db) => onLevel?.call(((db + 2) / 14).clamp(0.0,1.0).toDouble()),
+      onSoundLevelChange: (db) =>
+          onLevel?.call(((db + 2) / 14).clamp(0.0, 1.0).toDouble()),
       onResult: (result) => update(result.recognizedWords),
     );
   }
@@ -89,7 +91,7 @@ class Dictation extends ChangeNotifier {
   int _session = 0;
   bool? arabic;
   TextEditingValue _before = TextEditingValue.empty;
-  final holdHint=ValueNotifier<String?>(null);
+  final holdHint = ValueNotifier<String?>(null);
   final levels = ValueNotifier<List<double>>(const []);
   DateTime? startedAt;
 
@@ -109,7 +111,9 @@ class Dictation extends ChangeNotifier {
     startedAt = null;
     levels.value = const [];
     voice.onLevel = (value) {
-      if (session != _session || state != MicState.listening || !value.isFinite) return;
+      if (session != _session || state != MicState.listening || !value.isFinite) {
+        return;
+      }
       final history = levels.value;
       levels.value = [...history.skip(history.length >= 72 ? 1 : 0), value];
     };
@@ -189,7 +193,7 @@ class Dictation extends ChangeNotifier {
     _session++;
     _timeout?.cancel();
     voice.detach();
-    holdHint.value=null;
+    holdHint.value = null;
     state = MicState.idle;
     problem = error;
     notifyListeners();

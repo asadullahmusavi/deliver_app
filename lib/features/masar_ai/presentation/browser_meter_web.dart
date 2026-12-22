@@ -17,7 +17,8 @@ class BrowserMeter {
     final generation = ++_generation;
     try {
       final stream = await web.window.navigator.mediaDevices
-          .getUserMedia(web.MediaStreamConstraints(audio: true.toJS)).toDart;
+          .getUserMedia(web.MediaStreamConstraints(audio: true.toJS))
+          .toDart;
       if (generation != _generation) {
         _release(stream);
         return;
@@ -34,7 +35,8 @@ class BrowserMeter {
         for (final value in data) {
           energy += value * value;
         }
-        sample((math.sqrt(energy / data.length) * 12).clamp(0.0, 1.0).toDouble());
+        sample(
+            (math.sqrt(energy / data.length) * 12).clamp(0.0, 1.0).toDouble());
       });
     } catch (_) {
       // A blocked audio analyser must never prevent transcription.

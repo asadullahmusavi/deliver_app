@@ -271,6 +271,7 @@
   "voice_empty": "No speech detected. Tap the mic to retry.",
   "voice_limit": "Shorten your message to 1,200 characters before sending.",
   "voice_discard": "Discard dictation",
-  "voice_slide": "Slide to cancel",
-  "voice_release": "Release to discard"
+  "voice_slide": "Slide left to cancel",
+  "voice_release": "Release to discard",
+  "voice_review": "You can edit your words before sending."
 }
