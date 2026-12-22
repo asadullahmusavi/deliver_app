@@ -56,10 +56,10 @@ jobs:
                     this.fire('result',{resultIndex:0,results});
                   }
                   start(){
-                    setTimeout(()=>{this.fire('start');this.fire('speechstart');this.phrase('Send a box',false)},200);
+                    setTimeout(()=>{this.fire('start');this.fire('speechstart');this.phrase(this.lang.startsWith('ar')?'أرسل طردًا إلى مسقط':'Send a box',false)},200);
                   }
                   stop(){
-                    this.phrase('Send a box to Muscat',true);
+                    this.phrase(this.lang.startsWith('ar')?'أرسل طردًا إلى مسقط غدًا':'Send a box to Muscat',true);
                     this.fire('speechend');this.fire('end');
                   }
                   abort(){this.fire('end')}
@@ -71,7 +71,7 @@ jobs:
               await page.mouse.click(683,780);
 
               await page.setViewport({width:360,height:740});
-              await shot('initial');
+              await page.mouse.click(145,550);await shot('initial');
               await page.mouse.click(318,606);
               await shot('active');
               await page.mouse.click(318,606);

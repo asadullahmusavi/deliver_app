@@ -302,7 +302,10 @@ class _Composer extends StatelessWidget {
                             value.text.trim().length > CloudChat.maxInput
                         ? 'voice_limit'
                         : mic.problem;
-                    if (status == null) return const SizedBox.shrink();
+                    if (status == null) {
+                      if (busy || value.text.trim().isEmpty || MediaQuery.viewInsetsOf(context).bottom>0) { return const SizedBox.shrink(); }
+                      return Padding(padding:const EdgeInsets.only(bottom:2),child:Text(tr('voice_more'),style:const TextStyle(color:Color(0xffacccff),fontSize:12)));
+                    }
                     return Semantics(
                         liveRegion: true,
                         child: Padding(
@@ -312,62 +315,80 @@ class _Composer extends StatelessWidget {
                                 style: const TextStyle(
                                     color: Color(0xffffcc8a), fontSize: 13))));
                   })),
-      if(!mic.active && MediaQuery.viewInsetsOf(context).bottom==0)
-        Padding(padding:const EdgeInsets.only(bottom:5), child:VoiceToolbar(loc,mic,busy)),
-      Row(crossAxisAlignment:CrossAxisAlignment.end,children:[
-        Expanded(child:AnimatedContainer(
-          duration:const Duration(milliseconds:180),
-          constraints:const BoxConstraints(minHeight:54),
-          padding:const EdgeInsetsDirectional.only(start:2,end:12),
-          decoration:BoxDecoration(
-            color:const Color(0xFF152344),border:Border.all(color:mic.active?const Color(0xFF74B4FF):const Color(0xFF364872)),
-            borderRadius:BorderRadius.circular(27)),
-          child:mic.active ? Row(children:[
-            IconButton(tooltip:tr('voice_discard'),onPressed:mic.discard,
-              icon:const Icon(Icons.delete_outline_rounded,color:Color(0xffacccff))),
-            Expanded(child:VoiceMeter(mic))
-          ]) : Row(children:[
-                      IconButton(
-                        tooltip: loc.tr('search_by_name'),
-                        icon: const Icon(Icons.place_outlined,
-                            color: Color(0xFFACCCFF)),
-                        onPressed: locked
-                            ? null
-                            : () async {
-                                final place = await showDialog<Place>(
-                                    context: context,
-                                    builder: (_) => PlacePicker(loc, false));
-                                if (context.mounted && place != null) {
-                                  input.text =
-                                      '${input.text} ${place.name}'.trim();
-                                }
-                              },
-                      ),
-                      Expanded(
-                          child: ValueListenableBuilder(valueListenable:input,builder:(context,value,_)=>TextField(
-                        textDirection:voiceDirection(value.text),
-                        controller: input,
-                        readOnly: locked,
-                        maxLength: AppEnv.useChat ? CloudChat.maxInput : null,
-                        maxLengthEnforcement: MaxLengthEnforcement.none,
-                        buildCounter: (context,
-                                {required currentLength,
-                                required isFocused,
-                                required maxLength}) =>
-                            null,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => generate(),
-                        maxLines: 4,
-                        minLines: 1,
-                        style: const TextStyle(color: Colors.white),
-                        decoration: InputDecoration.collapsed(
-                            hintText: loc.tr('ai_placeholder'),
-                            hintStyle:
-                                const TextStyle(color: Color(0xFFADBCD9))),
-                      ))),
-          ]))),
-        const SizedBox(width:10),
-        VoiceButton(loc,mic,busy,generate)
+      if (!mic.active && MediaQuery.viewInsetsOf(context).bottom == 0)
+        Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: VoiceToolbar(loc, mic, busy)),
+      Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Expanded(
+            child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                constraints: const BoxConstraints(minHeight: 54),
+                padding: const EdgeInsetsDirectional.only(start: 2, end: 12),
+                decoration: BoxDecoration(
+                    color: const Color(0xFF152344),
+                    border: Border.all(
+                        color: mic.active
+                            ? const Color(0xFF74B4FF)
+                            : const Color(0xFF364872)),
+                    borderRadius: BorderRadius.circular(27)),
+                child: mic.active
+                    ? Row(children: [
+                        IconButton(
+                            tooltip: tr('voice_discard'),
+                            onPressed: mic.discard,
+                            icon: const Icon(Icons.delete_outline_rounded,
+                                color: Color(0xffacccff))),
+                        Expanded(child: VoiceMeter(mic))
+                      ])
+                    : Row(children: [
+                        IconButton(
+                          tooltip: loc.tr('search_by_name'),
+                          icon: const Icon(Icons.place_outlined,
+                              color: Color(0xFFACCCFF)),
+                          onPressed: locked
+                              ? null
+                              : () async {
+                                  final place = await showDialog<Place>(
+                                      context: context,
+                                      builder: (_) => PlacePicker(loc, false));
+                                  if (context.mounted && place != null) {
+                                    input.text =
+                                        '${input.text} ${place.name}'.trim();
+                                  }
+                                },
+                        ),
+                        Expanded(
+                            child: ValueListenableBuilder(
+                                valueListenable: input,
+                                builder: (context, value, _) => TextField(
+                                      textDirection: voiceDirection(value.text),
+                                      controller: input,
+                                      readOnly: locked,
+                                      maxLength: AppEnv.useChat
+                                          ? CloudChat.maxInput
+                                          : null,
+                                      maxLengthEnforcement:
+                                          MaxLengthEnforcement.none,
+                                      buildCounter: (context,
+                                              {required currentLength,
+                                              required isFocused,
+                                              required maxLength}) =>
+                                          null,
+                                      textInputAction: TextInputAction.send,
+                                      onSubmitted: (_) => generate(),
+                                      maxLines: 4,
+                                      minLines: 1,
+                                      style:
+                                          const TextStyle(color: Colors.white),
+                                      decoration: InputDecoration.collapsed(
+                                          hintText: loc.tr('ai_placeholder'),
+                                          hintStyle: const TextStyle(
+                                              color: Color(0xFFADBCD9))),
+                                    ))),
+                      ]))),
+        const SizedBox(width: 10),
+        VoiceButton(loc, mic, busy, generate)
       ]),
     ]);
   }
