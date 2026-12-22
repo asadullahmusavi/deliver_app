@@ -13,14 +13,14 @@ Iterable<String> speechPhrases(String text) sync* {
   const limit = 150;
   var rest = text.trim();
   while (rest.length > limit) {
-    final pause = rest.lastIndexOf(RegExp(r'[.!?؟،,]\s|\n'),limit-1);
-    final space = rest.lastIndexOf(' ',limit);
+    final pause = rest.lastIndexOf(RegExp(r'[.!?؟،,]\s|\n'), limit - 1);
+    final space = rest.lastIndexOf(' ', limit);
     final split = pause >= 45 ? pause + 1 : space;
     if (split <= 0) break;
-    yield rest.substring(0,split).trimRight();
+    yield rest.substring(0, split).trimRight();
     rest = rest.substring(split).trimLeft();
   }
-  if(rest.isNotEmpty) yield rest;
+  if (rest.isNotEmpty) yield rest;
 }
 
 enum VoicePhase { connecting, listening, finishing, thinking, speaking, paused }
@@ -77,7 +77,8 @@ class VoiceSession extends ChangeNotifier {
               .replaceAll(RegExp('[→←]'), arabic ? ' إلى ' : ' to ')
               .replaceAll('·', ', ')
               .replaceAll(RegExp(r'[*#`]'), '')
-              .replaceAll(RegExp(r'\bOMR\b'), arabic ? 'ريال عماني' : 'Omani rials');
+              .replaceAll(
+                  RegExp(r'\bOMR\b'), arabic ? 'ريال عماني' : 'Omani rials');
           final ok = await speaker
               .speak(spoken, arabic: arabic)
               .timeout(const Duration(seconds: 40));
@@ -125,7 +126,8 @@ class VoiceSession extends ChangeNotifier {
       if (mic.state == MicState.stopping) {
         caption = mic.input.text;
         _set(VoicePhase.finishing);
-      } else if (mic.state == MicState.listening && phase != VoicePhase.listening) {
+      } else if (mic.state == MicState.listening &&
+          phase != VoicePhase.listening) {
         _set(VoicePhase.listening);
       }
       return;
