@@ -40,12 +40,14 @@ class _MasarAiScreenState extends State<MasarAiScreen>
   late final chat = AppEnv.useChat ? ChatController(widget.createChat()) : null;
   final drafts = LoadState<List<String>>();
 
+  late bool _uiArabic;
   late final mic = Dictation(input, widget.createVoice());
   late final changes = Listenable.merge([chat ?? drafts, mic]);
 
   @override
   void initState() {
     super.initState();
+    _uiArabic = widget.loc.isArabic;
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -61,7 +63,11 @@ class _MasarAiScreenState extends State<MasarAiScreen>
   @override
   void didUpdateWidget(covariant MasarAiScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (mic.arabic != widget.loc.isArabic) mic.cancel();
+    if (_uiArabic != widget.loc.isArabic) {
+      _uiArabic = widget.loc.isArabic;
+      mic.cancel();
+      mic.selectLanguage(_uiArabic);
+    }
   }
 
   @override
@@ -91,14 +97,16 @@ class _MasarAiScreenState extends State<MasarAiScreen>
     final assistant = chat;
     if (prompt.isEmpty || drafts.busy || assistant?.busy == true) return;
     FocusScope.of(context).unfocus();
+    mic.cue('send');
     if (assistant == null) {
       await drafts.run(() => widget.repository.composeOrders(prompt));
     } else {
+      final original = input.value;
       input.clear();
       final response = assistant.send(prompt, arabic: widget.loc.isArabic);
       scrollToEnd();
       await response;
-      if (mounted && assistant.problem != null) input.text = prompt;
+      if (mounted && assistant.problem != null) input.value = original;
     }
     scrollToEnd();
   }
@@ -137,8 +145,7 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                   (assistant.pending != null || assistant.turns.isNotEmpty))
                 Expanded(
                     child: Conversation(assistant, loc, scroll, () {
-                  mic.cancel();
-                  input.clear();
+                  mic.reset();
                   assistant.clear();
                 }, generate))
               else
@@ -188,52 +195,62 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                   fontSize: 12, color: Color(0xFFAABCDD)))),
-                    if (!mic.active) ...[
-                      const SizedBox(height: 26),
-                      Text(tr('ai_examples_label'),
-                          style: const TextStyle(
-                              fontSize: 14,
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700)),
-                      const SizedBox(height: 6),
-                      for (final key in [
-                        'example_order',
-                        'example_two',
-                        'example_three'
-                      ])
-                        Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Material(
-                              color: const Color(0xFF111E40),
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(17),
-                                  side: const BorderSide(
-                                      color: Color(0xFF243354))),
-                              clipBehavior: Clip.antiAlias,
-                              child: ListTile(
-                                contentPadding:
-                                    const EdgeInsets.symmetric(horizontal: 14),
-                                leading: Icon(
-                                    key == 'example_order'
-                                        ? Icons.inventory_2_outlined
-                                        : key == 'example_two'
-                                            ? Icons.local_shipping_outlined
-                                            : Icons.route_outlined,
-                                    color: const Color(0xFF8AB8FF),
-                                    size: 20),
-                                title: Text(tr(key),
-                                    style: const TextStyle(
-                                        fontSize: 14, color: Colors.white)),
-                                trailing: const Icon(
-                                    Icons.arrow_forward_rounded,
-                                    size: 17,
-                                    color: Colors.white54),
-                                onTap: drafts.busy
-                                    ? null
-                                    : () => input.text = tr(key),
-                              ),
-                            )),
-                    ],
+                    if (!mic.active)
+                      ValueListenableBuilder(
+                        valueListenable: input,
+                        builder: (_, value, child) => value.text.trim().isEmpty
+                            ? child!
+                            : const SizedBox.shrink(),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(height: 26),
+                            Text(tr('ai_examples_label'),
+                                style: const TextStyle(
+                                    fontSize: 14,
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 6),
+                            for (final key in [
+                              'example_order',
+                              'example_two',
+                              'example_three'
+                            ])
+                              Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 4),
+                                  child: Material(
+                                    color: const Color(0xFF111E40),
+                                    shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(17),
+                                        side: const BorderSide(
+                                            color: Color(0xFF243354))),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: ListTile(
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(horizontal: 14),
+                                      leading: Icon(
+                                          key == 'example_order'
+                                              ? Icons.inventory_2_outlined
+                                              : key == 'example_two'
+                                                  ? Icons.local_shipping_outlined
+                                                  : Icons.route_outlined,
+                                          color: const Color(0xFF8AB8FF),
+                                          size: 20),
+                                      title: Text(tr(key),
+                                          style: const TextStyle(
+                                              fontSize: 14, color: Colors.white)),
+                                      trailing: const Icon(
+                                          Icons.arrow_forward_rounded,
+                                          size: 17,
+                                          color: Colors.white54),
+                                      onTap: drafts.busy
+                                          ? null
+                                          : () => input.text = tr(key),
+                                    ),
+                                  )),
+                          ],
+                        ),
+                      ),
                     if (drafts.failed || drafts.data?.isEmpty == true)
                       RequestFeedback(loc,
                           retry: drafts.failed ? generate : null),
@@ -295,7 +312,18 @@ class _Composer extends StatelessWidget {
                             value.text.trim().length > CloudChat.maxInput
                         ? 'voice_limit'
                         : mic.problem;
-                    if (status == null) return const SizedBox.shrink();
+                    if (status == null) {
+                      if (busy ||
+                          value.text.trim().isEmpty ||
+                          MediaQuery.viewInsetsOf(context).bottom > 0) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                          padding: const EdgeInsets.only(bottom: 2),
+                          child: Text(tr('voice_more'),
+                              style: const TextStyle(
+                                  color: Color(0xffacccff), fontSize: 12)));
+                    }
                     return Semantics(
                         liveRegion: true,
                         child: Padding(
@@ -305,90 +333,81 @@ class _Composer extends StatelessWidget {
                                 style: const TextStyle(
                                     color: Color(0xffffcc8a), fontSize: 13))));
                   })),
-      Container(
-        padding: const EdgeInsets.all(5),
-        decoration: BoxDecoration(
-            color: const Color(0xFF152344),
-            border: Border.all(
-                color: mic.active
-                    ? const Color(0xFF74B4FF)
-                    : const Color(0xFF364872)),
-            borderRadius: BorderRadius.circular(27)),
-        child: Row(children: [
-          Expanded(
-              child: mic.active
-                  ? VoiceMeter(mic)
-                  : Row(children: [
-                      IconButton(
-                        tooltip: loc.tr('search_by_name'),
-                        icon: const Icon(Icons.place_outlined,
-                            color: Color(0xFFACCCFF)),
-                        onPressed: locked
-                            ? null
-                            : () async {
-                                final place = await showDialog<Place>(
-                                    context: context,
-                                    builder: (_) => PlacePicker(loc, false));
-                                if (context.mounted && place != null) {
-                                  input.text =
-                                      '${input.text} ${place.name}'.trim();
-                                }
-                              },
-                      ),
-                      Expanded(
-                          child: TextField(
-                        controller: input,
-                        readOnly: locked,
-                        maxLength: AppEnv.useChat ? CloudChat.maxInput : null,
-                        maxLengthEnforcement: MaxLengthEnforcement.none,
-                        buildCounter: (context,
-                                {required currentLength,
-                                required isFocused,
-                                required maxLength}) =>
-                            null,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => generate(),
-                        maxLines: 3,
-                        minLines: 1,
-                        style: const TextStyle(color: Colors.white),
-                        decoration: InputDecoration.collapsed(
-                            hintText: loc.tr('ai_placeholder'),
-                            hintStyle:
-                                const TextStyle(color: Color(0xFFADBCD9))),
-                      )),
-                    ])),
-          VoiceButton(loc, mic, busy),
-          const SizedBox(width: 5),
-          if (mic.active)
-            IconButton(
-                tooltip: tr('voice_discard'),
-                onPressed: mic.discard,
-                icon: const Icon(Icons.close_rounded, color: Color(0xffacccff)))
-          else
-            ValueListenableBuilder(
-              valueListenable: input,
-              builder: (context, value, _) => IconButton.filled(
-                tooltip: loc.tr(AppEnv.useChat ? 'ai_send' : 'ai_generate_btn'),
-                style: IconButton.styleFrom(
-                    backgroundColor: PortalStyle.blue,
-                    foregroundColor: Colors.white,
-                    disabledBackgroundColor: const Color(0xFF274F9E),
-                    disabledForegroundColor: Colors.white70),
-                onPressed: locked ||
-                        value.text.trim().isEmpty ||
-                        (AppEnv.useChat &&
-                            value.text.trim().length > CloudChat.maxInput)
-                    ? null
-                    : generate,
-                icon: busy
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.send_rounded, size: 20),
-              ),
-            ),
-        ]),
-      ),
+      if (!mic.active && MediaQuery.viewInsetsOf(context).bottom == 0)
+        Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: VoiceToolbar(loc, mic, busy)),
+      Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        Expanded(
+            child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                constraints: const BoxConstraints(minHeight: 54),
+                padding: const EdgeInsetsDirectional.only(start: 2, end: 12),
+                decoration: BoxDecoration(
+                    color: const Color(0xFF152344),
+                    border: Border.all(
+                        color: mic.active
+                            ? const Color(0xFF74B4FF)
+                            : const Color(0xFF364872)),
+                    borderRadius: BorderRadius.circular(27)),
+                child: mic.active
+                    ? Row(children: [
+                        IconButton(
+                            tooltip: tr('voice_discard'),
+                            onPressed: mic.discard,
+                            icon: const Icon(Icons.delete_outline_rounded,
+                                color: Color(0xffacccff))),
+                        Expanded(child: VoiceMeter(mic))
+                      ])
+                    : Row(children: [
+                        IconButton(
+                          tooltip: loc.tr('search_by_name'),
+                          icon: const Icon(Icons.place_outlined,
+                              color: Color(0xFFACCCFF)),
+                          onPressed: locked
+                              ? null
+                              : () async {
+                                  final place = await showDialog<Place>(
+                                      context: context,
+                                      builder: (_) => PlacePicker(loc, false));
+                                  if (context.mounted && place != null) {
+                                    input.text =
+                                        '${input.text} ${place.name}'.trim();
+                                  }
+                                },
+                        ),
+                        Expanded(
+                            child: ValueListenableBuilder(
+                                valueListenable: input,
+                                builder: (context, value, _) => TextField(
+                                      textDirection: voiceDirection(value.text),
+                                      controller: input,
+                                      readOnly: locked,
+                                      maxLength: AppEnv.useChat
+                                          ? CloudChat.maxInput
+                                          : null,
+                                      maxLengthEnforcement:
+                                          MaxLengthEnforcement.none,
+                                      buildCounter: (context,
+                                              {required currentLength,
+                                              required isFocused,
+                                              required maxLength}) =>
+                                          null,
+                                      textInputAction: TextInputAction.send,
+                                      onSubmitted: (_) => generate(),
+                                      maxLines: 4,
+                                      minLines: 1,
+                                      style:
+                                          const TextStyle(color: Colors.white),
+                                      decoration: InputDecoration.collapsed(
+                                          hintText: loc.tr('ai_placeholder'),
+                                          hintStyle: const TextStyle(
+                                              color: Color(0xFFADBCD9))),
+                                    ))),
+                      ]))),
+        const SizedBox(width: 10),
+        VoiceButton(loc, mic, busy, generate)
+      ]),
     ]);
   }
 }

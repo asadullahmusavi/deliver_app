@@ -19,6 +19,8 @@ http.Response answer(String text) =>
     http.Response.bytes(utf8.encode(jsonEncode({'reply': text})), 200);
 
 class _Voice extends VoiceInput {
+  @override
+  Future<List<String>> locales() async => const [];
   bool allowed = true;
   bool cancelled = false;
   String? language;
@@ -68,6 +70,87 @@ void main() {
     expect(input.text, 'Send a box to Muscat');
   });
 
+  test('Prefer installed Arabic dialects and never fall back to English', () {
+    expect(speechLocales(true, ['en-US', 'ar_SA', 'ar-EG']).first, 'ar-SA');
+    expect(speechLocales(true, ['en-US']).every((id) => id.startsWith('ar')),
+        isTrue);
+  });
+
+  testWidgets(
+      'Multiple phrases survive automatic endings, corrections, and late results',
+      (tester) async {
+    final input = TextEditingController(text: 'أرسل');
+    final voice = _Voice();
+    final mic = Dictation(input, voice)..sound = false;
+    addTearDown(input.dispose);
+    addTearDown(mic.dispose);
+    await mic.start(true);
+    final lateResult = voice.emit;
+    voice.emit('كتاب');
+    voice.emit('كتاب إلى مسقط');
+    voice.onDone!();
+    await tester.pump(const Duration(milliseconds: 350));
+    lateResult('قديم');
+    voice.emit('وطرد');
+    voice.emit('وطرد إلى صور اليوم');
+    voice.emit('وطرد إلى صور');
+    await mic.stop();
+    expect(input.text, 'أرسل كتاب إلى مسقط وطرد إلى صور');
+    expect(mic.history, contains('أرسل كتاب إلى مسقط وطرد إلى صور اليوم'));
+    mic.restore(mic.history.first);
+    expect(input.text, endsWith('اليوم'));
+    mic.reset();
+    expect(mic.history, isEmpty);
+  });
+
+  testWidgets('Arabic dictation on English UI, then one Send button',
+      (tester) async {
+    final loc = AppLocaleController();
+    await tester.runAsync(() => loc.load(const Locale('en')));
+    final portal = ApiClient(tokenStorage: TokenStorage());
+    addTearDown(portal.close);
+    final voice = _Voice();
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: MasarAiScreen(
+                loc: loc,
+                repository: AiComposerRepository(portal),
+                createVoice: () => voice))));
+    await tester.tap(find.text('العربية'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(loc.tr('voice_start')));
+    await tester.pumpAndSettle();
+    expect(voice.language, 'ar-OM');
+    voice.emit('توصيل إلى صلالة');
+    await tester.tap(find.byTooltip(loc.tr('voice_stop')));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip(loc.tr('voice_start')), findsNothing);
+    expect(find.byTooltip(loc.tr('ai_send')), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).textDirection,
+        TextDirection.rtl);
+  });
+
+  testWidgets('Android intermediate and cumulative phrases stay in one draft',
+      (tester) async {
+    final input = TextEditingController(text: 'Send');
+    final voice = _Voice();
+    final mic = Dictation(input, voice)..sound = false;
+    addTearDown(input.dispose);
+    addTearDown(mic.dispose);
+    await mic.start(true);
+    voice.onError!('error_language_unavailable');
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(voice.language, 'ar-SA');
+    voice.emit('طرد');
+    voice.onSegment!();
+    voice.emit('إلى صور');
+    expect(input.text, 'Send طرد إلى صور');
+    voice.emit('طرد إلى مسقط');
+    expect(input.text, 'Send طرد إلى مسقط');
+    await mic.stop();
+    expect(mic.active, isFalse);
+  });
+
   for (final lang in ['en', 'ar']) {
     testWidgets(
         'Hold to dictate, release to review or slide to discard in $lang',
@@ -87,9 +170,10 @@ void main() {
                       createVoice: () => voice)))));
       final field = find.byType(TextField);
       await tester.enterText(field, 'Send');
+      await tester.pumpAndSettle();
       Future<TestGesture> hold() async {
-        final gesture = await tester.startGesture(
-            tester.getCenter(find.byTooltip(loc.tr('voice_start'))));
+        final gesture = await tester
+            .startGesture(tester.getCenter(find.byTooltip(loc.tr('ai_send'))));
         await tester.pump(const Duration(milliseconds: 650));
         await tester.pump();
         return gesture;
@@ -139,14 +223,14 @@ void main() {
                           return answer('تم');
                         })))))));
     final field = find.byType(TextField);
-    await tester.enterText(field, 'أرسل');
+    expect(find.byTooltip(loc.tr('ai_send')), findsNothing);
     await tester.tap(find.byTooltip(loc.tr('voice_start')));
     await tester.pumpAndSettle();
     expect(voice.language, 'ar-OM');
-    voice.emit('كتب');
+    voice.emit('أرسل كتب');
     await tester.pump();
     expect(find.text('أرسل كتب'), findsOneWidget);
-    voice.emit('كتب إلى مسقط');
+    voice.emit('أرسل كتب إلى مسقط');
     await tester.pump();
     expect(find.text('أرسل كتب إلى مسقط'), findsOneWidget);
     await tester.tap(find.byTooltip(loc.tr('voice_stop')));
