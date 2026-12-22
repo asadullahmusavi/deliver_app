@@ -14,6 +14,7 @@ import '../data/cloud_chat.dart';
 import 'chat_controller.dart';
 import 'conversation.dart';
 import 'dictation.dart';
+import 'voice_controls.dart';
 
 class MasarAiScreen extends StatefulWidget {
   const MasarAiScreen({
@@ -262,15 +263,14 @@ class _Composer extends StatelessWidget {
     final tr = loc.tr;
     final locked = busy || mic.active;
     return Column(mainAxisSize: MainAxisSize.min, children: [
+      if(mic.active) VoicePreview(loc,mic) else
       ValueListenableBuilder(
           valueListenable: input,
           builder: (context, value, _) {
             final status =
                 AppEnv.useChat && value.text.trim().length > CloudChat.maxInput
                     ? 'voice_limit'
-                    : mic.active
-                        ? 'voice_${mic.state.name}'
-                        : mic.problem;
+                    : mic.problem;
             if (status == null) return const SizedBox.shrink();
             return Semantics(
                 liveRegion: true,
@@ -278,10 +278,8 @@ class _Composer extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Text(tr(status),
                         textAlign: TextAlign.center,
-                        style: TextStyle(
-                            color: mic.active
-                                ? const Color(0xffacd3ff)
-                                : const Color(0xffffcc8a),
+                        style: const TextStyle(
+                            color: Color(0xffffcc8a),
                             fontSize: 13))));
           }),
       Container(
@@ -294,6 +292,7 @@ class _Composer extends StatelessWidget {
                     : const Color(0xFF364872)),
             borderRadius: BorderRadius.circular(27)),
         child: Row(children: [
+          Expanded(child:mic.active ? VoiceMeter(mic) : Row(children:[
           IconButton(
             tooltip: loc.tr('search_by_name'),
             icon: const Icon(Icons.place_outlined, color: Color(0xFFACCCFF)),
@@ -328,27 +327,12 @@ class _Composer extends StatelessWidget {
                 hintText: loc.tr('ai_placeholder'),
                 hintStyle: const TextStyle(color: Color(0xFFADBCD9))),
           )),
-          IconButton.filled(
-              tooltip: tr(mic.active ? 'voice_stop' : 'voice_start'),
-              style: IconButton.styleFrom(
-                  backgroundColor: mic.active
-                      ? const Color(0xffc53651)
-                      : const Color(0xff304e83),
-                  foregroundColor: Colors.white),
-              onPressed: busy || mic.state == MicState.stopping
-                  ? null
-                  : () {
-                      FocusScope.of(context).unfocus();
-                      if (mic.active) {
-                        mic.stop();
-                      } else {
-                        mic.start(loc.isArabic);
-                      }
-                    },
-              icon: Icon(mic.active ? Icons.stop_rounded : Icons.mic_rounded,
-                  size: 22)),
+          ])),
+          VoiceButton(loc,mic,busy),
           const SizedBox(width: 5),
-          ValueListenableBuilder(
+          if(mic.active)
+            IconButton(tooltip:tr('voice_discard'),onPressed:mic.discard,icon:const Icon(Icons.close_rounded,color:Color(0xffacccff)))
+          else ValueListenableBuilder(
             valueListenable: input,
             builder: (context, value, _) => IconButton.filled(
               tooltip: loc.tr(AppEnv.useChat ? 'ai_send' : 'ai_generate_btn'),
