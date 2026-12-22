@@ -280,5 +280,18 @@
   "voice_restore": "Tap a draft to restore it. Drafts stay in this chat until you clear it or close the app.",
   "voice_mute": "Mute voice cues",
   "voice_unmute": "Enable voice cues",
-  "voice_more": "Hold Send to keep speaking"
+  "voice_more": "Hold Send to keep speaking",
+  "live_hide": "Hide captions",
+  "live_show": "Show captions",
+  "live_end": "End voice chat",
+  "live_resume": "Resume",
+  "live_interrupt": "Speak now",
+  "live_pause": "Pause",
+  "live_no_audio": "Playback unavailable. Check your device’s speech voices or tap Resume to continue with captions.",
+  "live_auto": "Voice chat sends each message after a pause.",
+  "live_connecting": "Starting microphone…",
+  "live_thinking": "Thinking…",
+  "live_listening": "Listening…",
+  "live_paused": "Voice chat paused",
+  "live_speaking": "Masar is speaking"
 }

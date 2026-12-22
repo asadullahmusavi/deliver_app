@@ -31,17 +31,20 @@ class CloudChat {
   final Uri? _endpoint;
   static const maxInput = 1200;
 
+  bool get configured {
+    final endpoint = _endpoint;
+    return endpoint != null &&
+        endpoint.scheme == 'https' &&
+        endpoint.host.isNotEmpty &&
+        endpoint.userInfo.isEmpty &&
+        !endpoint.hasQuery &&
+        !endpoint.hasFragment;
+  }
+
   Future<String> reply(String prompt, List<ChatTurn> history,
       {required bool arabic}) async {
-    final endpoint = _endpoint;
-    if (endpoint == null ||
-        endpoint.scheme != 'https' ||
-        endpoint.host.isEmpty ||
-        endpoint.userInfo.isNotEmpty ||
-        endpoint.hasQuery ||
-        endpoint.hasFragment) {
-      throw ChatProblem.setup;
-    }
+    if (!configured) throw ChatProblem.setup;
+    final endpoint = _endpoint!;
     if (prompt.trim().isEmpty || prompt.length > maxInput) {
       throw ChatProblem.invalid;
     }

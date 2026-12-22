@@ -27,6 +27,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  shaders:
+    - shaders/voice_cloud.frag
   generate: false
   fonts:
     - family: Vazirmatn

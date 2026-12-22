@@ -14,6 +14,9 @@ import '../data/cloud_chat.dart';
 import 'chat_controller.dart';
 import 'conversation.dart';
 import 'dictation.dart';
+import 'live/speech_output.dart';
+import 'live/voice_page.dart';
+import 'live/voice_session.dart';
 import 'voice_controls.dart';
 
 class MasarAiScreen extends StatefulWidget {
@@ -111,6 +114,46 @@ class _MasarAiScreenState extends State<MasarAiScreen>
     scrollToEnd();
   }
 
+  Future<void> retryMessage() async {
+    final assistant = chat;
+    if (assistant == null || mic.active || assistant.problem == null) return;
+    // A spoken turn can fail while an unrelated draft is still in the composer.
+    final original = input.value;
+    final clearDraft = original.text.trim() == assistant.pending;
+    if (clearDraft) input.clear();
+    await assistant.retry();
+    if (!mounted) return;
+    if (clearDraft && assistant.problem != null) input.value = original;
+    scrollToEnd();
+  }
+
+  Future<void> openVoice() async {
+    final assistant = chat;
+    if (assistant == null ||
+        !assistant.configured ||
+        assistant.busy ||
+        mic.active) {
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final session = VoiceSession(
+      chat: assistant,
+      voice: widget.createVoice(),
+      arabic: mic.arabic ?? widget.loc.isArabic,
+      speaker: SpeechOutput(),
+    );
+    await Navigator.of(context).push<void>(MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (_) => VoicePage(widget.loc, session)));
+    if (!mounted) return;
+    // Interrupted speech is still recoverable without overwriting a typed draft.
+    setState(() => mic.history.addAll(session.mic.history));
+    if (assistant.problem != null && input.text.isEmpty) {
+      input.text = assistant.pending ?? '';
+    }
+    if (assistant.turns.isNotEmpty || assistant.pending != null) scrollToEnd();
+  }
+
   void scrollToEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && scroll.hasClients) {
@@ -125,6 +168,7 @@ class _MasarAiScreenState extends State<MasarAiScreen>
     final loc = widget.loc;
     final tr = loc.tr;
     final assistant = chat;
+    final compact = MediaQuery.sizeOf(context).height < 820;
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Theme(
       data: AppTheme.assistant(),
@@ -147,17 +191,22 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                     child: Conversation(assistant, loc, scroll, () {
                   mic.reset();
                   assistant.clear();
-                }, generate))
+                }, retryMessage,
+                        talk: assistant.configured &&
+                                !mic.active &&
+                                !assistant.busy
+                            ? openVoice
+                            : null))
               else
                 Expanded(
                     child: ListView(
                   controller: scroll,
-                  padding: const EdgeInsets.fromLTRB(18, 24, 18, 12),
+                  padding: EdgeInsets.fromLTRB(18, compact ? 14 : 24, 18, 12),
                   children: [
                     Center(
                         child: ValueListenableBuilder(
                             valueListenable: mic.levels,
-                            child: const MasarOrb(size: 90),
+                            child: MasarOrb(size: compact ? 74 : 90),
                             builder: (context, levels, orb) => AnimatedScale(
                                 scale: mic.active &&
                                         levels.isNotEmpty &&
@@ -167,7 +216,7 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                                 duration: const Duration(milliseconds: 120),
                                 curve: Curves.easeOut,
                                 child: orb))),
-                    const SizedBox(height: 22),
+                    SizedBox(height: compact ? 14 : 22),
                     Text(tr('ai_greeting'),
                         textAlign: TextAlign.center,
                         style: const TextStyle(
@@ -187,11 +236,50 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                                     color: Color(0xFFC3CFE8),
                                     height: 1.6,
                                     fontSize: 14)))),
+                    if (assistant != null &&
+                        assistant.configured &&
+                        !mic.active) ...[
+                      const SizedBox(height: 18),
+                      Center(
+                          child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(28),
+                                  gradient: const LinearGradient(colors: [
+                                    Color(0xff2267de),
+                                    Color(0xff447ce3)
+                                  ]),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                        color: Color(0x553379fa),
+                                        blurRadius: 24,
+                                        offset: Offset(0, 6))
+                                  ]),
+                              child: FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                      backgroundColor: Colors.transparent,
+                                      foregroundColor: Colors.white,
+                                      minimumSize: const Size(194, 54),
+                                      shape: const StadiumBorder()),
+                                  onPressed: openVoice,
+                                  icon: const Icon(Icons.graphic_eq_rounded,
+                                      size: 25),
+                                  label: Text(tr('ai_talk'),
+                                      style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w800))))),
+                      const SizedBox(height: 12),
+                      Text(tr('live_auto'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                              color: Color(0xffbfd5fa), fontSize: 13)),
+                    ],
                     if (assistant != null)
                       Padding(
                           padding: const EdgeInsets.only(top: 10),
                           child: Text(
-                              tr(AppEnv.cloudChat ? 'ai_context' : 'ai_setup'),
+                              tr(assistant.configured
+                                  ? 'ai_context'
+                                  : 'ai_setup'),
                               textAlign: TextAlign.center,
                               style: const TextStyle(
                                   fontSize: 12, color: Color(0xFFAABCDD)))),
@@ -217,7 +305,8 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                               'example_three'
                             ])
                               Padding(
-                                  padding: const EdgeInsets.symmetric(vertical: 4),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 4),
                                   child: Material(
                                     color: const Color(0xFF111E40),
                                     shape: RoundedRectangleBorder(
@@ -227,18 +316,21 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                                     clipBehavior: Clip.antiAlias,
                                     child: ListTile(
                                       contentPadding:
-                                          const EdgeInsets.symmetric(horizontal: 14),
+                                          const EdgeInsets.symmetric(
+                                              horizontal: 14),
                                       leading: Icon(
                                           key == 'example_order'
                                               ? Icons.inventory_2_outlined
                                               : key == 'example_two'
-                                                  ? Icons.local_shipping_outlined
+                                                  ? Icons
+                                                      .local_shipping_outlined
                                                   : Icons.route_outlined,
                                           color: const Color(0xFF8AB8FF),
                                           size: 20),
                                       title: Text(tr(key),
                                           style: const TextStyle(
-                                              fontSize: 14, color: Colors.white)),
+                                              fontSize: 14,
+                                              color: Colors.white)),
                                       trailing: const Icon(
                                           Icons.arrow_forward_rounded,
                                           size: 17,

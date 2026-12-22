@@ -133,11 +133,12 @@ List<String> speechLocales(bool arabic, List<String> supported) {
 }
 
 class Dictation extends ChangeNotifier {
-  Dictation(this.input, this.voice) {
+  Dictation(this.input, this.voice, {this.conversation = false}) {
     input.addListener(_clearProblem);
   }
 
   final VoiceInput voice;
+  final bool conversation;
   final TextEditingController input;
   final holdHint = ValueNotifier<String?>(null);
   final levels = ValueNotifier<List<double>>(const []);
@@ -265,7 +266,7 @@ class Dictation extends ChangeNotifier {
     };
     void complete() {
       if (turn != _turn) return;
-      if (state != MicState.stopping && received) {
+      if (!conversation && state != MicState.stopping && received) {
         // Android ends a session on a short pause. Reopen once per productive
         // turn, with a quiet timeout instead of an endless empty retry loop.
         _silence?.cancel();
@@ -322,6 +323,11 @@ class Dictation extends ChangeNotifier {
           _alternatives.add(input.text);
         }
         _write(text);
+        // Some web engines stay open across sentence boundaries. A quiet
+        // interval after a partial result ends only a hands-free turn.
+        if (conversation && state == MicState.listening) {
+          _silence = Timer(const Duration(milliseconds: 1900), stop);
+        }
       });
     } catch (_) {
       if (turn == _turn) _finish('voice_unavailable');
