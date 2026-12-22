@@ -17,11 +17,15 @@ With no API_BASE_URL the app opens a labeled preview. Try MSR-2612-4710. Shipmen
 
 ## Voice and text in Masar AI
 
-Pick English or العربية above the composer independently of the interface language. Tap the mic to start, tap Stop to finish, then review and tap Send. Hold the same button to dictate or append to a draft, even when it shows Send. Slide toward the waveform and release to discard just that take. The speaker button toggles Masar’s cues. System speech sounds are controlled separately.
+Pick English or العربية above the composer independently of the interface language.
 
-The recognizer provides interim words and may revise them. The app resumes after short phrase breaks, but a pause or a device limit may still end dictation. Sessions are capped at two minutes. Review names, phone numbers and amounts. Voice drafts and longer alternative readings are kept in memory in the current chat. Use the history button to recover one. Clearing the chat or closing the app removes this history. Masar does not save audio.
+**Voice chat** is available with a configured Masar Worker. Tap **Talk to Masar AI** on the welcome screen or the sound wave in an existing chat. Masar greets you in the selected language. Speak when the cloud shows “Listening”. A pause sends the recognized text automatically. Tap the cloud to finish a turn early or interrupt a spoken reply. The microphone stays off during playback and reopens when the reply ends. Use **CC** to toggle captions, **Pause** to stop listening and the red button to return to the same chat. Switching away from the app pauses the session. A missing playback voice leaves captions available.
 
-Use Chrome on localhost or HTTPS, or an Android device with a speech recognition service. Browser and Android speech services may process audio online. Masar sends only text to the Worker after you tap Send. Use sample details. If speech recognition or the selected language is unavailable, you can still type.
+**Dictation** lets you edit before sending. Tap the mic to start, tap Stop to finish, then review and tap Send. Hold the same button to dictate or append to a draft, even when it shows Send. Slide toward the waveform and release to discard just that take. The speaker button toggles Masar’s cues. System speech sounds are controlled separately.
+
+The recognizer provides interim words and may revise them. The app resumes after short phrase breaks, but a pause or a device limit may still end dictation. Each recording is capped at two minutes. Review names, phone numbers and amounts. Voice drafts and longer alternative readings are kept in memory in the current chat. Use the history button to recover one. Clearing the chat or closing the app removes this history. Masar does not save audio.
+
+Use Chrome on localhost or HTTPS, or an Android device with a speech recognition service. Browser and Android speech services may process audio online. For spoken replies, enable a matching text-to-speech voice on the device. Masar sends only text to the Worker, automatically in voice chat or when you tap Send in dictation. Use sample details. If speech recognition or the selected language is unavailable, you can still type.
 
 ## Masar AI with Google Gemma 4 on Cloudflare Workers AI
 

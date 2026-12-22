@@ -68,7 +68,7 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
                   builder:(context,_)=>_Stage(widget.loc,session,captions))),
               ])
             )
-          ))))
+          )))
         )
       ))
     );
