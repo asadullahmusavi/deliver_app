@@ -51,7 +51,9 @@ jobs:
                   }
                   phrase(text, final){
                     const result=Object.assign([{transcript:text,confidence:.99}],{isFinal:final});
-                    this.fire('result',{resultIndex:0,results:[result]});
+                    result.item=i=>result[i];
+                    const results=Object.assign([result],{item:i=>[result][i]});
+                    this.fire('result',{resultIndex:0,results});
                   }
                   start(){
                     setTimeout(()=>{this.fire('start');this.fire('speechstart');this.phrase('Send a box',false)},200);

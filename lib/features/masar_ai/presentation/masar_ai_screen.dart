@@ -52,8 +52,7 @@ class _MasarAiScreenState extends State<MasarAiScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     // The shell retains inactive tabs. Release the microphone when leaving AI.
-    if (!TickerMode.of(context) ||
-        ModalRoute.isCurrentOf(context) == false) {
+    if (!TickerMode.of(context) || ModalRoute.isCurrentOf(context) == false) {
       mic.cancel();
     }
   }

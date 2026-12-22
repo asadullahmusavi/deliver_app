@@ -44,61 +44,70 @@ class _Voice extends VoiceInput {
 }
 
 void main() {
-  test('Permission failure, partial correction and late microphone events', () async {
-    final input=TextEditingController(text:'Send');
-    final voice=_Voice()..allowed=false;
-    final mic=Dictation(input,voice);
+  test('Permission failure, partial correction and late microphone events',
+      () async {
+    final input = TextEditingController(text: 'Send');
+    final voice = _Voice()..allowed = false;
+    final mic = Dictation(input, voice);
     addTearDown(input.dispose);
     addTearDown(mic.dispose);
     await mic.start(false);
-    expect(mic.active,isFalse);
-    expect(mic.problem,'voice_access');
-    expect(input.text,'Send');
-    voice.allowed=true;
+    expect(mic.active, isFalse);
+    expect(mic.problem, 'voice_access');
+    expect(input.text, 'Send');
+    voice.allowed = true;
     await mic.start(false);
-    expect(voice.language,'en-US');
+    expect(voice.language, 'en-US');
     voice.emit('a bag');
-    expect(input.text,'Send a bag');
+    expect(input.text, 'Send a bag');
     voice.emit('a box to Muscat');
-    expect(input.text,'Send a box to Muscat');
+    expect(input.text, 'Send a box to Muscat');
     mic.cancel();
-    expect(voice.cancelled,isTrue);
+    expect(voice.cancelled, isTrue);
     voice.emit('late result');
-    expect(input.text,'Send a box to Muscat');
+    expect(input.text, 'Send a box to Muscat');
   });
 
-  testWidgets('Arabic live dictation waits for review and explicit send', (tester) async {
-    final loc=AppLocaleController();
-    await tester.runAsync(()=>loc.load(const Locale('ar')));
-    final portal=ApiClient(tokenStorage:TokenStorage());
+  testWidgets('Arabic live dictation waits for review and explicit send',
+      (tester) async {
+    final loc = AppLocaleController();
+    await tester.runAsync(() => loc.load(const Locale('ar')));
+    final portal = ApiClient(tokenStorage: TokenStorage());
     addTearDown(portal.close);
-    final voice=_Voice();
-    var sent=0;
-    await tester.pumpWidget(MaterialApp(home:Scaffold(body:Directionality(
-      textDirection: TextDirection.rtl,
-      child:MasarAiScreen(loc:loc,repository:AiComposerRepository(portal),createVoice:()=>voice,
-      createChat:()=>CloudChat(url:'https://example.org',client:MockClient((_) async {
-        sent++;
-        return answer('تم');
-      })))))));
-    final field=find.byType(TextField);
-    await tester.enterText(field,'أرسل');
+    final voice = _Voice();
+    var sent = 0;
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: Directionality(
+                textDirection: TextDirection.rtl,
+                child: MasarAiScreen(
+                    loc: loc,
+                    repository: AiComposerRepository(portal),
+                    createVoice: () => voice,
+                    createChat: () => CloudChat(
+                        url: 'https://example.org',
+                        client: MockClient((_) async {
+                          sent++;
+                          return answer('تم');
+                        })))))));
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'أرسل');
     await tester.tap(find.byTooltip(loc.tr('voice_start')));
     await tester.pumpAndSettle();
-    expect(voice.language,'ar-OM');
+    expect(voice.language, 'ar-OM');
     voice.emit('كتب');
     await tester.pump();
-    expect(find.text('أرسل كتب'),findsOneWidget);
+    expect(find.text('أرسل كتب'), findsOneWidget);
     voice.emit('كتب إلى مسقط');
     await tester.pump();
-    expect(find.text('أرسل كتب إلى مسقط'),findsOneWidget);
+    expect(find.text('أرسل كتب إلى مسقط'), findsOneWidget);
     await tester.tap(find.byTooltip(loc.tr('voice_stop')));
     await tester.pumpAndSettle();
-    expect(sent,0);
-    await tester.enterText(field,'أرسل كتب إلى صور');
+    expect(sent, 0);
+    await tester.enterText(field, 'أرسل كتب إلى صور');
     await tester.tap(find.byTooltip(loc.tr('ai_send')));
     await tester.pumpAndSettle();
-    expect(sent,1);
+    expect(sent, 1);
   });
 
   test('Missing or insecure cloud endpoints send nothing', () async {
