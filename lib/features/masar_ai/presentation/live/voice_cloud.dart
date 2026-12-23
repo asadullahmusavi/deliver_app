@@ -21,6 +21,7 @@ class _VoiceCloudState extends State<VoiceCloud>
       AnimationController(vsync: this, duration: const Duration(minutes: 30));
   ui.FragmentShader? shader;
   bool reduced = false;
+  final motion = _CloudMotion();
 
   @override
   void initState() {
@@ -65,18 +66,34 @@ class _VoiceCloudState extends State<VoiceCloud>
   @override
   Widget build(BuildContext context) => RepaintBoundary(
       child: CustomPaint(
-          painter: _CloudPainter(clock, widget.session, shader, reduced),
+          painter: _CloudPainter(clock, widget.session, shader, reduced, motion),
           size: Size.infinite));
 }
 
+/// Preserve the motion envelope across caption rebuilds. A time-based decay
+/// makes the microphone response consistent on 60 Hz and 120 Hz displays.
+class _CloudMotion {
+  double energy = 0;
+  double speech = 0;
+  double previous = 0;
+
+  void update(double t, double target, bool speaking) {
+    final dt = (t - previous).clamp(0.0, .08);
+    previous = t;
+    final blend = 1 - math.exp(-dt * 9);
+    energy += (target - energy) * blend;
+    speech += ((speaking ? 1.0 : 0.0) - speech) * blend;
+  }
+}
+
 class _CloudPainter extends CustomPainter {
-  _CloudPainter(this.clock, this.session, this.shader, this.reduced)
+  _CloudPainter(this.clock, this.session, this.shader, this.reduced, this.motion)
       : super(repaint: clock);
   final AnimationController clock;
   final VoiceSession session;
   final ui.FragmentShader? shader;
   final bool reduced;
-  double energy = 0;
+  final _CloudMotion motion;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -91,7 +108,8 @@ class _CloudPainter extends CustomPainter {
       VoicePhase.thinking => .30 + .23 * math.cos(t * 4),
       _ => 0.0
     };
-    energy += ((reduced ? 0.0 : target) - energy) * .13;
+    motion.update(t, target, session.phase == VoicePhase.speaking);
+    final energy = reduced ? 0.0 : motion.energy;
     final center = size.center(Offset.zero);
     final paint = Paint();
     final rect = Rect.fromCenter(center: center, width: width, height: width);
@@ -100,16 +118,6 @@ class _CloudPainter extends CustomPainter {
             stops: [0, .52, 1])
         .createShader(Rect.fromCircle(center: center, radius: width * .65));
     canvas.drawCircle(center, width * .65, paint);
-    if (session.phase == VoicePhase.listening ||
-        session.phase == VoicePhase.speaking) {
-      final ring = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.1
-        ..color = const Color(0xff93c8ff).withValues(alpha: .14 + .26 * energy);
-      canvas.drawCircle(center, width * (.426 + .038 * energy), ring);
-      ring.color = const Color(0x187cb4ff);
-      canvas.drawCircle(center, width * (.459 + .035 * energy), ring);
-    }
     final cloud = shader;
     if (cloud == null) {
       paint.shader = const LinearGradient(
@@ -122,14 +130,28 @@ class _CloudPainter extends CustomPainter {
             Color(0xff3378ff),
             Color(0xff172e9c)
           ]).createShader(rect);
-      canvas.drawCircle(center, width * (.364 + energy * .026), paint);
+      // Keep the soft moving silhouette even without runtime shader support.
+      final path = Path();
+      for (var i = 0; i <= 96; i++) {
+        final angle = math.pi * 2 * i / 96;
+        final radius = width * (.364 + energy * .026 +
+            .016 * math.sin(angle * 3 + t * 1.78) +
+            .014 * math.cos(angle * 2 - t * 1.27));
+        final point = center + Offset.fromDirection(angle, radius);
+        if (i == 0) {
+          path.moveTo(point.dx, point.dy);
+        } else {
+          path.lineTo(point.dx, point.dy);
+        }
+      }
+      canvas.drawPath(path..close(), paint);
       return;
     }
     cloud
       ..setFloat(0, width)
       ..setFloat(1, t)
       ..setFloat(2, energy)
-      ..setFloat(3, session.phase == VoicePhase.speaking ? 1 : 0);
+      ..setFloat(3, reduced ? 0 : motion.speech);
     paint.shader = cloud;
     canvas.save();
     canvas.translate(rect.left, rect.top);

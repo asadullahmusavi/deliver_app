@@ -194,12 +194,7 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                     child: Conversation(assistant, loc, scroll, () {
                   mic.reset();
                   assistant.clear();
-                }, retryMessage,
-                        talk: assistant.configured &&
-                                !mic.active &&
-                                !assistant.busy
-                            ? openVoice
-                            : null))
+                }, retryMessage))
               else
                 Expanded(
                     child: ListView(
@@ -243,43 +238,6 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                                     color: Color(0xFFC3CFE8),
                                     height: 1.6,
                                     fontSize: 14)))),
-                    if (assistant != null &&
-                        assistant.configured &&
-                        !mic.active) ...[
-                      const SizedBox(height: 18),
-                      Center(
-                          child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(28),
-                                  gradient: const LinearGradient(colors: [
-                                    Color(0xff2267de),
-                                    Color(0xff447ce3)
-                                  ]),
-                                  boxShadow: const [
-                                    BoxShadow(
-                                        color: Color(0x553379fa),
-                                        blurRadius: 24,
-                                        offset: Offset(0, 6))
-                                  ]),
-                              child: FilledButton.icon(
-                                  style: FilledButton.styleFrom(
-                                      backgroundColor: Colors.transparent,
-                                      foregroundColor: Colors.white,
-                                      minimumSize: const Size(194, 54),
-                                      shape: const StadiumBorder()),
-                                  onPressed: openVoice,
-                                  icon: const Icon(Icons.graphic_eq_rounded,
-                                      size: 25),
-                                  label: Text(tr('ai_talk'),
-                                      style: const TextStyle(
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.w800))))),
-                      const SizedBox(height: 12),
-                      Text(tr(_reviewFirst ? 'live_review_hint' : 'live_auto'),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                              color: Color(0xffbfd5fa), fontSize: 13)),
-                    ],
                     if (assistant != null)
                       Padding(
                           padding: const EdgeInsets.only(top: 10),
@@ -373,7 +331,8 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                 padding: EdgeInsets.fromLTRB(
                     14, 8, 14, keyboard ? 8 : PortalStyle.dockSpace + 12),
                 child: _Composer(
-                    loc, input, mic, assistant?.busy ?? drafts.busy, generate),
+                    loc, input, mic, assistant?.busy ?? drafts.busy, generate,
+                    talk: assistant?.configured == true ? openVoice : null),
               ),
             ]),
           ),
@@ -384,7 +343,8 @@ class _MasarAiScreenState extends State<MasarAiScreen>
 }
 
 class _Composer extends StatelessWidget {
-  const _Composer(this.loc, this.input, this.mic, this.busy, this.generate);
+  const _Composer(this.loc, this.input, this.mic, this.busy, this.generate, {required this.talk});
+  final VoidCallback? talk;
   final AppLocaleController loc;
   final TextEditingController input;
   final Dictation mic;
@@ -441,7 +401,7 @@ class _Composer extends StatelessWidget {
             child: AnimatedContainer(
                 duration: const Duration(milliseconds: 180),
                 constraints: const BoxConstraints(minHeight: 54),
-                padding: const EdgeInsetsDirectional.only(start: 2, end: 12),
+                padding: const EdgeInsetsDirectional.only(start: 2, end: 4),
                 decoration: BoxDecoration(
                     color: const Color(0xFF152344),
                     border: Border.all(
@@ -449,16 +409,15 @@ class _Composer extends StatelessWidget {
                             ? const Color(0xFF74B4FF)
                             : const Color(0xFF364872)),
                     borderRadius: BorderRadius.circular(27)),
-                child: mic.active
-                    ? Row(children: [
+                child: Row(children: [
+                  if (mic.active) ...[
                         IconButton(
                             tooltip: tr('voice_discard'),
                             onPressed: mic.discard,
                             icon: const Icon(Icons.delete_outline_rounded,
                                 color: Color(0xffacccff))),
                         Expanded(child: VoiceMeter(mic))
-                      ])
-                    : Row(children: [
+                      ] else ...[
                         IconButton(
                           tooltip: loc.tr('search_by_name'),
                           icon: const Icon(Icons.place_outlined,
@@ -503,9 +462,13 @@ class _Composer extends StatelessWidget {
                                           hintStyle: const TextStyle(
                                               color: Color(0xFFADBCD9))),
                                     ))),
-                      ]))),
-        const SizedBox(width: 10),
-        VoiceButton(loc, mic, busy, generate)
+                      ],
+                      VoiceButton(loc, mic, busy, generate),
+                    ]))),
+        if (talk != null && !mic.active) ...[
+          const SizedBox(width: 8),
+          TalkButton(loc, busy ? null : talk),
+        ]
       ]),
     ]);
   }

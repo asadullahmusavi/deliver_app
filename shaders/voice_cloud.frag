@@ -35,20 +35,38 @@ float billows(vec2 p) {
 void main() {
     float t = uTime;
     vec2 p = (FlutterFragCoord().xy/uSize - 0.5)*2.54;
-    p /= 0.93 + 0.018*sin(t*1.8) + 0.064*uEnergy;
+    // Low-frequency waves move the silhouette continuously around the rim.
+    // Using the unit vector avoids a seam at the polar angle wrap.
+    p /= 0.925 + 0.026*sin(t*1.65) + 0.061*uEnergy;
     float r = length(p);
-    float edge = 1.0 + (0.008 + 0.028*uEnergy) *
-        (sin(4.0*p.x + t*2.6)*cos(5.0*p.y - t*1.7) + sin(6.0*p.y + t)*0.45);
+    vec2 n = p / max(0.001, r);
+    vec2 a = vec2(n.x*n.x-n.y*n.y, 2.0*n.x*n.y);
+    vec2 b = vec2(a.x*n.x-a.y*n.y, a.y*n.x+a.x*n.y);
+    float roll = dot(a,vec2(cos(t*1.27),sin(t*1.27)));
+    float wave = dot(b,vec2(sin(t*1.78),cos(t*1.78)));
+    float ripple = sin(5.1*n.x+t*1.4)*cos(4.6*n.y-t*1.1);
+    float edge = 1.0 + (0.040*roll + 0.037*wave + 0.018*ripple)*(1.0+0.62*uEnergy);
     float d = r/edge;
-    if (d > 1.01) {
+    if (d > 1.17) {
         fragColor = vec4(0.0);
+        return;
+    }
+    float feather = 0.024 + 0.012*uEnergy;
+    float body = 1.0-smoothstep(1.0-feather,1.0+feather,d);
+    float aura = 1.0-smoothstep(0.985,1.165,d);
+    vec3 halo = vec3(0.27,0.59,1.0)*aura*aura*(0.34+0.26*uEnergy);
+    if (d >= 1.04) {
+        fragColor = vec4(halo,halo.b);
         return;
     }
     float z = sqrt(max(0.0,1.0-d*d));
     vec2 q = p / (0.62 + 0.38*z);
-    float drift = t*0.14;
+    // The two cloud layers curl in opposite directions.
+    float tilt = 0.30*sin(t*0.86) + 0.15*sin(t*1.5)*uEnergy;
+    q = vec2(q.x*cos(tilt)-q.y*sin(tilt),q.y*cos(tilt)+q.x*sin(tilt));
+    float drift = t*0.23;
     float turbulence = billows(1.95*q + vec2(-drift,0.28*sin(t*0.61)));
-    float swell = 0.17*sin(3.3*q.x + t*0.82) + 0.13*cos(2.5*q.x - t*0.74);
+    float swell = 0.20*sin(3.3*q.x + t*1.17) + 0.15*cos(2.5*q.x - t*0.94);
     float h = q.y + swell + (turbulence-0.5)*(0.91+uEnergy*0.51);
     vec2 uv = vec2(q.x - drift, h*1.25);
     float nearCloud = billows(uv*3.3 + vec2(0.0,t*0.12));
@@ -62,10 +80,12 @@ void main() {
     vec3 cloud = mix(pearl,vec3(0.16,0.51,1.0),smoothstep(0.01,0.46,crest));
     cloud = mix(cloud,vec3(0.055,0.22,0.81),smoothstep(0.37,0.94,mist));
     vec3 color = mix(sky,cloud,smoothstep(-0.10,0.035,crest));
-    float light = max(0.0,1.0-length(p-vec2(0.69,-0.48))*1.03);
-    color = mix(color,vec3(1.0,0.74,0.36),light*light*(0.92 + uFocus*0.26));
-    color += vec3(0.09,0.095,0.11)*smoothstep(0.62,1.0,d);
-    color += vec3(0.24,0.36,0.46)*pow(d,22.0);
-    float alpha = 1.0-smoothstep(0.986,1.005,d);
-    fragColor = vec4(min(color,vec3(1.0))*alpha,alpha);
+    vec2 sun = vec2(0.57+0.17*cos(t*0.89),-0.44+0.22*sin(t*0.89));
+    float light = max(0.0,1.0-length(p-sun)*1.04);
+    color = mix(color,vec3(1.0,0.74,0.36),light*light*(0.94+uFocus*0.24));
+    float glint = 0.5 + 0.5*dot(n,vec2(cos(t*1.36),sin(t*1.36)));
+    float rim = smoothstep(0.79,1.01,d);
+    color = mix(color,pearl,rim*rim*(0.34+0.54*glint));
+    float alpha = body + (1.0-body)*halo.b;
+    fragColor = vec4(mix(halo,min(color,vec3(1.0)),body),alpha);
 }
