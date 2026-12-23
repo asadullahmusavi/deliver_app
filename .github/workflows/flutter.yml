@@ -24,57 +24,10 @@ jobs:
           node-version: '24'
       - run: node --test worker/index.test.mjs
       - run: dart run tool/export_prompt.dart --check
-      - run: |
-          dart format $(git ls-files 'lib/features/new_shipment/presentation/*guide.dart' 'lib/features/new_shipment/presentation/*tour.dart' 'lib/features/new_shipment/presentation/demo_planner.dart' 'lib/features/new_shipment/presentation/carrier_panel.dart' 'lib/features/engagement/presentation/shipment_actions.dart' 'test/shipping_tour_test.dart')
-          git diff -- lib test | gzip | base64 | sed 's/^/FMT=/'
       - run: flutter analyze
-      - run: flutter test test/shipping_tour_test.dart -r expanded
-        if: always()
+      - run: flutter test
+        if: success() || failure()
       - run: flutter build web --release --no-wasm-dry-run
-        if: always()
-      - run: |
-          npm install --no-save --ignore-scripts puppeteer-core@24
-          python3 -m http.server 8686 --directory build/web >/tmp/http.log 2>&1 &
-          node <<'JS'
-          const p = require('puppeteer-core');
-          const wait = ms=>new Promise(r=>setTimeout(r,ms));
-          (async()=>{
-            const browser=await p.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader']});
-            try{
-              const page=await browser.newPage();
-              page.on('pageerror',e=>console.log(String(e).slice(0,150)));
-              async function shot(key) {
-                await wait(700);
-                const data=await page.screenshot({type:'jpeg',quality:73,encoding:'base64'});
-                for(const line of data.match(/.{1,2500}/g))console.log('VIEW'+key+'='+line);
-              }
-              await page.setViewport({width:390,height:812});
-              await page.goto('http://localhost:8686');
-              await wait(4000);
-              await page.evaluate(()=>document.querySelector('flt-semantics-placeholder')?.click());
-              await wait(800);
-              const hit=async name=>{
-                const xy=await page.evaluate(name=>{
-                  const el=[...document.querySelectorAll('flt-semantics')].reverse().find(e=>(e.getAttribute('aria-label')||e.innerText||'').includes(name));
-                  if(!el)return;
-                  const box=el.getBoundingClientRect();return [box.x+box.width/2,box.y+box.height/2]
-                },name);
-                console.log('QA_'+name,xy);
-                if(xy)await page.mouse.click(...xy);
-              };
-              await shot('home');
-              await page.mouse.click(251,438);
-              await shot('one');
-              await hit('Next');
-              await shot('two');
-              await page.setViewport({width:1366,height:820});
-              await shot('desktop');
-              await hit('Next');
-              await shot('three');
-              await hit('Next');
-              await shot('four');
-              await hit('Got it');await wait(900);await page.mouse.move(1110,540);await page.mouse.wheel({deltaY:710});await shot('guide');
-            }finally{await browser.close()}
-          })()
-          JS
-        if: always()
+        if: success() || failure()
+      - run: flutter build apk --debug
+        if: success() || failure()
