@@ -19,7 +19,8 @@ Future<void> showShippingTour(BuildContext context, AppLocaleController loc,
     context: context,
     barrierColor: Colors.transparent,
     transitionDuration: MediaQuery.disableAnimationsOf(context)
-        ? Duration.zero : const Duration(milliseconds: 160),
+        ? Duration.zero
+        : const Duration(milliseconds: 160),
     pageBuilder: (_, animation, secondary) => _Tour(loc, targets, showExample),
   );
 }
@@ -85,13 +86,15 @@ class _TourState extends State<_Tour> {
     final area = _cardArea(safe, hole);
     return Stack(fit: StackFit.expand, children: [
       CustomPaint(painter: _Spotlight(hole)),
-      Positioned.fromRect(rect: area, child: Align(
-        alignment: Alignment.center,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: _StepCard(widget.loc, step, next),
-        ),
-      )),
+      Positioned.fromRect(
+          rect: area,
+          child: Align(
+            alignment: Alignment.center,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: _StepCard(widget.loc, step, next),
+            ),
+          )),
     ]);
   }
 }
@@ -121,12 +124,19 @@ class _Spotlight extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final mask = Path()..fillType = PathFillType.evenOdd..addRect(Offset.zero & size);
+    final mask = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size);
     final rect = hole;
     if (rect != null && !rect.isEmpty) {
       final cutout = RRect.fromRectAndRadius(rect, const Radius.circular(20));
       mask.addRRect(cutout);
-      canvas.drawRRect(cutout, Paint()..color = PortalStyle.gold..style = PaintingStyle.stroke..strokeWidth = 4);
+      canvas.drawRRect(
+          cutout,
+          Paint()
+            ..color = PortalStyle.gold
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 4);
     }
     canvas.drawPath(mask, Paint()..color = const Color(0xAD09122C));
   }
@@ -154,34 +164,70 @@ class _StepCard extends StatelessWidget {
       child: SingleChildScrollView(
         key: ValueKey(step),
         padding: const EdgeInsets.all(18),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Semantics(liveRegion: true, header: true, child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr('guide_progress', params: {'n': '${step.index + 1}', 'total': '${ShippingStep.values.length}'}),
-                style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFF985000), fontSize: 13)),
-              const SizedBox(height: 4),
-              Text(tr('tour_${step.name}_title'), style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 19)),
-              const SizedBox(height: 6),
-              Text(tr('tour_${step.name}_body'), style: const TextStyle(fontSize: 15, height: 1.5, color: Color(0xFF45536F))),
-            ])),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Semantics(
+              liveRegion: true,
+              header: true,
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        tr('guide_progress', params: {
+                          'n': '${step.index + 1}',
+                          'total': '${ShippingStep.values.length}'
+                        }),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF985000),
+                            fontSize: 13)),
+                    const SizedBox(height: 4),
+                    Text(tr('tour_${step.name}_title'),
+                        style: const TextStyle(
+                            fontWeight: FontWeight.w900, fontSize: 19)),
+                    const SizedBox(height: 6),
+                    Text(tr('tour_${step.name}_body'),
+                        style: const TextStyle(
+                            fontSize: 15,
+                            height: 1.5,
+                            color: Color(0xFF45536F))),
+                  ])),
           const SizedBox(height: 16),
-          Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 10, children: [
-            Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
-              for (final item in ShippingStep.values)
-                AnimatedContainer(
-                  duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 160),
-                  height: 8, width: item == step ? 21 : 8,
-                  decoration: BoxDecoration(color: item == step ? PortalStyle.gold : PortalStyle.line, borderRadius: BorderRadius.circular(6))),
-            ]),
-            Wrap(spacing: 8, children: [
-              if (!last) TextButton(
-                style: TextButton.styleFrom(backgroundColor: PortalStyle.mist, foregroundColor: PortalStyle.muted),
-                onPressed: () => Navigator.pop(context), child: Text(tr('guide_skip'))),
-              FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: PortalStyle.ink),
-                onPressed: next, child: Text(tr(last ? 'guide_done' : 'guide_next'))),
-            ]),
-          ]),
+          Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 10,
+              children: [
+                Row(mainAxisSize: MainAxisSize.min, spacing: 5, children: [
+                  for (final item in ShippingStep.values)
+                    AnimatedContainer(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 160),
+                        height: 8,
+                        width: item == step ? 21 : 8,
+                        decoration: BoxDecoration(
+                            color: item == step
+                                ? PortalStyle.gold
+                                : PortalStyle.line,
+                            borderRadius: BorderRadius.circular(6))),
+                ]),
+                Wrap(spacing: 8, children: [
+                  if (!last)
+                    TextButton(
+                        style: TextButton.styleFrom(
+                            backgroundColor: PortalStyle.mist,
+                            foregroundColor: PortalStyle.muted),
+                        onPressed: () => Navigator.pop(context),
+                        child: Text(tr('guide_skip'))),
+                  FilledButton(
+                      style: FilledButton.styleFrom(
+                          backgroundColor: PortalStyle.ink),
+                      onPressed: next,
+                      child: Text(tr(last ? 'guide_done' : 'guide_next'))),
+                ]),
+              ]),
         ]),
       ),
     );

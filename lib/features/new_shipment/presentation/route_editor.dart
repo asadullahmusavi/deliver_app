@@ -17,6 +17,8 @@ class RouteEditor extends StatelessWidget {
       required this.add,
       required this.remove,
       required this.choose,
+      this.stopsKey,
+      this.addKey,
       super.key});
   final Key? stopsKey, addKey;
   final AppLocaleController loc;

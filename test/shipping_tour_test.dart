@@ -12,18 +12,27 @@ class _UnusedRepository extends Fake implements ShipmentsRepository {}
 
 void main() {
   for (final code in ['en', 'ar']) {
-    testWidgets('Shipment tour protects drafts and supports skip and replay in $code', (tester) async {
+    testWidgets(
+        'Shipment tour protects drafts and supports skip and replay in $code',
+        (tester) async {
       final loc = AppLocaleController();
       await tester.runAsync(() => loc.load(Locale(code)));
       final tr = loc.tr;
       tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = code == 'en' ? const Size(1440, 820) : const Size(360, 740);
+      tester.view.physicalSize =
+          code == 'en' ? const Size(1440, 820) : const Size(360, 740);
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MaterialApp(
-        theme: AppTheme.light(),
-        builder: (context, child) => Directionality(textDirection: loc.textDirection,
-          child: MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!)),
-        home: Scaffold(body: DemoPlanner(loc, _UnusedRepository(), openBranches: () {}, openAi: () {}))));
+          theme: AppTheme.light(),
+          builder: (context, child) => Directionality(
+              textDirection: loc.textDirection,
+              child: MediaQuery(
+                  data:
+                      MediaQuery.of(context).copyWith(disableAnimations: true),
+                  child: child!)),
+          home: Scaffold(
+              body: DemoPlanner(loc, _UnusedRepository(),
+                  openBranches: () {}, openAi: () {}))));
       await tester.pumpAndSettle();
       final draft = tester.widget<RouteEditor>(find.byType(RouteEditor)).basket;
       draft.current.recipient = 'Ali';
@@ -34,6 +43,7 @@ void main() {
         await tester.tap(button);
         await tester.pumpAndSettle();
       }
+
       await press('guide_start');
       expect(find.text(tr('tour_location_title')), findsOneWidget);
       await press('guide_next');
@@ -45,7 +55,8 @@ void main() {
       await press('guide_next');
       expect(find.text(tr('tour_multiple_title')), findsOneWidget);
       await press('guide_done');
-      expect(tester.widget<RouteEditor>(find.byType(RouteEditor)).basket, same(draft));
+      expect(tester.widget<RouteEditor>(find.byType(RouteEditor)).basket,
+          same(draft));
       expect(draft.current.recipient, 'Ali');
       expect(draft.current.destination, isNull);
       expect(find.byType(CarrierPanel), findsNothing);

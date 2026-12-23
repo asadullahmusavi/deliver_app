@@ -68,7 +68,8 @@ class _DemoPlannerState extends State<DemoPlanner> {
         });
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && panel.hasClients) {
-            panel.jumpTo(offset.clamp(0.0, panel.position.maxScrollExtent).toDouble());
+            panel.jumpTo(
+                offset.clamp(0.0, panel.position.maxScrollExtent).toDouble());
           }
         });
       }
@@ -209,7 +210,8 @@ class _DemoPlannerState extends State<DemoPlanner> {
     final footer = point == null
         ? null
         : ReviewBar(widget.loc, basket,
-            basket.orders.any((o) => o.destination == from), review, actionKey: targets[ShippingStep.review]);
+            basket.orders.any((o) => o.destination == from), review,
+            actionKey: targets[ShippingStep.review]);
     return PlannerLayout(
       promo: !touring && point == null && !movingOrigin
           ? ShipmentAnnouncements(widget.loc, openAnnouncement)
@@ -260,7 +262,8 @@ class _DemoPlannerState extends State<DemoPlanner> {
                         letterSpacing: -.4))),
             IconButton(
                 tooltip: tr('guide_title'),
-                icon: const Icon(Icons.help_outline_rounded, color: PortalStyle.blue),
+                icon: const Icon(Icons.help_outline_rounded,
+                    color: PortalStyle.blue),
                 onPressed: startTour),
             if (!wide)
               TextButton.icon(
@@ -301,7 +304,8 @@ class _DemoPlannerState extends State<DemoPlanner> {
                       }
                     }),
                 (carrier) => setState(() => order.carrier = carrier),
-                key: offers, selectedKey: targets[ShippingStep.courier]),
+                key: offers,
+                selectedKey: targets[ShippingStep.courier]),
           if (inlineFooter && footer != null) footer,
           if (!wide) ...[
             const SizedBox(height: 18),
@@ -309,7 +313,8 @@ class _DemoPlannerState extends State<DemoPlanner> {
           ],
           RewardsCard(widget.loc),
           if (guideVisible)
-            ShippingGuide(widget.loc, start: startTour,
+            ShippingGuide(widget.loc,
+                start: startTour,
                 dismiss: () => setState(() => guideVisible = false)),
           ShipmentActions(widget.loc, ratingOnly: true),
           const SizedBox(height: 12),
