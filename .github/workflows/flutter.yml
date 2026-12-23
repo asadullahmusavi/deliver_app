@@ -53,7 +53,7 @@ jobs:
               await shot('initial');
               await page.mouse.click(297,110);
               await shot('ar');
-              await page.mouse.click(183,624);
+              await page.mouse.click(183,598);
               await shot('signup');
             }finally{await browser.close()}
           })();

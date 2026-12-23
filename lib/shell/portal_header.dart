@@ -71,7 +71,11 @@ class PortalHeader extends StatelessWidget {
                       if (dark) ...[
                         const MasarOrb(size: 34),
                         const SizedBox(width: 7),
-                        Text(tr('ai_title'), style: TextStyle(fontWeight: FontWeight.w900,fontSize:18,color:color)),
+                        Text(tr('ai_title'),
+                            style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 18,
+                                color: color)),
                       ] else
                         PortalWordmark(loc),
                       if (AppEnv.demo) ...[

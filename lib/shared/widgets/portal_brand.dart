@@ -9,13 +9,26 @@ class PortalWordmark extends StatelessWidget {
   final AppLocaleController loc;
 
   @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-    const Icon(Icons.layers_rounded, color: PortalStyle.blue, size:25),
-    const SizedBox(width:7),
-    Text(loc.tr('app_name'),style:const TextStyle(fontWeight:FontWeight.w900,fontSize:18,color:PortalStyle.ink)),
-    Container(width:1,height:18,margin:const EdgeInsets.symmetric(horizontal:10),color:PortalStyle.line),
-    Text(loc.tr('sub_brand'),style:const TextStyle(fontSize:15,fontWeight:FontWeight.w800,color:PortalStyle.ink)),
-  ]);
+  Widget build(BuildContext context) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.layers_rounded, color: PortalStyle.blue, size: 25),
+        const SizedBox(width: 7),
+        Text(loc.tr('app_name'),
+            style: const TextStyle(
+                fontWeight: FontWeight.w900,
+                fontSize: 18,
+                color: PortalStyle.ink)),
+        Container(
+            width: 1,
+            height: 18,
+            margin: const EdgeInsets.symmetric(horizontal: 10),
+            color: PortalStyle.line),
+        Text(loc.tr('sub_brand'),
+            style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: PortalStyle.ink)),
+      ]);
 }
 
 class MasarOrb extends StatelessWidget {
