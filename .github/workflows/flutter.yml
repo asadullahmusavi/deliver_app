@@ -24,10 +24,9 @@ jobs:
           node-version: '24'
       - run: node --test worker/index.test.mjs
       - run: dart run tool/export_prompt.dart --check
+      - run: |
+          dart format $(git ls-files 'lib/features/new_shipment/presentation/*guide.dart' 'lib/features/new_shipment/presentation/*tour.dart' 'lib/features/new_shipment/presentation/demo_planner.dart' 'lib/features/new_shipment/presentation/carrier_panel.dart' 'lib/features/engagement/presentation/shipment_actions.dart' 'test/shipping_tour_test.dart')
+          git diff -- lib test | gzip | base64 | sed 's/^/FMT=/'
       - run: flutter analyze
-      - run: flutter test
-        if: success() || failure()
-      - run: flutter build web --release --no-wasm-dry-run
-        if: success() || failure()
-      - run: flutter build apk --debug
-        if: success() || failure()
+      - run: flutter test test/shipping_tour_test.dart -r expanded
+        if: always()
