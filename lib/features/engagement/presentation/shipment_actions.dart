@@ -6,7 +6,8 @@ import 'merchant_signup.dart';
 import 'rating_dialog.dart';
 
 class ShipmentActions extends StatefulWidget {
-  const ShipmentActions(this.loc, {super.key});
+  const ShipmentActions(this.loc, {this.ratingOnly = false, super.key});
+  final bool ratingOnly;
   final AppLocaleController loc;
   @override
   State<ShipmentActions> createState() => _ShipmentActionsState();
@@ -31,8 +32,8 @@ class _ShipmentActionsState extends State<ShipmentActions>
   Widget build(BuildContext context) {
     super.build(context);
     final tr = widget.loc.tr;
-    Widget banner(
-            IconData icon, String title, String action, VoidCallback tap) =>
+    Widget banner(IconData icon, String title, String action, VoidCallback tap,
+            {String? detail}) =>
         Container(
             decoration: BoxDecoration(
                 gradient: PortalStyle.navy,
@@ -42,9 +43,17 @@ class _ShipmentActionsState extends State<ShipmentActions>
               Icon(icon, color: PortalStyle.gold),
               const SizedBox(width: 10),
               Expanded(
-                  child: Text(title,
-                      style: const TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.w700))),
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                    Text(title,
+                        style: const TextStyle(
+                            color: Colors.white, fontWeight: FontWeight.w800)),
+                    if (detail != null)
+                      Text(detail,
+                          style: const TextStyle(
+                              color: Colors.white70, fontSize: 12)),
+                  ])),
               const SizedBox(width: 8),
               FilledButton(
                   style: FilledButton.styleFrom(
@@ -57,15 +66,18 @@ class _ShipmentActionsState extends State<ShipmentActions>
     return Padding(
         padding: const EdgeInsets.only(top: 14),
         child: LayoutBuilder(builder: (context, c) {
-          final width = c.maxWidth >= 740 ? (c.maxWidth - 12) / 2 : c.maxWidth;
+          final width = !widget.ratingOnly && c.maxWidth >= 740
+              ? (c.maxWidth - 12) / 2
+              : c.maxWidth;
           return Wrap(spacing: 12, runSpacing: 12, children: [
-            SizedBox(
-                width: width,
-                child: banner(
-                    Icons.storefront_outlined,
-                    tr('cod_banner_title'),
-                    tr('sign_up'),
-                    () => showMerchantSignup(context, widget.loc))),
+            if (!widget.ratingOnly)
+              SizedBox(
+                  width: width,
+                  child: banner(
+                      Icons.storefront_outlined,
+                      tr('cod_banner_title'),
+                      tr('sign_up'),
+                      () => showMerchantSignup(context, widget.loc))),
             SizedBox(
                 width: width,
                 child: banner(
@@ -74,7 +86,9 @@ class _ShipmentActionsState extends State<ShipmentActions>
                         ? tr('rate_experience_title')
                         : tr('star_score', params: {'n': '$score'}),
                     tr('rate_now'),
-                    rate))
+                    rate,
+                    detail:
+                        widget.ratingOnly ? tr('rate_experience_sub') : null))
           ]);
         }));
   }

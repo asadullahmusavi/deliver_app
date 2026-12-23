@@ -7,7 +7,8 @@ import '../domain/order_draft.dart';
 
 class CarrierPanel extends StatelessWidget {
   const CarrierPanel(this.loc, this.order, this.changeMethod, this.select,
-      {super.key});
+      {this.selectedKey, super.key});
+  final Key? selectedKey;
   final AppLocaleController loc;
   final OrderDraft order;
   final ValueChanged<bool> changeMethod;
@@ -60,6 +61,7 @@ class CarrierPanel extends StatelessWidget {
         Padding(
             padding: const EdgeInsets.only(top: 10),
             child: Material(
+              key: option.carrier == order.carrier ? selectedKey : null,
               color: option.carrier == order.carrier
                   ? const Color(0xFFF1F6FF)
                   : Colors.white,
@@ -123,7 +125,8 @@ class CarrierPanel extends StatelessWidget {
 
 class ReviewBar extends StatelessWidget {
   const ReviewBar(this.loc, this.basket, this.sameStop, this.review,
-      {super.key});
+      {this.actionKey, super.key});
+  final Key? actionKey;
   final AppLocaleController loc;
   final DemoBasket basket;
   final bool sameStop;
@@ -156,6 +159,7 @@ class ReviewBar extends StatelessWidget {
         const SizedBox(width: 8),
         Flexible(
             child: FilledButton(
+                key: actionKey,
                 onPressed: valid ? review : null,
                 style: FilledButton.styleFrom(
                     backgroundColor: PortalStyle.ink,

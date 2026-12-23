@@ -17,7 +17,10 @@ class RouteEditor extends StatelessWidget {
       required this.add,
       required this.remove,
       required this.choose,
+      this.stopsKey,
+      this.addKey,
       super.key});
+  final Key? stopsKey, addKey;
   final AppLocaleController loc;
   final String pickup;
   final DemoBasket basket;
@@ -35,6 +38,7 @@ class RouteEditor extends StatelessWidget {
     final order = basket.current;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
+        key: stopsKey,
         decoration: BoxDecoration(
             color: PortalStyle.mist, borderRadius: BorderRadius.circular(19)),
         child: Stack(children: [
@@ -109,6 +113,7 @@ class RouteEditor extends StatelessWidget {
             ]),
           ),
         TextButton.icon(
+            key: addKey,
             onPressed: add,
             icon: const Icon(Icons.add, size: 17),
             label: Text(tr('add_order').replaceAll('+', '').trim()),

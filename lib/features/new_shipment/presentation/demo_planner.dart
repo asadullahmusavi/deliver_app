@@ -6,6 +6,7 @@ import '../../../core/theme/portal_style.dart';
 import '../../../shared/widgets/oman_route_map.dart';
 import '../../../shared/widgets/portal_brand.dart';
 import '../../engagement/presentation/merchant_signup.dart';
+import '../../engagement/presentation/shipment_actions.dart';
 import '../../shipments/domain/shipments_repository.dart';
 import '../../shipments/presentation/tracking_field.dart';
 import '../domain/order_draft.dart';
@@ -16,6 +17,8 @@ import 'place_picker.dart';
 import 'planner_layout.dart';
 import 'route_editor.dart';
 import 'shipment_announcements.dart';
+import 'shipping_guide.dart';
+import 'shipping_tour.dart';
 
 class DemoPlanner extends StatefulWidget {
   const DemoPlanner(this.loc, this.repository,
@@ -29,7 +32,50 @@ class DemoPlanner extends StatefulWidget {
 }
 
 class _DemoPlannerState extends State<DemoPlanner> {
-  final basket = DemoBasket();
+  final draft = DemoBasket();
+  final targets = ShippingTargets();
+  DemoBasket? example;
+  DemoBasket get basket => example ?? draft;
+  bool guideVisible = true;
+
+  Future<void> startTour() async {
+    if (example != null) return;
+    FocusScope.of(context).unfocus();
+    final offset = panel.hasClients ? panel.offset : 0.0;
+    final wasExpanded = expanded;
+    final wasMoving = movingOrigin;
+    setState(() {
+      example = DemoBasket();
+      expanded = true;
+      movingOrigin = false;
+    });
+    try {
+      await showShippingTour(context, widget.loc, targets, () {
+        if (!mounted) return;
+        setState(() {
+          example!.current
+            ..address = widget.loc.tr('qurum')
+            ..destination = const LatLng(23.613, 58.484)
+            ..pickup = true;
+        });
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          example = null;
+          expanded = wasExpanded;
+          movingOrigin = wasMoving;
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && panel.hasClients) {
+            panel.jumpTo(
+                offset.clamp(0.0, panel.position.maxScrollExtent).toDouble());
+          }
+        });
+      }
+    }
+  }
+
   LatLng origin = const LatLng(23.556, 58.405);
   String? pickup;
   bool movingOrigin = false;
@@ -158,13 +204,16 @@ class _DemoPlannerState extends State<DemoPlanner> {
     final order = basket.current;
     final point = order.destination;
     final wide = PortalStyle.sidePanel(MediaQuery.sizeOf(context));
-    final pickupName = pickup ?? tr('home_bawshar');
+    final touring = example != null;
+    final from = touring ? const LatLng(23.556, 58.405) : origin;
+    final pickupName = (touring ? null : pickup) ?? tr('home_bawshar');
     final footer = point == null
         ? null
         : ReviewBar(widget.loc, basket,
-            basket.orders.any((o) => o.destination == origin), review);
+            basket.orders.any((o) => o.destination == from), review,
+            actionKey: targets[ShippingStep.review]);
     return PlannerLayout(
-      promo: point == null && !movingOrigin
+      promo: !touring && point == null && !movingOrigin
           ? ShipmentAnnouncements(widget.loc, openAnnouncement)
           : null,
       expanded: expanded,
@@ -172,8 +221,8 @@ class _DemoPlannerState extends State<DemoPlanner> {
       footer: footer,
       map: (insets) => OmanRouteMap(
         insets: insets,
-        fromPoint: origin,
-        toPoint: point ?? origin,
+        fromPoint: from,
+        toPoint: point ?? from,
         hasDestination: point != null,
         selectionMode: movingOrigin ? 'from' : 'to',
         selectedPinId: movingOrigin ? 'from' : 'to',
@@ -211,6 +260,11 @@ class _DemoPlannerState extends State<DemoPlanner> {
                         fontSize: 21,
                         fontWeight: FontWeight.w900,
                         letterSpacing: -.4))),
+            IconButton(
+                tooltip: tr('guide_title'),
+                icon: const Icon(Icons.help_outline_rounded,
+                    color: PortalStyle.blue),
+                onPressed: startTour),
             if (!wide)
               TextButton.icon(
                   onPressed: () => setState(() => expanded = !expanded),
@@ -220,6 +274,8 @@ class _DemoPlannerState extends State<DemoPlanner> {
           ]),
           SizedBox(height: wide ? 12 : 6),
           RouteEditor(
+            stopsKey: targets[ShippingStep.location],
+            addKey: targets[ShippingStep.multiple],
             loc: widget.loc,
             pickup: pickupName,
             basket: basket,
@@ -248,13 +304,20 @@ class _DemoPlannerState extends State<DemoPlanner> {
                       }
                     }),
                 (carrier) => setState(() => order.carrier = carrier),
-                key: offers),
+                key: offers,
+                selectedKey: targets[ShippingStep.courier]),
           if (inlineFooter && footer != null) footer,
           if (!wide) ...[
             const SizedBox(height: 18),
             TrackingField(repository: widget.repository, loc: widget.loc),
           ],
           RewardsCard(widget.loc),
+          if (guideVisible)
+            ShippingGuide(widget.loc,
+                start: startTour,
+                dismiss: () => setState(() => guideVisible = false)),
+          ShipmentActions(widget.loc, ratingOnly: true),
+          const SizedBox(height: 12),
           if (!wide) _DonationBanner(widget.loc),
           const SizedBox(height: 8),
           Text(tr('map_help'),
