@@ -9,20 +9,22 @@ class ChatController extends ChangeNotifier {
   List<ChatTurn> get turns => List.unmodifiable(_turns);
   String? pending;
   bool _pendingArabic = false;
+  bool _pendingVoice = false;
   ChatProblem? problem;
   bool _disposed = false;
   bool get configured => _api.configured;
   bool get busy => pending != null && problem == null;
 
-  Future<void> send(String text, {required bool arabic}) async {
+  Future<void> send(String text, {required bool arabic, bool voice = false}) async {
     final prompt = text.trim();
     if (busy || prompt.isEmpty || _disposed) return;
     problem = null;
     pending = prompt;
     _pendingArabic = arabic;
+    _pendingVoice = voice;
     notifyListeners();
     try {
-      final answer = await _api.reply(prompt, _turns, arabic: arabic);
+      final answer = await _api.reply(prompt, _turns, arabic: arabic, voice: voice);
       if (_disposed) return;
       _turns.add(ChatTurn(prompt, answer));
       if (_turns.length > 20) _turns.removeAt(0);
@@ -38,7 +40,7 @@ class ChatController extends ChangeNotifier {
   Future<void> retry() async {
     final prompt = pending;
     if (prompt != null && problem != null) {
-      await send(prompt, arabic: _pendingArabic);
+      await send(prompt, arabic: _pendingArabic, voice: _pendingVoice);
     }
   }
 

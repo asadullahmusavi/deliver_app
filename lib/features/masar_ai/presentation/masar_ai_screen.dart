@@ -147,7 +147,8 @@ class _MasarAiScreenState extends State<MasarAiScreen>
         builder: (_) => VoicePage(widget.loc, session)));
     if (!mounted) return;
     // Interrupted speech is still recoverable without overwriting a typed draft.
-    setState(() => mic.history.addAll(session.mic.history));
+    mic.history.addAll(session.mic.history);
+    mic.selectLanguage(session.arabic);
     if (assistant.problem != null && input.text.isEmpty) {
       input.text = assistant.pending ?? '';
     }
@@ -230,7 +231,7 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                         child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 420),
                             child: Text(
-                                tr(mic.active ? 'voice_review' : 'ai_intro'),
+                                tr(mic.active ? 'voice_review' : assistant?.configured == true ? 'live_intro' : 'ai_intro'),
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                     color: Color(0xFFC3CFE8),

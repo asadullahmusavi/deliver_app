@@ -42,7 +42,7 @@ class CloudChat {
   }
 
   Future<String> reply(String prompt, List<ChatTurn> history,
-      {required bool arabic}) async {
+      {required bool arabic, bool voice = false}) async {
     if (!configured) throw ChatProblem.setup;
     final endpoint = _endpoint!;
     if (prompt.trim().isEmpty || prompt.length > maxInput) {
@@ -53,6 +53,7 @@ class CloudChat {
       ..headers['Content-Type'] = 'application/json; charset=utf-8'
       ..bodyBytes = utf8.encode(jsonEncode({
         'prompt': prompt,
+        if (voice) 'mode': 'voice',
         'locale': arabic ? 'ar' : 'en',
         'history':
             history.skip(history.length > 3 ? history.length - 3 : 0).toList(),

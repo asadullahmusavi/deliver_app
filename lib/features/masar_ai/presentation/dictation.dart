@@ -19,6 +19,7 @@ class VoiceInput {
   final _meter = BrowserMeter();
   ValueChanged<double>? onLevel;
   VoidCallback? onSegment;
+  VoidCallback? onFinal;
   VoidCallback? onDone;
   VoidCallback? onListening;
 
@@ -57,6 +58,7 @@ class VoiceInput {
 
   Future<void> listen(String locale, ValueChanged<String> update) async {
     final commit = onSegment;
+    final finalized = onFinal;
     await _speech.listen(
       listenOptions: SpeechListenOptions(
         localeId: locale,
@@ -70,6 +72,11 @@ class VoiceInput {
                 'نزوى',
                 'صحار',
                 'القرم',
+                'صور',
+                'العامرات',
+                'المعبيلة',
+                'الاستلام من الفرع',
+                'التوصيل للمنزل',
                 'الدفع عند الاستلام',
                 'ريال عماني'
               ]
@@ -81,6 +88,11 @@ class VoiceInput {
                 'Nizwa',
                 'Sohar',
                 'Al Qurum',
+                'Sur',
+                'Al Amerat',
+                'Al Maabilah',
+                'branch pickup',
+                'home delivery',
                 'Omani rials'
               ],
         cancelOnError: true,
@@ -93,6 +105,7 @@ class VoiceInput {
       onResult: (result) {
         if (result.recognizedWords.trim().isEmpty) return;
         update(result.recognizedWords);
+        if (result.finalResult) finalized?.call();
         if (result.resultTypeValue == ResultType.intermediate) commit?.call();
       },
     );
@@ -278,6 +291,14 @@ class Dictation extends ChangeNotifier {
     }
 
     voice.onDone = complete;
+    // Some engines deliver the corrected final transcript immediately but
+    // delay the done event. Only shorten the wait after an explicit stop.
+    voice.onFinal = () {
+      if (turn == _turn && conversation && state == MicState.stopping) {
+        _timeout?.cancel();
+        _timeout = Timer(const Duration(milliseconds: 280), complete);
+      }
+    };
     voice.onError = (code) {
       if (turn != _turn) return;
       switch (code) {
@@ -326,7 +347,17 @@ class Dictation extends ChangeNotifier {
         // Some web engines stay open across sentence boundaries. A quiet
         // interval after a partial result ends only a hands-free turn.
         if (conversation && state == MicState.listening) {
-          _silence = Timer(const Duration(milliseconds: 1900), stop);
+          // Give the recognizer a little longer when speech is still loud.
+          // Bound the extension so background noise cannot keep a turn open.
+          _silence = Timer(const Duration(milliseconds: 1700), () {
+            if (turn != _turn) return;
+            final levelsNow = levels.value;
+            if (levelsNow.isNotEmpty && levelsNow.last > .45) {
+              _silence = Timer(const Duration(milliseconds: 900), stop);
+            } else {
+              stop();
+            }
+          });
         }
       });
     } catch (_) {
