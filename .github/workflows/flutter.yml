@@ -19,6 +19,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
+      - run: flutter test --dart-define=REGISTRATION_PATH=/register test/auth_test.dart
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
