@@ -302,11 +302,8 @@
   "live_handsfree": "Auto-send",
   "live_replay": "Replay last reply",
   "live_language": "Switch spoken language",
-  "live_you": "You",
   "live_again": "Keep talking",
   "live_discard": "Clear transcript",
-  "live_previous": "Last reply",
   "live_ready": "Tap the mic when you’re ready.",
-  "live_intro": "Speak with Masar or use the mic to dictate a message.",
-  "live_wait": "Still working on your reply…"
+  "live_intro": "Speak with Masar or use the mic to dictate a message."
 }

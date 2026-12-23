@@ -15,7 +15,8 @@ class ChatController extends ChangeNotifier {
   bool get configured => _api.configured;
   bool get busy => pending != null && problem == null;
 
-  Future<void> send(String text, {required bool arabic, bool voice = false}) async {
+  Future<void> send(String text,
+      {required bool arabic, bool voice = false}) async {
     final prompt = text.trim();
     if (busy || prompt.isEmpty || _disposed) return;
     problem = null;
@@ -24,7 +25,8 @@ class ChatController extends ChangeNotifier {
     _pendingVoice = voice;
     notifyListeners();
     try {
-      final answer = await _api.reply(prompt, _turns, arabic: arabic, voice: voice);
+      final answer =
+          await _api.reply(prompt, _turns, arabic: arabic, voice: voice);
       if (_disposed) return;
       _turns.add(ChatTurn(prompt, answer));
       if (_turns.length > 20) _turns.removeAt(0);

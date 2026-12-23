@@ -23,6 +23,7 @@ Pick English or العربية above the composer independently of the interface
 
 - **Auto-send** sends a turn after a pause. If the recognizer ends earlier, that also finishes the turn.
 - **Review first** holds the transcript until you choose Send. Tap Edit transcript to correct it, the microphone to append a phrase, or the trash icon to clear it. The earlier take stays available in voice drafts.
+- During a listening turn, say “Repeat that” or “أعد الرد” to hear the last answer again. Say “Stop listening” or “توقف عن الاستماع” to pause. These standalone commands stay out of the Worker request.
 - Replay reads the last reply without another model request, then pauses. Changing the spoken language also pauses. Tap the mic to resume with your existing words.
 - **CC** toggles captions. You can still review unsent text and read a reply if the speech voice is missing. Switching apps pauses voice mode. The red button returns to text chat.
 

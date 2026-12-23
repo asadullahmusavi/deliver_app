@@ -46,6 +46,14 @@ class VoiceSession extends ChangeNotifier {
   String draft = '';
   String lastReply = '';
 
+  VoicePhase phase = VoicePhase.paused;
+  String caption = '';
+  String? problem;
+  bool audioUnavailable = false;
+  int _generation = 0;
+  bool _closed = false;
+  bool _waitingForMic = false;
+  Timer? _nextTurn;
 
   void clearDraft() {
     if (phase != VoicePhase.paused || chat.busy) return;
@@ -84,26 +92,42 @@ class VoiceSession extends ChangeNotifier {
 
   Future<void> submit(String text) async {
     final words = text.trim();
-    if (_closed || chat.busy || mic.active || phase == VoicePhase.speaking || words.isEmpty ||
+    if (_closed ||
+        chat.busy ||
+        mic.active ||
+        phase == VoicePhase.speaking ||
+        words.isEmpty ||
         words.length > CloudChat.maxInput) {
       return;
     }
     _nextTurn?.cancel();
-    if (mic.history.isEmpty || mic.history.last != words) mic.history.add(words);
+    if (mic.history.isEmpty || mic.history.last != words) {
+      mic.history.add(words);
+    }
     problem = null;
     caption = words;
     draft = '';
+    // Match standalone commands only. A shipment containing these words
+    // must still reach the assistant intact.
+    final command = words.toLowerCase()
+        .replaceAll(RegExp(r'[\u064b-\u065f\u0640]'), '')
+        .replaceAll(RegExp('[أإآ]'), 'ا')
+        .replaceAll(RegExp(r'[.!?؟،,]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (const {'stop listening', 'pause voice chat', 'pause listening',
+        'توقف عن الاستماع', 'وقف الاستماع', 'اوقف الاستماع'}.contains(command)) {
+      caption = '';
+      pause();
+      return;
+    }
+    if (lastReply.isNotEmpty && const {'repeat that', 'say that again',
+        'please repeat', 'repeat please', 'اعد الرد', 'كرر الرد', 'عيد الكلام',
+        'عيد مرة ثانية', 'كرر كلامك'}.contains(command)) {
+      await replay();
+      return;
+    }
     await _send(words, ++_generation);
   }
-
-  VoicePhase phase = VoicePhase.paused;
-  String caption = '';
-  String? problem;
-  bool audioUnavailable = false;
-  int _generation = 0;
-  bool _closed = false;
-  bool _waitingForMic = false;
-  Timer? _nextTurn;
 
   bool _current(int id) => !_closed && _generation == id;
 

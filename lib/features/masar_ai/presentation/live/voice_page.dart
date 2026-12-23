@@ -51,7 +51,9 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
             radius: .85,
             colors: [Color(0xff122c5f), Color(0xff091634), PortalStyle.night]));
     final content = Column(children: [
-      ListenableBuilder(listenable: Listenable.merge([session,session.chat]), builder:(context,_)=>_header()),
+      ListenableBuilder(
+          listenable: Listenable.merge([session, session.chat]),
+          builder: (context, _) => _header()),
       Expanded(
           child: ListenableBuilder(
               listenable: Listenable.merge([session, session.chat]),
@@ -70,8 +72,10 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
                     child: SafeArea(
                         child: Center(
                             child: Container(
-                                constraints: const BoxConstraints(maxWidth: 720),
-                                padding: const EdgeInsets.symmetric(horizontal: 18),
+                                constraints:
+                                    const BoxConstraints(maxWidth: 720),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 18),
                                 child: content)))))));
   }
 
@@ -86,12 +90,13 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
               child: Text(tr('ai_title'),
                   style: const TextStyle(
                       fontSize: 19, fontWeight: FontWeight.w800))),
-          TextButton.icon(
-              onPressed:session.chat.busy?null:session.changeLanguage,
-              style:TextButton.styleFrom(foregroundColor:const Color(0xffc8ddff),backgroundColor:const Color(0x201b69f4)),
-              icon:const Icon(Icons.translate_rounded,size:17),
-              label:Text(session.arabic ? 'العربية' : 'English')),
-
+          Tooltip(message:tr('live_language'), child:TextButton.icon(
+              onPressed: session.chat.busy ? null : session.changeLanguage,
+              style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xffc8ddff),
+                  backgroundColor: const Color(0x201b69f4)),
+              icon: const Icon(Icons.translate_rounded, size: 17),
+              label: Text(session.arabic ? 'العربية' : 'English'))),
           const SizedBox(width: 8),
           IconButton(
               tooltip: tr(captions ? 'live_hide' : 'live_show'),
@@ -119,43 +124,75 @@ class _Stage extends StatelessWidget {
     final paused = phase == VoicePhase.paused;
     final listening = phase == VoicePhase.listening;
     final thinking = phase == VoicePhase.thinking || session.chat.busy;
-    final compact=MediaQuery.sizeOf(context).height<540;
-    final cloud=GestureDetector(
-      onTap:speaking || paused && !thinking?session.listen:listening?session.finishTurn:null,
-      child:ExcludeSemantics(child:AspectRatio(aspectRatio:1,child:VoiceCloud(session))));
-    final selector=Container(
-      padding:const EdgeInsets.all(4),
-      decoration:BoxDecoration(color:const Color(0xff0c1b3c),borderRadius:BorderRadius.circular(28),
-        border:Border.all(color:const Color(0xff243b64))),
-      child:Row(mainAxisSize:MainAxisSize.min,children:[
-        for(final review in [false,true])
-          Flexible(child:Semantics(selected:review==session.reviewFirst,
-            child:TextButton.icon(
-              style:TextButton.styleFrom(
-                minimumSize:const Size(116,42),
-                padding:const EdgeInsets.symmetric(horizontal:12),
-                backgroundColor:review==session.reviewFirst?const Color(0xff285ca9):Colors.transparent,
-                foregroundColor:review==session.reviewFirst?Colors.white:const Color(0xffadbfdf)),
-              onPressed:(){if(review!=session.reviewFirst)session.toggleReview();},
-              icon:Icon(review?Icons.edit_note_rounded:Icons.bolt_rounded,size:18),
-              label:Text(tr(review?'live_review':'live_handsfree'),style:const TextStyle(fontSize:13,fontWeight:FontWeight.w700)))))
-      ]));
-    final detail=VoiceCaptions(loc,session,captions);
-    final actions=VoiceActions(loc,session);
-    return LayoutBuilder(builder:(context,box){
-      if(compact && box.maxWidth>=504){
-        return Row(children:[
-          Expanded(flex:4,child:Center(child:cloud)),
-          Expanded(flex:6,child:Column(children:[selector,const SizedBox(height:10),Expanded(child:detail),actions])),
+    final compact = MediaQuery.sizeOf(context).height < 540;
+    final cloud = GestureDetector(
+        onTap: speaking || paused && !thinking
+            ? session.listen
+            : listening
+                ? session.finishTurn
+                : null,
+        child: ExcludeSemantics(
+            child: AspectRatio(aspectRatio: 1, child: VoiceCloud(session))));
+    final selector = Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+            color: const Color(0xff0c1b3c),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: const Color(0xff243b64))),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final review in [false, true])
+            Flexible(
+                child: Semantics(
+                    selected: review == session.reviewFirst,
+                    child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                            minimumSize: const Size(116, 42),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            backgroundColor: review == session.reviewFirst
+                                ? const Color(0xff285ca9)
+                                : Colors.transparent,
+                            foregroundColor: review == session.reviewFirst
+                                ? Colors.white
+                                : const Color(0xffadbfdf)),
+                        onPressed: () {
+                          if (review != session.reviewFirst) {
+                            session.toggleReview();
+                          }
+                        },
+                        icon: Icon(
+                            review
+                                ? Icons.edit_note_rounded
+                                : Icons.bolt_rounded,
+                            size: 18),
+                        label: Text(
+                            tr(review ? 'live_review' : 'live_handsfree'),
+                            style: const TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.w700)))))
+        ]));
+    final detail = VoiceCaptions(loc, session, captions);
+    final actions = VoiceActions(loc, session);
+    return LayoutBuilder(builder: (context, box) {
+      if (compact && box.maxWidth >= 504) {
+        return Row(children: [
+          Expanded(flex: 4, child: Center(child: cloud)),
+          Expanded(
+              flex: 6,
+              child: Column(children: [
+                selector,
+                const SizedBox(height: 10),
+                Expanded(child: detail),
+                actions
+              ])),
         ]);
       }
-      final extent=(box.maxHeight*.48).clamp(0.0,388.0).toDouble();
-      return Column(children:[
+      final extent = (box.maxHeight * .48).clamp(0.0, 388.0).toDouble();
+      return Column(children: [
         selector,
-        if(box.maxHeight>320)SizedBox(height:extent,child:Center(child:cloud)),
-        Expanded(child:detail),
+        if (box.maxHeight > 320)
+          SizedBox(height: extent, child: Center(child: cloud)),
+        Expanded(child: detail),
         actions,
-        if(!compact)const SizedBox(height:10),
+        if (!compact) const SizedBox(height: 10),
       ]);
     });
   }

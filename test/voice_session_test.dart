@@ -177,7 +177,8 @@ void main() {
     expect(session.mic.active, isFalse);
   });
 
-  testWidgets('Review mode holds a correction until explicit submission', (tester)async{
+  testWidgets('Review mode holds a correction until explicit submission',
+      (tester) async {
     start();
     session.toggleReview();
     await session.listen();
@@ -185,61 +186,90 @@ void main() {
     session.finishTurn();
     await tester.pump();
     expect(session.phase, VoicePhase.paused);
-    expect(session.draft,'To Sohar');
-    expect(requests,isEmpty);
+    expect(session.draft, 'To Sohar');
+    expect(requests, isEmpty);
     unawaited(session.submit('To Sur'));
     await tester.pump();
-    expect(requests.single['prompt'],'To Sur');
-    expect(session.mic.history,containsAll(['To Sohar','To Sur']));
-    expect(session.draft,isEmpty);
+    expect(requests.single['prompt'], 'To Sur');
+    expect(session.mic.history, containsAll(['To Sohar', 'To Sur']));
+    expect(session.draft, isEmpty);
     session.end();
     await tester.pump();
   });
 
-  testWidgets('Switching speech languages suspends and preserves a partial sentence',(tester)async{
+  testWidgets(
+      'Switching speech languages suspends and preserves a partial sentence',
+      (tester) async {
     start();
     await session.listen();
     mic.emit('Send to');
     session.changeLanguage();
-    expect(session.phase,VoicePhase.paused);
+    expect(session.phase, VoicePhase.paused);
     await session.listen();
-    expect(mic.languages.last,'ar-OM');
+    expect(mic.languages.last, 'ar-OM');
     mic.emit('مسقط');
     session.finishTurn();
     await tester.pump();
-    expect(requests.single['locale'],'ar');
-    expect(requests.single['prompt'],'Send to مسقط');
+    expect(requests.single['locale'], 'ar');
+    expect(requests.single['prompt'], 'Send to مسقط');
     session.end();
     await tester.pump();
   });
 
-  testWidgets('Replay never resends a message or opens the mic after playback',(tester)async{
+  testWidgets('Replay never resends a message or opens the mic after playback',
+      (tester) async {
     start();
     await session.listen();
     mic.emit('Books');
     unawaited(session.replay());
     await tester.pump();
-    expect(speaker.lines,hasLength(2));
+    expect(speaker.lines, hasLength(2));
     speaker.finish(true);
     await tester.pump();
-    await tester.pump(const Duration(seconds:3));
-    expect(mic.languages,hasLength(1));
-    expect(requests,isEmpty);
-    expect(session.draft,'Books');
+    await tester.pump(const Duration(seconds: 3));
+    expect(mic.languages, hasLength(1));
+    expect(requests, isEmpty);
+    expect(session.draft, 'Books');
     session.clearDraft();
-    expect(session.draft,isEmpty);
+    expect(session.draft, isEmpty);
   });
 
-  testWidgets('Ongoing speech extends the silence window but noise cannot keep it open',(tester)async{
+  testWidgets(
+      'Ongoing speech extends the silence window but noise cannot keep it open',
+      (tester) async {
     start();
     await session.listen();
     mic.emit('A box');
     mic.onLevel?.call(.85);
-    await tester.pump(const Duration(milliseconds:1900));
-    expect(requests,isEmpty);
+    await tester.pump(const Duration(milliseconds: 1900));
+    expect(requests, isEmpty);
     mic.emit('A box of books');
-    await tester.pump(const Duration(seconds:3));
-    expect(requests.single['prompt'],'A box of books');
+    await tester.pump(const Duration(seconds: 3));
+    expect(requests.single['prompt'], 'A box of books');
+    session.end();
+    await tester.pump();
+  });
+
+  testWidgets('Standalone speech commands stay local and do not match shipment text', (tester) async {
+    start(arabic:true);
+    await session.listen();
+    mic.emit('أَعِدْ الرَّدّ.');
+    session.finishTurn();
+    await tester.pump();
+    expect(speaker.lines, hasLength(2));
+    speaker.finish(true);
+    await tester.pump();
+    await session.listen();
+    mic.emit('Stop listening!');
+    session.finishTurn();
+    await tester.pump();
+    expect(session.phase, VoicePhase.paused);
+    expect(requests, isEmpty);
+    await session.listen();
+    mic.emit('Repeat that, but send it to Sohar.');
+    session.finishTurn();
+    await tester.pump();
+    expect(requests, hasLength(1));
     session.end();
     await tester.pump();
   });

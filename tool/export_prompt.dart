@@ -13,7 +13,10 @@ void main(List<String> args) {
       ],
     for (final ar in [true, false])
       (ar ? 'voice_ar' : 'voice_en'): [
-        {'role': 'system', 'content': ShippingPrompt.instructions(ar, voice: true)},
+        {
+          'role': 'system',
+          'content': ShippingPrompt.instructions(ar, voice: true)
+        },
       ],
   };
   final file = File('worker/shipping.json');

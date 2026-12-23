@@ -100,11 +100,12 @@ class _CloudPainter extends CustomPainter {
             stops: [0, .52, 1])
         .createShader(Rect.fromCircle(center: center, radius: width * .65));
     canvas.drawCircle(center, width * .65, paint);
-    if (session.phase == VoicePhase.listening || session.phase == VoicePhase.speaking) {
+    if (session.phase == VoicePhase.listening ||
+        session.phase == VoicePhase.speaking) {
       final ring = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.1
-        ..color = const Color(0xff93c8ff).withValues(alpha:.14 + .26 * energy);
+        ..color = const Color(0xff93c8ff).withValues(alpha: .14 + .26 * energy);
       canvas.drawCircle(center, width * (.426 + .038 * energy), ring);
       ring.color = const Color(0x187cb4ff);
       canvas.drawCircle(center, width * (.459 + .035 * energy), ring);

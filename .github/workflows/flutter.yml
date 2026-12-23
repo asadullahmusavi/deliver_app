@@ -46,7 +46,7 @@ jobs:
               await page.setViewport({width:1366,height:820});
               await page.evaluateOnNewDocument(()=>{
                 Object.defineProperty(window,'speechSynthesis',{value:{
-                  getVoices:()=>[],cancel(){clearTimeout(this.t)},speak(u){ console.log('QA_SPEAK',u.text); this.t=setTimeout(()=>u.dispatchEvent(new Event('end')), u.text.startsWith('Hi')?2200:6500); }
+                  getVoices:()=>[],cancel(){clearTimeout(this.t)},speak(u){ console.log('QA_SPEAK',u.text); this.t=setTimeout(()=>u.dispatchEvent(new Event('end')), (u.text.startsWith('Hi')||u.text.startsWith('مر'))?2200:6500); }
                 }});
                 class MockSpeech extends EventTarget {
                   fire(type,props={}){
@@ -72,14 +72,14 @@ jobs:
                 window.SpeechRecognition=window.webkitSpeechRecognition=MockSpeech;
               });
               await page.setRequestInterception(true);
-              page.on('request',req=>{if(req.url().startsWith('https://example.org/chat')){req.respond({status:200,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type'},contentType:'application/json',body:JSON.stringify({reply:'Who should receive the box in Muscat?'})})}else req.continue()});
+              page.on('request',req=>{if(req.url().startsWith('https://example.org/chat')){req.respond({status:200,headers:{'Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Content-Type'},contentType:'application/json',body:JSON.stringify({reply:'تمام، طرد إلى مسقط. من وين نستلمه؟'})})}else req.continue()});
               await page.goto('http://localhost:8686');
               await wait(6500);
               await page.mouse.click(683,780);
 
               await page.setViewport({width:360,height:740});
-              await shot('initial');
-              await page.mouse.click(180,302);
+              await wait(700);await page.mouse.click(272,36);await shot('initial');
+              await page.mouse.click(180,298);
               await shot('active');
               await wait(1650);
               await shot('review');
@@ -88,10 +88,10 @@ jobs:
               await shot('desk');
               await page.setViewport({width:360,height:740});
               await wait(650);
-              await page.mouse.click(248,90);
+              await page.mouse.click(100,90);
               await page.mouse.click(178,676);
               await wait(4300);await shot('chat');
-              await page.mouse.click(145,545);await shot('edit');
+              await page.mouse.click(198,518);await shot('edit');
             }finally{await browser.close()}
           })()
           JS
