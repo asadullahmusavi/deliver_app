@@ -36,7 +36,7 @@ class ShippingGuide extends StatelessWidget {
           ]),
           LayoutBuilder(builder: (context, box) {
             final stacked =
-                box.maxWidth < MediaQuery.textScalerOf(context).scale(246);
+                box.maxWidth < MediaQuery.textScalerOf(context).scale(14) * 17.5;
             if (stacked) {
               return Column(spacing: 8, children: [
                 for (var i = 0; i < steps.length; i++)

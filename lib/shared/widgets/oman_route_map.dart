@@ -532,12 +532,16 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                                         : const Color(0xFFCBD5E1),
                                   ),
                                 ),
-                                child: Text(
-                                  '${branch.distanceKm.toStringAsFixed(1)} km',
-                                  style: const TextStyle(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.navy,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    '${branch.distanceKm.toStringAsFixed(1)} km',
+                                    maxLines: 1,
+                                    style: const TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.navy,
+                                    ),
                                   ),
                                 ),
                               ),
