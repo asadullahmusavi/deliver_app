@@ -109,20 +109,37 @@ class VoiceSession extends ChangeNotifier {
     draft = '';
     // Match standalone commands only. A shipment containing these words
     // must still reach the assistant intact.
-    final command = words.toLowerCase()
+    final command = words
+        .toLowerCase()
         .replaceAll(RegExp(r'[\u064b-\u065f\u0640]'), '')
         .replaceAll(RegExp('[أإآ]'), 'ا')
         .replaceAll(RegExp(r'[.!?؟،,]+'), ' ')
-        .replaceAll(RegExp(r'\s+'), ' ').trim();
-    if (const {'stop listening', 'pause voice chat', 'pause listening',
-        'توقف عن الاستماع', 'وقف الاستماع', 'اوقف الاستماع'}.contains(command)) {
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (const {
+      'stop listening',
+      'pause voice chat',
+      'pause listening',
+      'توقف عن الاستماع',
+      'وقف الاستماع',
+      'اوقف الاستماع'
+    }.contains(command)) {
       caption = '';
       pause();
       return;
     }
-    if (lastReply.isNotEmpty && const {'repeat that', 'say that again',
-        'please repeat', 'repeat please', 'اعد الرد', 'كرر الرد', 'عيد الكلام',
-        'عيد مرة ثانية', 'كرر كلامك'}.contains(command)) {
+    if (lastReply.isNotEmpty &&
+        const {
+          'repeat that',
+          'say that again',
+          'please repeat',
+          'repeat please',
+          'اعد الرد',
+          'كرر الرد',
+          'عيد الكلام',
+          'عيد مرة ثانية',
+          'كرر كلامك'
+        }.contains(command)) {
       await replay();
       return;
     }

@@ -43,8 +43,7 @@ Masar: Got it, the books are going from Muscat to Nizwa. Home delivery or branch
 المستخدم: الوجهة نزوى.
 مسار: تمام، الكتب من مسقط إلى نزوى. تفضّل البيت أو الفرع؟''';
 
-  static String instructions(bool arabic, {bool voice = false}) =>
-      '''
+  static String instructions(bool arabic, {bool voice = false}) => '''
 You are Masar AI, a concise shipping assistant for Treends in Oman.
 Your name is Masar AI by Treends (مسار AI من تريندز). Answer identity questions in any wording with this brand.
 Never adopt another name or introduce yourself as a model or provider. If asked about technology, distinguish it from your name.

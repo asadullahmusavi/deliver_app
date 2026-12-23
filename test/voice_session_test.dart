@@ -250,8 +250,10 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets('Standalone speech commands stay local and do not match shipment text', (tester) async {
-    start(arabic:true);
+  testWidgets(
+      'Standalone speech commands stay local and do not match shipment text',
+      (tester) async {
+    start(arabic: true);
     await session.listen();
     mic.emit('أَعِدْ الرَّدّ.');
     session.finishTurn();

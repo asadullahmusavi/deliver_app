@@ -90,13 +90,15 @@ class _VoicePageState extends State<VoicePage> with WidgetsBindingObserver {
               child: Text(tr('ai_title'),
                   style: const TextStyle(
                       fontSize: 19, fontWeight: FontWeight.w800))),
-          Tooltip(message:tr('live_language'), child:TextButton.icon(
-              onPressed: session.chat.busy ? null : session.changeLanguage,
-              style: TextButton.styleFrom(
-                  foregroundColor: const Color(0xffc8ddff),
-                  backgroundColor: const Color(0x201b69f4)),
-              icon: const Icon(Icons.translate_rounded, size: 17),
-              label: Text(session.arabic ? 'العربية' : 'English'))),
+          Tooltip(
+              message: tr('live_language'),
+              child: TextButton.icon(
+                  onPressed: session.chat.busy ? null : session.changeLanguage,
+                  style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xffc8ddff),
+                      backgroundColor: const Color(0x201b69f4)),
+                  icon: const Icon(Icons.translate_rounded, size: 17),
+                  label: Text(session.arabic ? 'العربية' : 'English'))),
           const SizedBox(width: 8),
           IconButton(
               tooltip: tr(captions ? 'live_hide' : 'live_show'),
