@@ -29,7 +29,8 @@ class AuthRepositoryImpl implements AuthRepository {
 
     final token = _token(payload);
     if (token == null) {
-      throw const AppException(message: 'Missing session', code: 'missing_token');
+      throw const AppException(
+          message: 'Missing session', code: 'missing_token');
     }
     await _tokenStorage.writeToken(token);
     return token;
@@ -69,7 +70,8 @@ class AuthRepositoryImpl implements AuthRepository {
       if (source is! Map) continue;
       for (final key in ['token', 'access_token']) {
         final value = source[key];
-        if (value is String && value.trim().isNotEmpty &&
+        if (value is String &&
+            value.trim().isNotEmpty &&
             value.trim() != 'demo_masar_session_token') {
           return value.trim();
         }
@@ -91,6 +93,8 @@ class AuthRepositoryImpl implements AuthRepository {
   @override
   Future<bool> isAuthenticated() async {
     final String? token = await _tokenStorage.readToken();
-    return token != null && token != 'demo_masar_session_token' && token.trim().isNotEmpty;
+    return token != null &&
+        token != 'demo_masar_session_token' &&
+        token.trim().isNotEmpty;
   }
 }

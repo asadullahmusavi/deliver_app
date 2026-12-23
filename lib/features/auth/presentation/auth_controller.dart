@@ -30,16 +30,16 @@ class AuthController extends ChangeNotifier {
   Future<void> restoreSession() => _update(_repository.isAuthenticated);
 
   Future<void> login(String identifier, String password) => _update(() async {
-    await _repository.login(identifier: identifier, password: password);
-    return true;
-  });
+        await _repository.login(identifier: identifier, password: password);
+        return true;
+      });
 
   Future<void> register(String name, String email, String password) =>
       _update(() => _repository.register(
-        name: name,
-        email: email,
-        password: password,
-      ));
+            name: name,
+            email: email,
+            password: password,
+          ));
 
   Future<void> expire() {
     isAuthenticated = false;
@@ -47,9 +47,9 @@ class AuthController extends ChangeNotifier {
   }
 
   Future<void> logout() => _update(() async {
-    await _repository.logout();
-    return false;
-  });
+        await _repository.logout();
+        return false;
+      });
 
   @override
   void dispose() {

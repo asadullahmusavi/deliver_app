@@ -19,9 +19,6 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: |
-          dart format lib/features/auth lib/core/network/api_endpoints.dart lib/core/network/auth_interceptor.dart test/auth_test.dart
-          git diff | gzip | base64 | sed "s/^/FMT=/"
       - run: flutter test --dart-define=REGISTRATION_PATH=/register test/auth_test.dart
       - uses: actions/setup-node@v4
         with:

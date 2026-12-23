@@ -68,7 +68,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget field(TextEditingController controller, String label, IconData icon,
-      String hint, {bool secret = false, bool last = false}) {
+      String hint,
+      {bool secret = false, bool last = false}) {
     final tr = widget.loc.tr;
     final email = signup && controller == account;
     return Padding(
@@ -87,19 +88,26 @@ class _LoginScreenState extends State<LoginScreen> {
         decoration: InputDecoration(
           labelText: tr(label),
           prefixIcon: Icon(icon, size: 21),
-          suffixIcon: controller == password ? IconButton(
-            tooltip: tr(visible ? 'auth_hide' : 'auth_show'),
-            onPressed: () => setState(() => visible = !visible),
-            icon: Icon(visible ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-          ) : null,
+          suffixIcon: controller == password
+              ? IconButton(
+                  tooltip: tr(visible ? 'auth_hide' : 'auth_show'),
+                  onPressed: () => setState(() => visible = !visible),
+                  icon: Icon(visible
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined),
+                )
+              : null,
         ),
         validator: (input) {
           final text = input ?? '';
           if ((secret ? text : text.trim()).isEmpty) return tr('required');
-          if (email && !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text.trim())) {
+          if (email &&
+              !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text.trim())) {
             return tr('auth_invalid');
           }
-          if (controller == confirmation && text != password.text) return tr('auth_mismatch');
+          if (controller == confirmation && text != password.text) {
+            return tr('auth_mismatch');
+          }
           return null;
         },
       ),
@@ -113,43 +121,96 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(gradient: PortalStyle.navy),
-        child: SafeArea(child: Center(child: SingleChildScrollView(
+        child: SafeArea(
+            child: Center(
+                child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Container(
             constraints: const BoxConstraints(maxWidth: 440),
-            padding: const EdgeInsets.fromLTRB(22,24,22,14),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(26), boxShadow: PortalStyle.shadow),
-            child: AutofillGroup(child: Form(
+            padding: const EdgeInsets.fromLTRB(22, 24, 22, 14),
+            decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(26),
+                boxShadow: PortalStyle.shadow),
+            child: AutofillGroup(
+                child: Form(
               key: form,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center,children: [
-                  Row(mainAxisSize: MainAxisSize.min,children: [
-                    const MasarOrb(size: 38),
-                    const SizedBox(width: 10),
-                    Flexible(child: Text(tr('sub_brand'), style: const TextStyle(fontSize: 21,fontWeight: FontWeight.w900))),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Row(mainAxisSize: MainAxisSize.min, children: [
+                            const MasarOrb(size: 38),
+                            const SizedBox(width: 10),
+                            Flexible(
+                                child: Text(tr('sub_brand'),
+                                    style: const TextStyle(
+                                        fontSize: 21,
+                                        fontWeight: FontWeight.w900))),
+                          ]),
+                          LanguageToggleButton(localeController: widget.loc),
+                        ]),
+                    const SizedBox(height: 26),
+                    Text(tr(signup ? 'auth_create' : 'auth_welcome'),
+                        style: const TextStyle(
+                            fontSize: 25, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 20),
+                    if (!available || notice != null)
+                      Semantics(
+                          liveRegion: true,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 16),
+                            child: Text(
+                                tr(!available ? 'auth_unavailable' : notice!),
+                                style: TextStyle(
+                                    color: !available ||
+                                            notice == 'auth_created'
+                                        ? PortalStyle.blue
+                                        : Theme.of(context).colorScheme.error)),
+                          )),
+                    if (signup)
+                      field(name, 'name', Icons.person_outline,
+                          AutofillHints.name),
+                    field(
+                        account,
+                        signup ? 'auth_email' : 'auth_id',
+                        Icons.alternate_email,
+                        signup ? AutofillHints.email : AutofillHints.username),
+                    field(
+                        password,
+                        'password',
+                        Icons.lock_outline,
+                        signup
+                            ? AutofillHints.newPassword
+                            : AutofillHints.password,
+                        secret: true,
+                        last: !signup),
+                    if (signup)
+                      field(confirmation, 'auth_confirm', Icons.lock_outline,
+                          AutofillHints.newPassword,
+                          secret: true, last: true),
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                          backgroundColor: PortalStyle.ink),
+                      onPressed: busy || !available ? null : submit,
+                      child: busy
+                          ? SizedBox.square(
+                              dimension: 20,
+                              child: CircularProgressIndicator(
+                                  color: PortalStyle.blue,
+                                  strokeWidth: 2,
+                                  semanticsLabel: tr('loading')))
+                          : Text(tr(signup ? 'auth_create' : 'login')),
+                    ),
+                    const SizedBox(height: 6),
+                    TextButton(
+                        onPressed: busy ? null : () => switchMode(),
+                        child: Text(tr(signup ? 'auth_existing' : 'auth_new'),
+                            textAlign: TextAlign.center)),
                   ]),
-                  LanguageToggleButton(localeController: widget.loc),
-                ]),
-                const SizedBox(height: 26),
-                Text(tr(signup ? 'auth_create' : 'auth_welcome'),style: const TextStyle(fontSize: 25,fontWeight: FontWeight.w800)),
-                const SizedBox(height: 20),
-                if (!available || notice != null)
-                  Semantics(liveRegion: true, child: Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Text(tr(!available ? 'auth_unavailable' : notice!),style: TextStyle(color: !available || notice == 'auth_created' ? PortalStyle.blue : Theme.of(context).colorScheme.error)),
-                  )),
-                if (signup) field(name,'name',Icons.person_outline,AutofillHints.name),
-                field(account,signup ? 'auth_email' : 'auth_id',Icons.alternate_email,signup ? AutofillHints.email : AutofillHints.username),
-                field(password,'password',Icons.lock_outline,signup ? AutofillHints.newPassword : AutofillHints.password,secret: true,last: !signup),
-                if (signup) field(confirmation,'auth_confirm',Icons.lock_outline,AutofillHints.newPassword,secret: true,last: true),
-                FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: PortalStyle.ink),
-                  onPressed: busy || !available ? null : submit,
-                  child: busy ? SizedBox.square(dimension: 20, child: CircularProgressIndicator(color: PortalStyle.blue,strokeWidth: 2,semanticsLabel: tr('loading'))) : Text(tr(signup ? 'auth_create' : 'login')),
-                ),
-                const SizedBox(height: 6),
-                TextButton(onPressed: busy ? null : () => switchMode(), child: Text(tr(signup ? 'auth_existing' : 'auth_new'),textAlign: TextAlign.center)),
-              ]),
             )),
           ),
         ))),

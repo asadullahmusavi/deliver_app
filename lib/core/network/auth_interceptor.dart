@@ -16,7 +16,8 @@ class AuthInterceptor extends Interceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    if (options.path == ApiEndpoints.login || options.path == ApiEndpoints.register) {
+    if (options.path == ApiEndpoints.login ||
+        options.path == ApiEndpoints.register) {
       _generation++;
       handler.next(options);
       return;
@@ -29,7 +30,9 @@ class AuthInterceptor extends Interceptor {
       handler.reject(DioException(requestOptions: options, error: error));
       return;
     }
-    if (token != null && token.trim().isNotEmpty && token != 'demo_masar_session_token') {
+    if (token != null &&
+        token.trim().isNotEmpty &&
+        token != 'demo_masar_session_token') {
       options.headers['Authorization'] = 'Bearer $token';
     }
     handler.next(options);
