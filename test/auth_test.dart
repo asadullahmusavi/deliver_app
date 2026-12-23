@@ -85,16 +85,16 @@ void main() {
     await tester.pumpWidget(MaterialApp(home:LoginScreen(auth:auth,loc:loc)));
     await tester.enterText(find.byType(TextFormField).first,'sender');
     tester.view.physicalSize = const Size(320,680);
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 4));
     tester.view.viewInsets = const FakeViewPadding(bottom:320);
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 4));
     expect(find.text('sender'),findsOneWidget);
     await tester.enterText(find.byType(TextFormField).last,'passphrase');
     final submit = find.byType(FilledButton);
     await tester.ensureVisible(submit);
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 4));
     await tester.tap(submit);
-    await tester.pumpAndSettle();
+    await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 4));
     expect(auth.isAuthenticated,isTrue);
     expect(request.data['email_or_username'],'sender');
   });
@@ -111,10 +111,10 @@ void main() {
               textDirection: loc.textDirection,
               child: LoginScreen(auth: auth, loc: loc))));
       await tester.tap(find.byType(FilledButton));
-      await tester.pumpAndSettle();
+      await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 4));
       expect(find.text(loc.tr('required')), findsNWidgets(2));
       await tester.tap(find.text(loc.tr('auth_new')));
-      await tester.pumpAndSettle();
+      await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 4));
       expect(find.byType(TextFormField), findsNWidgets(4));
       if (ApiEndpoints.register.isEmpty) {
         expect(find.text(loc.tr('auth_unavailable')), findsOneWidget);
@@ -130,13 +130,13 @@ void main() {
       final button = find.byType(FilledButton);
       await tester.ensureVisible(button);
       await tester.tap(button);
-      await tester.pumpAndSettle();
+      await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 4));
       expect(find.text(loc.tr('auth_mismatch')), findsOneWidget);
       response = {'success': true};
       await tester.enterText(fields.at(3), 'samplePassword');
       await tester.ensureVisible(button);
       await tester.tap(button);
-      await tester.pumpAndSettle();
+      await tester.pumpAndSettle(const Duration(milliseconds: 100), EnginePhase.sendSemanticsUpdate, const Duration(seconds: 4));
       expect(request.path, ApiEndpoints.register);
       expect(request.data, {
         'name': 'Test',

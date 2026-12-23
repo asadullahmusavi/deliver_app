@@ -23,9 +23,9 @@ jobs:
         continue-on-error: true
       - run: flutter analyze
         continue-on-error: true
-      - run: flutter test --dart-define=REGISTRATION_PATH=/register test/auth_test.dart
+      - run: timeout 45s flutter test --reporter expanded --dart-define=REGISTRATION_PATH=/register test/auth_test.dart
         continue-on-error: true
-      - run: flutter test --reporter expanded
+      - run: timeout 45s flutter test --reporter expanded
         continue-on-error: true
       - run: flutter build web --release --dart-define=API_BASE_URL=https://example.org/api/v1 --no-wasm-dry-run
       - run: |
