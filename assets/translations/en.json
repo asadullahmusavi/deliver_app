@@ -130,6 +130,7 @@
   "loading": "Please wait…",
   "account": "Account",
   "password": "Password",
+  "auth_intro": "Sign in to manage and track your shipments.",
   "auth_id": "Email or username",
   "auth_email": "Email address",
   "auth_create": "Create account",

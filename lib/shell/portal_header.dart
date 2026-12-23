@@ -68,29 +68,12 @@ class PortalHeader extends StatelessWidget {
                 child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Row(children: [
-                      if (dark)
-                        const MasarOrb(size: 34)
-                      else
-                        const Icon(Icons.layers_rounded,
-                            color: PortalStyle.blue, size: 25),
-                      const SizedBox(width: 7),
-                      Text(dark ? tr('ai_title') : tr('app_name'),
-                          style: TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 18,
-                              color: color)),
-                      if (!dark) ...[
-                        Container(
-                            width: 1,
-                            height: 18,
-                            margin: const EdgeInsets.symmetric(horizontal: 10),
-                            color: PortalStyle.line),
-                        Text(tr('sub_brand'),
-                            style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                color: color)),
-                      ],
+                      if (dark) ...[
+                        const MasarOrb(size: 34),
+                        const SizedBox(width: 7),
+                        Text(tr('ai_title'), style: TextStyle(fontWeight: FontWeight.w900,fontSize:18,color:color)),
+                      ] else
+                        PortalWordmark(loc),
                       if (AppEnv.demo) ...[
                         const SizedBox(width: 9),
                         Container(
