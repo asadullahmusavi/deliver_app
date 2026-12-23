@@ -2,6 +2,34 @@ import 'package:flutter/material.dart';
 
 import '../../core/localization/app_locale_controller.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/portal_style.dart';
+
+class PortalWordmark extends StatelessWidget {
+  const PortalWordmark(this.loc, {super.key});
+  final AppLocaleController loc;
+
+  @override
+  Widget build(BuildContext context) =>
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.layers_rounded, color: PortalStyle.blue, size: 25),
+        const SizedBox(width: 7),
+        Text(loc.tr('app_name'),
+            style: const TextStyle(
+                fontWeight: FontWeight.w900,
+                fontSize: 18,
+                color: PortalStyle.ink)),
+        Container(
+            width: 1,
+            height: 18,
+            margin: const EdgeInsets.symmetric(horizontal: 10),
+            color: PortalStyle.line),
+        Text(loc.tr('sub_brand'),
+            style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: PortalStyle.ink)),
+      ]);
+}
 
 class MasarOrb extends StatelessWidget {
   const MasarOrb({this.size = 50, super.key});
