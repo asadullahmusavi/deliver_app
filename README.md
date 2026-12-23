@@ -19,7 +19,14 @@ With no API_BASE_URL the app opens a labeled preview. Try MSR-2612-4710. Shipmen
 
 Pick English or العربية above the composer independently of the interface language.
 
-**Voice chat** is available with a configured Masar Worker. Tap **Talk to Masar AI** on the welcome screen or the sound wave in an existing chat. Masar greets you in the selected language. Speak when the cloud shows “Listening”. A pause sends the recognized text automatically. Tap the cloud to finish a turn early or interrupt a spoken reply. The microphone stays off during playback and reopens when the reply ends. Use **CC** to toggle captions, **Pause** to stop listening and the red button to return to the same chat. Switching away from the app pauses the session. A missing playback voice leaves captions available.
+**Voice chat** requires a configured Masar Worker. Tap **Talk to Masar AI** or the waveform in an open conversation. Wait for **Listening**. The input bars show microphone levels. The cloud responds to your voice and pulses during playback. Tap it to finish speaking or to interrupt a reply. Masar takes turns with you and listens again after playback.
+
+- **Auto-send** sends a turn after a pause. If the recognizer ends earlier, that also finishes the turn.
+- **Review first** holds the transcript until you choose Send. Tap Edit transcript to correct it, the microphone to append a phrase, or the trash icon to clear it. The earlier take stays available in voice drafts.
+- Replay reads the last reply without another model request, then pauses. Changing the spoken language also pauses. Tap the mic to resume with your existing words.
+- **CC** toggles captions. You can still review unsent text and read a reply if the speech voice is missing. Switching apps pauses voice mode. The red button returns to text chat.
+
+Voice requests include `mode: voice`. The Worker selects a separate spoken prompt with English and Arabic correction examples. This is inference-time guidance for the existing models. Deploy the Worker after updating the prompts. Older clients continue to get formatted text drafts. Verify the deployed voice language choice with `node tool/check-cloud.mjs "$worker" --brand --voice`. This check uses scripted identity replies. Run it without `--brand` to sample model replies.
 
 **Dictation** lets you edit before sending. Tap the mic to start, tap Stop to finish, then review and tap Send. Hold the same button to dictate or append to a draft, even when it shows Send. Slide toward the waveform and release to discard just that take. The speaker button toggles Masar’s cues. System speech sounds are controlled separately.
 

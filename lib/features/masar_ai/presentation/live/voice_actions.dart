@@ -62,7 +62,7 @@ class _EditorState extends State<_Editor> {
               onPressed:valid?()=>Navigator.pop(context,text):null,
               icon:const Icon(Icons.send_rounded),label:Text(tr('ai_send')))
           ]);
-        }))));
+        })));
   }
 }
 

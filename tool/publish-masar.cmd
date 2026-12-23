@@ -6,6 +6,6 @@ if "%~1"=="" (
   exit /b 1
 )
 call npx.cmd --yes wrangler@4 deploy || exit /b 1
-node tool\check-cloud.mjs "%~1" --brand || exit /b 1
-echo Both brand checks passed. Open http://localhost:8080 when Flutter is ready.
+node tool\check-cloud.mjs "%~1" --brand --voice || exit /b 1
+echo Both voice language checks passed. Open http://localhost:8080 when Flutter is ready.
 call flutter run -d web-server --web-hostname=localhost --web-port=8080 "--dart-define=MASAR_AI_URL=%~1"

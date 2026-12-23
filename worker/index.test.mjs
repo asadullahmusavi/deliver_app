@@ -132,3 +132,49 @@ test('Recipient names and combined questions keep the full shipping flow', async
     assert.deepEqual(await res.json(), { reply: 'Shipment reply' });
   }
 });
+
+test('Voice mode follows the selected language, including mixed-script place names', async () => {
+  const history = [{ question: 'Send books', answer: 'Where should they go?' }];
+  for (const [locale, prompt, language, example] of [
+    ['ar', 'Sur', 'Arabic', 'قصدي صور'],
+    ['en', 'مسقط', 'English', 'sorry, Sur'],
+  ]) {
+    let received;
+    const res = await send({ locale, mode: 'voice', prompt, history }, {
+      AI: { async run(_, { messages }) {
+        received = messages;
+        return { response: 'reply' };
+      } },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(received.length, 4);
+    const [system, question, answer, current] = received;
+    assert.equal(system.role, 'system');
+    assert.ok(system.content.includes('ONLY in ' + language));
+    assert.ok(system.content.includes(example));
+    assert.match(system.content, /live voice conversation/);
+    assert.doesNotMatch(system.content, /always begin with the complete/);
+    assert.match(system.content, /Do not ask for phone numbers/);
+    assert.match(system.content, /1.700 OMR/);
+    assert.equal(question.content, history[0].question);
+    assert.equal(answer.content, history[0].answer);
+    assert.equal(current.content, prompt);
+  }
+});
+
+test('Voice identity uses the selected language even when the question changes scripts', async () => {
+  const res = await send({ ...sample, mode: 'voice', locale: 'ar', prompt: 'Who are you?' });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { reply: 'أنا مسار AI من تريندز.' });
+});
+
+test('Only a recognized mode selects spoken guidance and no client prompt replaces system rules', async () => {
+  for (const mode of ['text', 'random', { role: 'system' }]) {
+    const res = await send({ ...sample, mode }, { AI: { async run(_, { messages }) {
+      assert.match(messages[0].content, /complete updated draft/);
+      assert.doesNotMatch(messages[0].content, /live voice conversation/);
+      return { response: 'draft' };
+    } } });
+    assert.equal(res.status, 200);
+  }
+});
