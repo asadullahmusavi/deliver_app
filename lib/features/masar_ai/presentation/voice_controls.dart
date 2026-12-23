@@ -33,20 +33,32 @@ class TalkButton extends StatelessWidget {
       excludeFromSemantics: true,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(28),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft, end: Alignment.bottomRight,
-            colors: [Color(0xff539aff), Color(0xff2467ed), Color(0xff1945bd)]),
-          boxShadow: const [BoxShadow(color: Color(0x503379fa), blurRadius: 16, offset: Offset(0,4))]),
+            borderRadius: BorderRadius.circular(28),
+            gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color(0xff539aff),
+                  Color(0xff2467ed),
+                  Color(0xff1945bd)
+                ]),
+            boxShadow: const [
+              BoxShadow(
+                  color: Color(0x503379fa),
+                  blurRadius: 16,
+                  offset: Offset(0, 4))
+            ]),
         child: FilledButton(
           style: FilledButton.styleFrom(
-            minimumSize: const Size.square(54),
-            padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 18),
-            backgroundColor: Colors.transparent, foregroundColor: Colors.white,
-            shape: const StadiumBorder()),
+              minimumSize: const Size.square(54),
+              padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 18),
+              backgroundColor: Colors.transparent,
+              foregroundColor: Colors.white,
+              shape: const StadiumBorder()),
           onPressed: onPressed,
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.graphic_eq_rounded, size: 27, semanticLabel: compact ? label : null),
+            Icon(Icons.graphic_eq_rounded,
+                size: 27, semanticLabel: compact ? label : null),
             if (!compact) ...[
               const SizedBox(width: 8),
               Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -152,7 +164,8 @@ class _VoiceButtonState extends State<VoiceButton> {
                     decoration:
                         BoxDecoration(shape: BoxShape.circle, boxShadow: [
                       BoxShadow(
-                          color: color.withValues(alpha: send || mic.active ? .25 : 0),
+                          color: color.withValues(
+                              alpha: send || mic.active ? .25 : 0),
                           blurRadius: 16,
                           offset: const Offset(0, 4))
                     ]),
@@ -161,7 +174,9 @@ class _VoiceButtonState extends State<VoiceButton> {
                             minimumSize: const Size.square(44),
                             fixedSize: const Size.square(44),
                             padding: EdgeInsets.zero,
-                            backgroundColor: send || mic.active ? color : const Color(0xff263c64),
+                            backgroundColor: send || mic.active
+                                ? color
+                                : const Color(0xff263c64),
                             foregroundColor: Colors.white),
                         onPressed: !enabled || !valid
                             ? null

@@ -343,7 +343,8 @@ class _MasarAiScreenState extends State<MasarAiScreen>
 }
 
 class _Composer extends StatelessWidget {
-  const _Composer(this.loc, this.input, this.mic, this.busy, this.generate, {required this.talk});
+  const _Composer(this.loc, this.input, this.mic, this.busy, this.generate,
+      {required this.talk});
   final VoidCallback? talk;
   final AppLocaleController loc;
   final TextEditingController input;
@@ -411,60 +412,59 @@ class _Composer extends StatelessWidget {
                     borderRadius: BorderRadius.circular(27)),
                 child: Row(children: [
                   if (mic.active) ...[
-                        IconButton(
-                            tooltip: tr('voice_discard'),
-                            onPressed: mic.discard,
-                            icon: const Icon(Icons.delete_outline_rounded,
-                                color: Color(0xffacccff))),
-                        Expanded(child: VoiceMeter(mic))
-                      ] else ...[
-                        IconButton(
-                          tooltip: loc.tr('search_by_name'),
-                          icon: const Icon(Icons.place_outlined,
-                              color: Color(0xFFACCCFF)),
-                          onPressed: locked
-                              ? null
-                              : () async {
-                                  final place = await showDialog<Place>(
-                                      context: context,
-                                      builder: (_) => PlacePicker(loc, false));
-                                  if (context.mounted && place != null) {
-                                    input.text =
-                                        '${input.text} ${place.name}'.trim();
-                                  }
-                                },
-                        ),
-                        Expanded(
-                            child: ValueListenableBuilder(
-                                valueListenable: input,
-                                builder: (context, value, _) => TextField(
-                                      textDirection: voiceDirection(value.text),
-                                      controller: input,
-                                      readOnly: locked,
-                                      maxLength: AppEnv.useChat
-                                          ? CloudChat.maxInput
-                                          : null,
-                                      maxLengthEnforcement:
-                                          MaxLengthEnforcement.none,
-                                      buildCounter: (context,
-                                              {required currentLength,
-                                              required isFocused,
-                                              required maxLength}) =>
-                                          null,
-                                      textInputAction: TextInputAction.send,
-                                      onSubmitted: (_) => generate(),
-                                      maxLines: 4,
-                                      minLines: 1,
-                                      style:
-                                          const TextStyle(color: Colors.white),
-                                      decoration: InputDecoration.collapsed(
-                                          hintText: loc.tr('ai_placeholder'),
-                                          hintStyle: const TextStyle(
-                                              color: Color(0xFFADBCD9))),
-                                    ))),
-                      ],
-                      VoiceButton(loc, mic, busy, generate),
-                    ]))),
+                    IconButton(
+                        tooltip: tr('voice_discard'),
+                        onPressed: mic.discard,
+                        icon: const Icon(Icons.delete_outline_rounded,
+                            color: Color(0xffacccff))),
+                    Expanded(child: VoiceMeter(mic))
+                  ] else ...[
+                    IconButton(
+                      tooltip: loc.tr('search_by_name'),
+                      icon: const Icon(Icons.place_outlined,
+                          color: Color(0xFFACCCFF)),
+                      onPressed: locked
+                          ? null
+                          : () async {
+                              final place = await showDialog<Place>(
+                                  context: context,
+                                  builder: (_) => PlacePicker(loc, false));
+                              if (context.mounted && place != null) {
+                                input.text =
+                                    '${input.text} ${place.name}'.trim();
+                              }
+                            },
+                    ),
+                    Expanded(
+                        child: ValueListenableBuilder(
+                            valueListenable: input,
+                            builder: (context, value, _) => TextField(
+                                  textDirection: voiceDirection(value.text),
+                                  controller: input,
+                                  readOnly: locked,
+                                  maxLength: AppEnv.useChat
+                                      ? CloudChat.maxInput
+                                      : null,
+                                  maxLengthEnforcement:
+                                      MaxLengthEnforcement.none,
+                                  buildCounter: (context,
+                                          {required currentLength,
+                                          required isFocused,
+                                          required maxLength}) =>
+                                      null,
+                                  textInputAction: TextInputAction.send,
+                                  onSubmitted: (_) => generate(),
+                                  maxLines: 4,
+                                  minLines: 1,
+                                  style: const TextStyle(color: Colors.white),
+                                  decoration: InputDecoration.collapsed(
+                                      hintText: loc.tr('ai_placeholder'),
+                                      hintStyle: const TextStyle(
+                                          color: Color(0xFFADBCD9))),
+                                ))),
+                  ],
+                  VoiceButton(loc, mic, busy, generate),
+                ]))),
         if (talk != null && !mic.active) ...[
           const SizedBox(width: 8),
           TalkButton(loc, busy ? null : talk),

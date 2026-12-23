@@ -5,7 +5,8 @@ import '../../../core/theme/portal_style.dart';
 import 'chat_controller.dart';
 
 class Conversation extends StatelessWidget {
-  const Conversation(this.chat, this.loc, this.scroll, this.clear, this.retry, {super.key});
+  const Conversation(this.chat, this.loc, this.scroll, this.clear, this.retry,
+      {super.key});
   final ChatController chat;
   final AppLocaleController loc;
   final ScrollController scroll;

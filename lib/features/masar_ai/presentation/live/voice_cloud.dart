@@ -66,7 +66,8 @@ class _VoiceCloudState extends State<VoiceCloud>
   @override
   Widget build(BuildContext context) => RepaintBoundary(
       child: CustomPaint(
-          painter: _CloudPainter(clock, widget.session, shader, reduced, motion),
+          painter:
+              _CloudPainter(clock, widget.session, shader, reduced, motion),
           size: Size.infinite));
 }
 
@@ -87,7 +88,8 @@ class _CloudMotion {
 }
 
 class _CloudPainter extends CustomPainter {
-  _CloudPainter(this.clock, this.session, this.shader, this.reduced, this.motion)
+  _CloudPainter(
+      this.clock, this.session, this.shader, this.reduced, this.motion)
       : super(repaint: clock);
   final AnimationController clock;
   final VoiceSession session;
@@ -134,9 +136,11 @@ class _CloudPainter extends CustomPainter {
       final path = Path();
       for (var i = 0; i <= 96; i++) {
         final angle = math.pi * 2 * i / 96;
-        final radius = width * (.364 + energy * .026 +
-            .016 * math.sin(angle * 3 + t * 1.78) +
-            .014 * math.cos(angle * 2 - t * 1.27));
+        final radius = width *
+            (.364 +
+                energy * .026 +
+                .016 * math.sin(angle * 3 + t * 1.78) +
+                .014 * math.cos(angle * 2 - t * 1.27));
         final point = center + Offset.fromDirection(angle, radius);
         if (i == 0) {
           path.moveTo(point.dx, point.dy);
