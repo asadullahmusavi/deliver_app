@@ -55,7 +55,7 @@ jobs:
               await wait(800);
               const hit=async name=>{
                 const xy=await page.evaluate(name=>{
-                  const el=[...document.querySelectorAll('flt-semantics')].find(e=>(e.getAttribute('aria-label')||e.innerText||'').includes(name));
+                  const el=[...document.querySelectorAll('flt-semantics')].reverse().find(e=>(e.getAttribute('aria-label')||e.innerText||'').includes(name));
                   if(!el)return;
                   const box=el.getBoundingClientRect();return [box.x+box.width/2,box.y+box.height/2]
                 },name);
@@ -63,7 +63,7 @@ jobs:
                 if(xy)await page.mouse.click(...xy);
               };
               await shot('home');
-              await hit('How to ship');
+              await page.mouse.click(251,438);
               await shot('one');
               await hit('Next');
               await shot('two');
@@ -73,6 +73,7 @@ jobs:
               await shot('three');
               await hit('Next');
               await shot('four');
+              await hit('Got it');await wait(900);await page.mouse.move(1110,540);await page.mouse.wheel({deltaY:710});await shot('guide');
             }finally{await browser.close()}
           })()
           JS
