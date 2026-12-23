@@ -103,6 +103,55 @@ void main() {
     expect(mic.history, isEmpty);
   });
 
+  for (final code in ['ar', 'en']) {
+    testWidgets('Separate inline dictation and live voice controls in $code',
+        (tester) async {
+      final loc = AppLocaleController();
+      await tester.runAsync(() => loc.load(Locale(code)));
+      final portal = ApiClient(tokenStorage: TokenStorage());
+      addTearDown(portal.close);
+      final voice = _Voice();
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 740);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: Directionality(
+                  textDirection: loc.textDirection,
+                  child: MasarAiScreen(
+                      loc: loc,
+                      repository: AiComposerRepository(portal),
+                      createVoice: () => voice,
+                      createChat: () => CloudChat(
+                          url: 'https://example.org',
+                          client: MockClient((_) async => answer('OK'))))))));
+      final talk = find.byTooltip(loc.tr('ai_talk'));
+      final mic = find.byTooltip(loc.tr('voice_start'));
+      final field = find.byType(TextField);
+      expect(talk, findsOneWidget);
+      final x = tester.getCenter(mic).dx;
+      expect(
+          code == 'en'
+              ? x > tester.getCenter(field).dx && x < tester.getCenter(talk).dx
+              : x < tester.getCenter(field).dx && x > tester.getCenter(talk).dx,
+          isTrue);
+      await tester.tap(mic);
+      await tester.pumpAndSettle();
+      expect(talk, findsNothing);
+      voice.emit('Muscat');
+      await tester.tap(find.byTooltip(loc.tr('voice_stop')));
+      await tester.pumpAndSettle();
+      expect(talk, findsOneWidget);
+      await tester.tap(find.byTooltip(loc.tr('ai_send')));
+      await tester.pumpAndSettle();
+      expect(find.text('OK'), findsOneWidget);
+      expect(talk, findsOneWidget);
+      tester.view.physicalSize = const Size(1100, 800);
+      await tester.pumpAndSettle();
+      expect(find.text(loc.tr('ai_talk')), findsOneWidget);
+    });
+  }
+
   testWidgets('Arabic dictation on English UI, then one Send button',
       (tester) async {
     final loc = AppLocaleController();

@@ -6,12 +6,11 @@ import 'chat_controller.dart';
 
 class Conversation extends StatelessWidget {
   const Conversation(this.chat, this.loc, this.scroll, this.clear, this.retry,
-      {required this.talk, super.key});
+      {super.key});
   final ChatController chat;
   final AppLocaleController loc;
   final ScrollController scroll;
   final VoidCallback clear, retry;
-  final VoidCallback? talk;
 
   @override
   Widget build(BuildContext context) {
@@ -24,14 +23,6 @@ class Conversation extends StatelessWidget {
             child: Text(tr('ai_disclaimer'),
                 style:
                     const TextStyle(color: Color(0xFFBBCDEF), fontSize: 12))),
-        if (chat.configured)
-          IconButton.filled(
-              tooltip: tr('ai_talk'),
-              style: IconButton.styleFrom(
-                  backgroundColor: PortalStyle.blue,
-                  foregroundColor: Colors.white),
-              onPressed: talk,
-              icon: const Icon(Icons.graphic_eq_rounded)),
         IconButton(
             tooltip: tr('ai_reset'),
             onPressed: chat.busy ? null : clear,
