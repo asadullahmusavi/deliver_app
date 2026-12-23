@@ -16,7 +16,7 @@ class AuthInterceptor extends Interceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    if (options.path == ApiEndpoints.login) {
+    if (options.path == ApiEndpoints.login || options.path == ApiEndpoints.register) {
       _generation++;
       handler.next(options);
       return;

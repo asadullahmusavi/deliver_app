@@ -34,6 +34,13 @@ class AuthController extends ChangeNotifier {
     return true;
   });
 
+  Future<void> register(String name, String email, String password) =>
+      _update(() => _repository.register(
+        name: name,
+        email: email,
+        password: password,
+      ));
+
   Future<void> expire() {
     isAuthenticated = false;
     return logout();

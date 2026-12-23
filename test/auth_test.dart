@@ -1,0 +1,108 @@
+import 'package:delivery_portal/core/localization/app_locale_controller.dart';
+import 'package:delivery_portal/core/network/api_client.dart';
+import 'package:delivery_portal/core/network/api_endpoints.dart';
+import 'package:delivery_portal/core/storage/token_storage.dart';
+import 'package:delivery_portal/features/auth/data/auth_repository_impl.dart';
+import 'package:delivery_portal/features/auth/presentation/auth_controller.dart';
+import 'package:delivery_portal/features/auth/presentation/login_screen.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _Storage implements TokenStorage {
+  String? token;
+  @override
+  Future<String?> readToken() async => token;
+  @override
+  Future<void> writeToken(String value) async { token = value; }
+  @override
+  Future<void> clearToken() async { token = null; }
+}
+
+void main() {
+  late _Storage storage;
+  late AuthController auth;
+  late RequestOptions request;
+  late Map<String,dynamic> response;
+  setUp(() {
+    response = {'data': {'access_token': 'session'}};
+    storage = _Storage();
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:8000/api/v1'));
+    final client = ApiClient(tokenStorage: storage, dio: dio);
+    dio.interceptors.add(InterceptorsWrapper(onRequest: (options,handler){
+      request = options;
+      handler.resolve(Response<dynamic>(requestOptions: options,data: response,statusCode: 200));
+    }));
+    auth = AuthController(AuthRepositoryImpl(apiClient: client,tokenStorage: storage));
+    addTearDown(client.close);
+    addTearDown(auth.dispose);
+  });
+
+  test('login preserves password and restores and clears the session',() async {
+    storage.token = 'previous';
+    await auth.login(' user ',' secret ');
+    expect(request.uri.path,'/api/v1/login');
+    expect(request.method,'POST');
+    expect(request.headers.containsKey('Authorization'),isFalse);
+    expect(request.data,{'email_or_username':'user','password':' secret '});
+    expect(storage.token,'session');
+    await auth.restoreSession();
+    expect(auth.isAuthenticated,isTrue);
+    await auth.logout();
+    expect(storage.token,isNull);
+    expect(auth.isAuthenticated,isFalse);
+  });
+
+  test('missing token and rejected responses cannot start sessions',() async {
+    for(final value in [{'token':' '},{'success':false,'token':'invalid'}]){
+      response = value;
+      await auth.login('test','test');
+      expect(auth.failed,isTrue);
+      expect(auth.isAuthenticated,isFalse);
+      expect(storage.token,isNull);
+    }
+  });
+
+  for(final language in ['en','ar']){
+    testWidgets('account forms in $language',(tester)async{
+      tester.view.physicalSize = const Size(360,740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final loc = AppLocaleController();
+      await loc.load(Locale(language));
+      await tester.pumpWidget(MaterialApp(home: Directionality(
+        textDirection:loc.textDirection,child: LoginScreen(auth:auth,loc:loc))));
+      await tester.tap(find.byType(FilledButton));
+      await tester.pumpAndSettle();
+      expect(find.text(loc.tr('required')),findsNWidgets(2));
+      await tester.tap(find.text(loc.tr('auth_new')));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextFormField),findsNWidgets(4));
+      if(ApiEndpoints.register.isEmpty){
+        expect(find.text(loc.tr('auth_unavailable')),findsOneWidget);
+        expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,isNull);
+        return;
+      }
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0),' Test ');
+      await tester.enterText(fields.at(1),'test@example.com');
+      await tester.enterText(fields.at(2),'samplePassword');
+      await tester.enterText(fields.at(3),'different');
+      final button = find.byType(FilledButton);
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text(loc.tr('auth_mismatch')),findsOneWidget);
+      response = {'success':true};
+      await tester.enterText(fields.at(3),'samplePassword');
+      await tester.ensureVisible(button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(request.path,ApiEndpoints.register);
+      expect(request.data,{'name':'Test','email':'test@example.com','password':'samplePassword','password_confirmation':'samplePassword'});
+      expect(find.text(loc.tr('auth_created')),findsOneWidget);
+      expect(find.text('test@example.com'),findsOneWidget);
+      expect(auth.isAuthenticated,isFalse);
+    });
+  }
+}

@@ -66,7 +66,7 @@ Pass --dart-define=API_BASE_URL=https://your-host.example/v1 at build or run tim
 
 | Method | Path | Expected response |
 | --- | --- | --- |
-| POST | /auth/login | token or access_token string for identifier and password |
+| POST | /login | token or access_token at root or inside data for email_or_username and password |
 | GET | /shipments | shipments array with tracking_number, status, direction, from_city, to_city, price_omr and detail fields |
 | GET | /shipments/track | shipment or data object for tracking_number, null or 404 for no match |
 | GET | /branches | branches array of names or objects with name and city |
@@ -82,3 +82,9 @@ Replace the example application ID before distribution. Provide an untracked and
 ## Typography
 
 The full [Vazirmatn variable font](https://github.com/rastikerdar/vazirmatn/tree/6e553e33489a8f9dfaccc76860a2e3f3c1e66de7/fonts/variable) is bundled for English and Arabic, including the Masar AI theme. The SIL Open Font License is included in assets/fonts/OFL.txt. Map tiles contain their own rendered labels.
+
+## Local accounts
+
+Run the API on port 8000. For a connected Android phone use `adb -s DEVICE_ID reverse tcp:8000 tcp:8000` before running Flutter with `--dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1`. The Android debug manifest permits loopback HTTP. For Chrome use the same API URL and configure CORS on the backend. Keep production traffic on HTTPS. Enter credentials on the sign-in screen.
+
+Registration stays disabled until the server contract is confirmed. To enable the proposed contract add `--dart-define=REGISTRATION_PATH=/register`. This posts name, email, password and password_confirmation to the configured API. Return a token to sign in immediately or a JSON success flag set to true or a user object for a separate sign-in. Use non-2xx status codes on failure. Merchant interest and the demo checkout are separate flows.
