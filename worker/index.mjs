@@ -18,9 +18,12 @@ function validText(value, max) {
 function messagesFor(body) {
   if (!validText(body?.prompt, 1200) || !['ar', 'en'].includes(body.locale) ||
       !Array.isArray(body.history) || body.history.length > 3) return null;
-  const arabic = /[ء-ي]/u.test(body.prompt) ||
+  // Spoken names can use another script. Honor the user's explicit voice choice.
+  const voice = body.mode === 'voice';
+  const arabic = voice ? body.locale === 'ar' : /[ء-ي]/u.test(body.prompt) ||
     (body.locale === 'ar' && !/[a-z]/i.test(body.prompt));
-  const messages = [...prompts[arabic ? 'ar' : 'en']];
+  const language = arabic ? 'ar' : 'en';
+  const messages = [...prompts[voice ? 'voice_' + language : language]];
   for (const item of body.history) {
     if (!validText(item?.question, 1200) || !validText(item?.answer, 3000)) return null;
     messages.push({ role: 'user', content: item.question },
@@ -104,7 +107,8 @@ export default {
       return json({}, 415, headers);
     }
 
-    const messages = messagesFor(await readBody(request).catch(() => null));
+    const body = await readBody(request).catch(() => null);
+    const messages = messagesFor(body);
     if (!messages) return json({}, 400, headers);
 
     try {
@@ -113,7 +117,7 @@ export default {
           !(await env.PER_SITE.limit({ key: 'masar' })).success) {
         return json({}, 429, headers);
       }
-      const direct = introduction(messages.at(-1).content);
+      const direct = introduction(messages.at(-1).content, body.mode === 'voice' ? body.locale : undefined);
       if (direct) return json({ reply: direct }, 200, headers);
 
       const { reply, provider, blocked } = await generate(env.AI, messages);

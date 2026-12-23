@@ -41,7 +41,11 @@ class VoiceSession extends ChangeNotifier {
   final ChatController chat;
   final Dictation mic;
   final SpeechOutput speaker;
-  final bool arabic;
+  bool arabic;
+  bool reviewFirst = false;
+  String draft = '';
+  String lastReply = '';
+
   VoicePhase phase = VoicePhase.paused;
   String caption = '';
   String? problem;
@@ -50,6 +54,97 @@ class VoiceSession extends ChangeNotifier {
   bool _closed = false;
   bool _waitingForMic = false;
   Timer? _nextTurn;
+
+  void clearDraft() {
+    if (phase != VoicePhase.paused || chat.busy) return;
+    draft = '';
+    caption = '';
+    problem = null;
+    notifyListeners();
+  }
+
+  void toggleReview() {
+    reviewFirst = !reviewFirst;
+    notifyListeners();
+  }
+
+  void changeLanguage() {
+    if (_closed || chat.busy) return;
+    pause();
+    arabic = !arabic;
+    audioUnavailable = false;
+    problem = null;
+    caption = draft;
+    lastReply = '';
+    notifyListeners();
+  }
+
+  Future<void> replay() async {
+    if (_closed || chat.busy || lastReply.isEmpty) return;
+    pause();
+    final id = ++_generation;
+    await _silence();
+    if (!_current(id)) return;
+    audioUnavailable = false;
+    problem = null;
+    await _say(lastReply, id, resume: false);
+  }
+
+  Future<void> submit(String text) async {
+    final words = text.trim();
+    if (_closed ||
+        chat.busy ||
+        mic.active ||
+        phase == VoicePhase.speaking ||
+        words.isEmpty ||
+        words.length > CloudChat.maxInput) {
+      return;
+    }
+    _nextTurn?.cancel();
+    if (mic.history.isEmpty || mic.history.last != words) {
+      mic.history.add(words);
+    }
+    problem = null;
+    caption = words;
+    draft = '';
+    // Match standalone commands only. A shipment containing these words
+    // must still reach the assistant intact.
+    final command = words
+        .toLowerCase()
+        .replaceAll(RegExp(r'[\u064b-\u065f\u0640]'), '')
+        .replaceAll(RegExp('[أإآ]'), 'ا')
+        .replaceAll(RegExp(r'[.!?؟،,]+'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (const {
+      'stop listening',
+      'pause voice chat',
+      'pause listening',
+      'توقف عن الاستماع',
+      'وقف الاستماع',
+      'اوقف الاستماع'
+    }.contains(command)) {
+      caption = '';
+      pause();
+      return;
+    }
+    if (lastReply.isNotEmpty &&
+        const {
+          'repeat that',
+          'say that again',
+          'please repeat',
+          'repeat please',
+          'اعد الرد',
+          'كرر الرد',
+          'عيد الكلام',
+          'عيد مرة ثانية',
+          'كرر كلامك'
+        }.contains(command)) {
+      await replay();
+      return;
+    }
+    await _send(words, ++_generation);
+  }
 
   bool _current(int id) => !_closed && _generation == id;
 
@@ -66,7 +161,8 @@ class VoiceSession extends ChangeNotifier {
     await _say(greeting, ++_generation);
   }
 
-  Future<void> _say(String text, int id) async {
+  Future<void> _say(String text, int id, {bool resume = true}) async {
+    lastReply = text;
     if (!audioUnavailable) {
       try {
         for (final phrase in speechPhrases(text)) {
@@ -95,8 +191,8 @@ class VoiceSession extends ChangeNotifier {
       }
     }
     if (!_current(id)) return;
-    if (audioUnavailable) {
-      caption = text;
+    if (audioUnavailable || !resume) {
+      caption = draft.isEmpty ? text : draft;
       _set(VoicePhase.paused);
       return;
     }
@@ -115,7 +211,8 @@ class VoiceSession extends ChangeNotifier {
     _set(VoicePhase.connecting);
     await _silence();
     if (!_current(id)) return;
-    mic.input.clear();
+    mic.input.text = draft;
+    draft = '';
     _waitingForMic = true;
     await mic.start(arabic);
   }
@@ -138,18 +235,32 @@ class VoiceSession extends ChangeNotifier {
     problem = mic.problem;
     if (words.isEmpty) problem ??= 'voice_empty';
     if (words.length > CloudChat.maxInput) problem = 'voice_limit';
-    if (problem != null) {
+    if (problem != null || reviewFirst) {
+      draft = words;
       _set(VoicePhase.paused);
       return;
     }
-    unawaited(_send(words, ++_generation));
+    unawaited(submit(words));
   }
 
   Future<void> _send(String words, int id) async {
     _set(VoicePhase.thinking);
-    await chat.send(words, arabic: arabic);
-    if (!_current(id)) return;
+    await chat.send(words, arabic: arabic, voice: true);
+    if (!_current(id)) {
+      // Pausing a pending reply must never restart playback or the mic.
+      if (!_closed && phase == VoicePhase.paused) {
+        if (chat.problem == null && chat.turns.isNotEmpty) {
+          lastReply = caption = chat.turns.last.answer;
+        } else {
+          draft = words;
+          problem = 'ai_${chat.problem?.name ?? 'offline'}';
+        }
+        notifyListeners();
+      }
+      return;
+    }
     if (chat.problem != null || chat.turns.isEmpty) {
+      draft = words;
       problem = 'ai_${chat.problem?.name ?? 'offline'}';
       _set(VoicePhase.paused);
       return;
@@ -177,7 +288,8 @@ class VoiceSession extends ChangeNotifier {
     _nextTurn?.cancel();
     _waitingForMic = false;
     if (mic.active) {
-      caption = mic.input.text;
+      draft = mic.input.text.trim();
+      caption = draft;
       mic.cancel();
     }
     unawaited(_silence());

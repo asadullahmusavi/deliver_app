@@ -26,7 +26,7 @@ class Conversation extends StatelessWidget {
                     const TextStyle(color: Color(0xFFBBCDEF), fontSize: 12))),
         if (chat.configured)
           IconButton.filled(
-              tooltip: "${tr('ai_talk')} · ${tr('live_auto')}",
+              tooltip: tr('ai_talk'),
               style: IconButton.styleFrom(
                   backgroundColor: PortalStyle.blue,
                   foregroundColor: Colors.white),

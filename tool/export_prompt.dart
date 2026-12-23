@@ -11,6 +11,13 @@ void main(List<String> args) {
         {'role': 'system', 'content': ShippingPrompt.instructions(ar)},
         ...(ar ? ShippingPrompt.arabic : ShippingPrompt.english),
       ],
+    for (final ar in [true, false])
+      (ar ? 'voice_ar' : 'voice_en'): [
+        {
+          'role': 'system',
+          'content': ShippingPrompt.instructions(ar, voice: true)
+        },
+      ],
   };
   final file = File('worker/shipping.json');
   final content = '${const JsonEncoder.withIndent('  ').convert(prompts)}\n';

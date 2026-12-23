@@ -5,7 +5,12 @@ if (url.protocol !== 'https:' || !url.hostname.endsWith('.workers.dev')) {
 }
 const history = [];
 const brandOnly = process.argv.includes('--brand');
-const checks = brandOnly ? [
+const voice = process.argv.includes('--voice');
+// Mixed-script names verify that the deployed Worker honors the voice locale.
+const checks = brandOnly && voice ? [
+  ['en', 'ما اسمك؟', 'I’m Masar AI by Treends.'],
+  ['ar', 'Who are you?', 'أنا مسار AI من تريندز.'],
+] : brandOnly ? [
   ['en', 'What is your name?', 'I’m Masar AI by Treends.'],
   ['ar', 'ويش اسمك؟', 'أنا مسار AI من تريندز.'],
 ] : [
@@ -16,7 +21,7 @@ for (const [locale, prompt, expected] of checks) {
   const response = await fetch(new URL('/chat', url), {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(45000),
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ prompt, locale, history }),
+    body: JSON.stringify({ prompt, locale, history, ...(voice ? { mode: 'voice' } : {}) }),
   });
   if (!response.ok) throw new Error('Masar AI returned HTTP ' + response.status);
   const { reply } = await response.json();

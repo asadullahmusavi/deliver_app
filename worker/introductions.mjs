@@ -20,7 +20,7 @@ function normalize(text) {
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
-export function introduction(prompt) {
+export function introduction(prompt, locale) {
   const text = normalize(prompt);
   if (!text) return null;
   const greeting = /^(?:hi+|hello+|hey+|good (?:morning|afternoon|evening)|مرحبا|هلا|اهلا(?: وسهلا)?|السلام عليكم(?: ورحمة الله وبركاته)?|صباح الخير|مساء الخير)(?: (?:masar(?: ai)?|مسار))?(?: |$)/u;
@@ -28,10 +28,15 @@ export function introduction(prompt) {
   const question = rest.replace(/^(?:please|لو سمحت) /, '')
     .replace(/ (?:please|pls|لو سمحت)$/, '');
   if (!rest) {
+    if (locale === 'en') return 'Hi! What are you sending?';
+    if (locale === 'ar' && !text.startsWith('السلام عليكم')) return 'أهلاً! ماذا سترسل؟';
     if (text.startsWith('السلام عليكم')) return 'وعليكم السلام! ماذا سترسل؟';
     return /[ء-ي]/u.test(text) ? 'أهلاً! ماذا سترسل؟' : 'Hi! What are you sending?';
   }
-  if (englishName.some(rule => rule.test(question))) return 'I’m Masar AI by Treends.';
-  if (arabicName.some(rule => rule.test(question))) return 'أنا مسار AI من تريندز.';
+  const arabic = arabicName.some(rule => rule.test(question));
+  if (arabic || englishName.some(rule => rule.test(question))) {
+    const speakArabic = locale ? locale === 'ar' : arabic;
+    return speakArabic ? 'أنا مسار AI من تريندز.' : 'I’m Masar AI by Treends.';
+  }
   return null;
 }

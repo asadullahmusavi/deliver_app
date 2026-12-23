@@ -44,6 +44,7 @@ class _MasarAiScreenState extends State<MasarAiScreen>
   final drafts = LoadState<List<String>>();
 
   late bool _uiArabic;
+  bool _reviewFirst = false;
   late final mic = Dictation(input, widget.createVoice());
   late final changes = Listenable.merge([chat ?? drafts, mic]);
 
@@ -141,13 +142,15 @@ class _MasarAiScreenState extends State<MasarAiScreen>
       voice: widget.createVoice(),
       arabic: mic.arabic ?? widget.loc.isArabic,
       speaker: SpeechOutput(),
-    );
+    )..reviewFirst = _reviewFirst;
     await Navigator.of(context).push<void>(MaterialPageRoute<void>(
         fullscreenDialog: true,
         builder: (_) => VoicePage(widget.loc, session)));
     if (!mounted) return;
     // Interrupted speech is still recoverable without overwriting a typed draft.
-    setState(() => mic.history.addAll(session.mic.history));
+    _reviewFirst = session.reviewFirst;
+    mic.history.addAll(session.mic.history);
+    mic.selectLanguage(session.arabic);
     if (assistant.problem != null && input.text.isEmpty) {
       input.text = assistant.pending ?? '';
     }
@@ -230,7 +233,11 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                         child: ConstrainedBox(
                             constraints: const BoxConstraints(maxWidth: 420),
                             child: Text(
-                                tr(mic.active ? 'voice_review' : 'ai_intro'),
+                                tr(mic.active
+                                    ? 'voice_review'
+                                    : assistant?.configured == true
+                                        ? 'live_intro'
+                                        : 'ai_intro'),
                                 textAlign: TextAlign.center,
                                 style: const TextStyle(
                                     color: Color(0xFFC3CFE8),
@@ -268,7 +275,7 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                                           fontSize: 16,
                                           fontWeight: FontWeight.w800))))),
                       const SizedBox(height: 12),
-                      Text(tr('live_auto'),
+                      Text(tr(_reviewFirst ? 'live_review_hint' : 'live_auto'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                               color: Color(0xffbfd5fa), fontSize: 13)),
