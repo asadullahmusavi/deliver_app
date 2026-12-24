@@ -25,6 +25,10 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.delivery_portal"
+        // Allow temporary QA builds alongside an existing developer install.
+        if (providers.gradleProperty("masarPreview").orNull == "true") {
+            applicationIdSuffix = ".preview"
+        }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

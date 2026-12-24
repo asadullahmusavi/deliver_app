@@ -13,7 +13,7 @@ flutter test
 flutter run
 ```
 
-With no API_BASE_URL the app opens a labeled preview. Try MSR-2612-4710. Shipments, branches and quotes use samples. Masar AI can connect to a Cloudflare Worker. New Shipment opens an interactive map. Choose a destination by name, paste coordinates or tap the map. Compare carriers, add orders and use sample recipient data to review. The simulated phone step accepts four digits, sends no SMS and never authenticates a live session. Payment and donation choices are previews only. No account, tracking record, charge or shipment is created. Opening the route planner loads OpenStreetMap tiles and sends coordinates to the public OSRM router. Use sample locations for testing.
+With no API_BASE_URL the app opens a prefilled demo login (test / test123). Demo access lasts only for the current session. It never creates an API token or contacts the login server. Try MSR-2612-4710. Shipments, branches and quotes use samples. Masar AI can connect to a Cloudflare Worker. New Shipment opens an interactive map. Choose a destination by name, paste coordinates or tap the map. Compare carriers, add orders and use sample recipient data to review. The simulated phone step accepts four digits, sends no SMS and never authenticates a live session. Payment and donation choices are previews only. No account, tracking record, charge or shipment is created. Opening the route planner loads OpenStreetMap tiles and sends coordinates to the public OSRM router. Use sample locations for testing.
 
 ## Voice and text in Masar AI
 

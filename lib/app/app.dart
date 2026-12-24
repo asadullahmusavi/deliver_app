@@ -6,6 +6,7 @@ import '../core/network/api_client.dart';
 import '../core/storage/token_storage.dart';
 import '../core/theme/app_theme.dart';
 import '../features/auth/data/auth_repository_impl.dart';
+import '../features/auth/data/demo_auth_repository.dart';
 import '../features/auth/presentation/auth_controller.dart';
 import '../features/auth/presentation/login_screen.dart';
 import '../shell/app_shell.dart';
@@ -30,13 +31,13 @@ class _DeliveryPortalAppState extends State<DeliveryPortalApp> {
     },
   );
   late final auth = AuthController(
-    AuthRepositoryImpl(apiClient: client, tokenStorage: storage),
+    AppEnv.demo ? DemoAuthRepository() : AuthRepositoryImpl(apiClient: client, tokenStorage: storage),
   );
 
   @override
   void initState() {
     super.initState();
-    if (!AppEnv.demo) auth.restoreSession();
+    auth.restoreSession();
   }
 
   @override
@@ -59,14 +60,14 @@ class _DeliveryPortalAppState extends State<DeliveryPortalApp> {
         supportedLocales: const [Locale('en'), Locale('ar')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: AppTheme.light(),
-        home: AppEnv.demo || auth.isAuthenticated
+        home: auth.isAuthenticated
             ? AppShell(client: client, loc: loc, logout: () async {
                 await auth.logout();
                 return !auth.isAuthenticated;
               })
             : auth.restoring
                 ? const Scaffold(body: Center(child: CircularProgressIndicator()))
-                : LoginScreen(auth: auth, loc: loc),
+                : LoginScreen(auth: auth, loc: loc, demo: AppEnv.demo),
       ),
     );
   }
