@@ -27,36 +27,41 @@ class _Storage implements TokenStorage {
 }
 
 void main() {
-  testWidgets('Demo sign-in is prefilled, rejects mistakes and never stores a bearer token', (tester) async {
+  testWidgets(
+      'Demo sign-in is prefilled, rejects mistakes and never stores a bearer token',
+      (tester) async {
     final demo = DemoAuthRepository();
     final controller = AuthController(demo);
     addTearDown(controller.dispose);
     final loc = AppLocaleController();
     addTearDown(() => rootBundle.evict('assets/translations/en.json'));
     await loc.load(const Locale('en'));
-    await tester.pumpWidget(MaterialApp(home:LoginScreen(auth:controller,loc:loc,demo:true)));
+    await tester.pumpWidget(
+        MaterialApp(home: LoginScreen(auth: controller, loc: loc, demo: true)));
     final fields = find.byType(TextFormField);
-    expect(tester.widget<TextFormField>(fields.first).controller!.text,'test');
-    expect(tester.widget<TextFormField>(fields.last).controller!.text,'test123');
-    expect(tester.widget<TextField>(find.byType(TextField).last).obscureText,isTrue);
-    final button=find.byType(FilledButton);
-    await tester.enterText(fields.last,'wrong');
+    expect(tester.widget<TextFormField>(fields.first).controller!.text, 'test');
+    expect(
+        tester.widget<TextFormField>(fields.last).controller!.text, 'test123');
+    expect(tester.widget<TextField>(find.byType(TextField).last).obscureText,
+        isTrue);
+    final button = find.byType(FilledButton);
+    await tester.enterText(fields.last, 'wrong');
     await tester.ensureVisible(button);
     await tester.tap(button);
     await tester.pumpAndSettle();
-    expect(controller.isAuthenticated,isFalse);
-    expect(find.text(loc.tr('auth_demo_error')),findsOneWidget);
-    final reset=find.text(loc.tr('auth_reset'));
+    expect(controller.isAuthenticated, isFalse);
+    expect(find.text(loc.tr('auth_demo_error')), findsOneWidget);
+    final reset = find.text(loc.tr('auth_reset'));
     await tester.ensureVisible(reset);
     await tester.tap(reset);
     await tester.pumpAndSettle();
     await tester.ensureVisible(button);
     await tester.tap(button);
     await tester.pumpAndSettle();
-    expect(controller.isAuthenticated,isTrue);
-    expect(await demo.readToken(),isNull);
+    expect(controller.isAuthenticated, isTrue);
+    expect(await demo.readToken(), isNull);
     await controller.logout();
-    expect(controller.isAuthenticated,isFalse);
+    expect(controller.isAuthenticated, isFalse);
   });
   late _Storage storage;
   late AuthController auth;

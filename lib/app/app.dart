@@ -31,7 +31,9 @@ class _DeliveryPortalAppState extends State<DeliveryPortalApp> {
     },
   );
   late final auth = AuthController(
-    AppEnv.demo ? DemoAuthRepository() : AuthRepositoryImpl(apiClient: client, tokenStorage: storage),
+    AppEnv.demo
+        ? DemoAuthRepository()
+        : AuthRepositoryImpl(apiClient: client, tokenStorage: storage),
   );
 
   @override
@@ -61,12 +63,16 @@ class _DeliveryPortalAppState extends State<DeliveryPortalApp> {
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: AppTheme.light(),
         home: auth.isAuthenticated
-            ? AppShell(client: client, loc: loc, logout: () async {
-                await auth.logout();
-                return !auth.isAuthenticated;
-              })
+            ? AppShell(
+                client: client,
+                loc: loc,
+                logout: () async {
+                  await auth.logout();
+                  return !auth.isAuthenticated;
+                })
             : auth.restoring
-                ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+                ? const Scaffold(
+                    body: Center(child: CircularProgressIndicator()))
                 : LoginScreen(auth: auth, loc: loc, demo: AppEnv.demo),
       ),
     );

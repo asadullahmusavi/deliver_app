@@ -8,8 +8,10 @@ class DemoAuthRepository implements AuthRepository {
   bool _active = false;
 
   @override
-  Future<String> login({required String identifier, required String password}) async {
-    if (identifier.trim() != username || password != DemoAuthRepository.password) {
+  Future<String> login(
+      {required String identifier, required String password}) async {
+    if (identifier.trim() != username ||
+        password != DemoAuthRepository.password) {
       throw const AppException(message: 'Invalid demo details');
     }
     _active = true;
@@ -17,7 +19,10 @@ class DemoAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<bool> register({required String name,required String email,required String password}) async {
+  Future<bool> register(
+      {required String name,
+      required String email,
+      required String password}) async {
     throw const AppException(message: 'Registration requires a live API');
   }
 
@@ -28,5 +33,7 @@ class DemoAuthRepository implements AuthRepository {
   Future<String?> readToken() async => null;
 
   @override
-  Future<void> logout() async { _active = false; }
+  Future<void> logout() async {
+    _active = false;
+  }
 }

@@ -1,60 +1,60 @@
-name: Responsive preview
+name: Masar split APKs
 on: push
 permissions:
   contents: read
 jobs:
-  preview:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
       - run: flutter pub get
-      - name: Check Dart formatting
+      - run: flutter test --dart-define=REGISTRATION_PATH=/register test/auth_test.dart
+      - run: flutter build apk --release --split-per-abi --dart-define=MASAR_AI_URL=https://masar-shipping-ai.devpro0313.workers.dev
+        env:
+          ORG_GRADLE_PROJECT_masarPreview: "true"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Masar-unsigned-b357016
+          path: build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          compression-level: 0
+      - name: Sign independent test copies with an ephemeral key
         run: |
-          dart format lib/features/auth/presentation/{delivery_art,login_screen}.dart lib/features/auth/data/demo_auth_repository.dart lib/app/app.dart lib/shell/portal_header.dart test/auth_test.dart
-          git diff -- lib test tool/export_prompt.dart | gzip | base64 -w 2000 | sed 's/^/FMT=/'
-      - run: dart run tool/export_prompt.dart --check
-        continue-on-error: true
-      - run: flutter analyze
-        continue-on-error: true
-      - run: timeout 45s flutter test --reporter expanded --dart-define=REGISTRATION_PATH=/register test/auth_test.dart
-        continue-on-error: true
-      - run: timeout 45s flutter test --reporter expanded
-        continue-on-error: true
-      - run: flutter build web --release --dart-define=MASAR_AI_URL=https://masar-shipping-ai.devpro0313.workers.dev --no-wasm-dry-run
-      - run: |
-          npm install --no-save --ignore-scripts puppeteer-core@24
-          python3 -m http.server 8686 --directory build/web >/tmp/http.log 2>&1 &
-          node <<'JS'
-          const p = require('puppeteer-core');
-          const wait = ms=>new Promise(r=>setTimeout(r,ms));
-          (async()=>{
-            const browser=await p.launch({executablePath:'/usr/bin/google-chrome',args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--enable-unsafe-swiftshader']});
-            try{
-              const page=await browser.newPage();
-              page.on('pageerror',e=>console.log(String(e).slice(0,150)));
-              page.on('console',e=>{if(e.type()==='error'||e.text().includes('QA_'))console.log(e.text().slice(0,110))});
-              async function shot(key) {
-                await wait(1000);
-                const data=await page.screenshot({type:'jpeg',quality:76,encoding:'base64'});
-                for(const line of data.match(/.{1,2500}/g))console.log('VIEW'+key+'='+line);
-              }
-              await page.setViewport({width:1366,height:820});
-              await page.goto('http://localhost:8686');
-              await wait(3500);
-              await shot('desk');
-              await page.setViewport({width:360,height:740});
-              await shot('initial');
-              await page.mouse.click(297,31);
-              await shot('ar');
-              await page.mouse.click(183,563);
-              await shot('signup');
-            }finally{await browser.close()}
-          })();
-          JS
+          set -euo pipefail
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          key="$RUNNER_TEMP/preview.jks"
+          export TESTPASS=$(openssl rand -hex 24)
+          keytool -genkeypair -keystore "$key" -storepass:env TESTPASS -keypass:env TESTPASS -alias preview -keyalg RSA -keysize 2048 -validity 365 -dname "CN=Masar Local Test"
+          mkdir test-copies
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            src="build/app/outputs/flutter-apk/app-$abi-release.apk"
+            out="test-copies/Masar-b357016-$abi.apk"
+            unzip -Z1 "$src" | grep -Fx "lib/$abi/libapp.so"
+            "$signer" sign --ks "$key" --ks-pass env:TESTPASS --out "$out" "$src"
+            "$signer" verify --verbose --print-certs "$out"
+            "$(dirname "$signer")/aapt" dump badging "$out" | grep "^package: name='com.example.delivery_portal.preview'"
+            sha256sum "$out"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Masar-test-b357016
+          path: test-copies/*.apk
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Masar-Samsung-arm64
+          path: test-copies/*arm64*.apk
+          compression-level: 0
+          if-no-files-found: error
