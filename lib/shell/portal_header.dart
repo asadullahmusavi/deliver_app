@@ -105,10 +105,8 @@ class PortalHeader extends StatelessWidget {
       const SizedBox(width: 8),
       action(Icons.storefront_outlined, tr('branches'), branches,
           showLabel: !compact),
-      if (!AppEnv.demo) ...[
-        const SizedBox(width: 8),
-        action(Icons.logout, tr('logout'), logout)
-      ],
+      const SizedBox(width: 8),
+      action(Icons.logout, tr('logout'), logout),
     ]);
   }
 }

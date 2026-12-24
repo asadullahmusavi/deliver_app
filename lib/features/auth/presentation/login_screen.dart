@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/theme/portal_style.dart';
-import '../../../shared/widgets/portal_brand.dart';
-import '../../../shared/widgets/language_toggle_button.dart';
+import '../data/demo_auth_repository.dart';
+
 import 'auth_controller.dart';
 import 'delivery_art.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({required this.auth, required this.loc, super.key});
+  const LoginScreen(
+      {required this.auth, required this.loc, this.demo = false, super.key});
+  final bool demo;
   final AuthController auth;
   final AppLocaleController loc;
 
@@ -25,6 +27,19 @@ class _LoginScreenState extends State<LoginScreen> {
   bool signup = false;
   bool visible = false;
   String? notice;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.demo) _fillDemo();
+  }
+
+  void _fillDemo() {
+    account.text = DemoAuthRepository.username;
+    password.text = DemoAuthRepository.password;
+    visible = false;
+    notice = null;
+  }
 
   bool get available => !signup || ApiEndpoints.register.isNotEmpty;
 
@@ -62,7 +77,11 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     if (!mounted || auth.isAuthenticated) return;
     if (auth.failed) {
-      setState(() => notice = signup ? 'auth_failed' : 'login_failed');
+      setState(() => notice = widget.demo
+          ? 'auth_demo_error'
+          : signup
+              ? 'auth_failed'
+              : 'login_failed');
     } else if (signup) {
       switchMode(created: true);
     }
@@ -74,105 +93,102 @@ class _LoginScreenState extends State<LoginScreen> {
     final tr = widget.loc.tr;
     final email = signup && controller == account;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: TextFormField(
-        key: ObjectKey(controller),
-        controller: controller,
-        enabled: available && !widget.auth.busy,
-        obscureText: secret && !visible,
-        enableSuggestions: !secret,
-        autocorrect: false,
-        keyboardType: email ? TextInputType.emailAddress : null,
-        autofillHints: [hint],
-        textInputAction: last ? TextInputAction.done : TextInputAction.next,
-        onFieldSubmitted: last ? (_) => submit() : null,
-        decoration: InputDecoration(
-          labelText: tr(label),
-          fillColor: const Color(0xFFF8FAFE),
-          prefixIcon: Icon(icon, size: 20),
-          suffixIcon: controller == password
-              ? IconButton(
-                  tooltip: tr(visible ? 'auth_hide' : 'auth_show'),
-                  onPressed: () => setState(() => visible = !visible),
-                  icon: Icon(visible
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined),
-                )
-              : null,
-        ),
-        validator: (input) {
-          final text = input ?? '';
-          if ((secret ? text : text.trim()).isEmpty) return tr('required');
-          if (email &&
-              !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text.trim())) {
-            return tr('auth_invalid');
-          }
-          if (controller == confirmation && text != password.text) {
-            return tr('auth_mismatch');
-          }
-          return null;
-        },
-      ),
+      padding: const EdgeInsets.only(bottom: 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        ExcludeSemantics(
+            child: Text(tr(label),
+                style: const TextStyle(
+                    color: PortalStyle.ink,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700))),
+        const SizedBox(height: 7),
+        Semantics(
+            label: tr(label),
+            child: TextFormField(
+              key: ObjectKey(controller),
+              controller: controller,
+              enabled: available && !widget.auth.busy,
+              obscureText: secret && !visible,
+              enableSuggestions: !secret,
+              autocorrect: false,
+              keyboardType: email ? TextInputType.emailAddress : null,
+              autofillHints: widget.demo ? null : [hint],
+              textInputAction:
+                  last ? TextInputAction.done : TextInputAction.next,
+              onFieldSubmitted: last ? (_) => submit() : null,
+              decoration: InputDecoration(
+                hintText: tr(secret ? 'auth_password_hint' : label),
+                contentPadding:
+                    const EdgeInsets.symmetric(vertical: 17, horizontal: 14),
+                errorMaxLines: 2,
+                prefixIconColor: PortalStyle.muted,
+                suffixIconColor: PortalStyle.muted,
+                enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: const BorderSide(color: Color(0xFFD7DFED))),
+                fillColor: const Color(0xFFF8FAFE),
+                prefixIcon: Icon(icon, size: 20),
+                suffixIcon: controller == password
+                    ? IconButton(
+                        tooltip: tr(visible ? 'auth_hide' : 'auth_show'),
+                        onPressed: () => setState(() => visible = !visible),
+                        icon: Icon(visible
+                            ? Icons.visibility_off_outlined
+                            : Icons.visibility_outlined),
+                      )
+                    : null,
+              ),
+              validator: (input) {
+                final text = input ?? '';
+                if ((secret ? text : text.trim()).isEmpty) {
+                  return tr('required');
+                }
+                if (email &&
+                    !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                        .hasMatch(text.trim())) {
+                  return tr('auth_invalid');
+                }
+                if (controller == confirmation && text != password.text) {
+                  return tr('auth_mismatch');
+                }
+                return null;
+              },
+            ))
+      ]),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final loc = widget.loc;
+    final wide = MediaQuery.sizeOf(context).width >= 560;
     return Scaffold(
-      backgroundColor: PortalStyle.mist,
-      body: SafeArea(child: LayoutBuilder(builder: (context, bounds) {
-        final wide = bounds.maxWidth >= 860;
-        final compact = bounds.maxHeight < 620 || signup;
-        final panel = _panel(context, wide);
-        return Center(
-            child: SingleChildScrollView(
-          padding: EdgeInsets.all(wide ? 32 : 16),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: wide ? 960 : 440),
-            child: Column(children: [
-              Row(children: [
-                Expanded(
-                    child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: PortalWordmark(loc)))),
-                const SizedBox(width: 12),
-                LanguageToggleButton(localeController: loc),
-              ]),
-              SizedBox(height: wide ? 22 : 14),
-              Container(
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(26),
-                    boxShadow: PortalStyle.shadow),
-                child: wide
-                    ? Stack(children: [
-                        const PositionedDirectional(
-                            start: 0,
-                            top: 0,
-                            bottom: 0,
-                            child: SizedBox(width: 370, child: DeliveryArt())),
-                        Padding(
-                            padding:
-                                const EdgeInsetsDirectional.only(start: 370),
-                            child: panel)
-                      ])
-                    : Column(children: [
-                        if (!compact)
-                          const SizedBox(
-                              height: 136,
-                              width: double.infinity,
-                              child: DeliveryArt()),
-                        panel
-                      ]),
-              ),
-            ]),
-          ),
-        ));
-      })),
+      backgroundColor: wide ? PortalStyle.mist : Colors.white,
+      body: SafeArea(
+          top: wide,
+          child: Align(
+              alignment: wide ? Alignment.center : Alignment.topCenter,
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(vertical: wide ? 32 : 0),
+                child: Container(
+                  constraints:
+                      BoxConstraints(maxWidth: wide ? 456 : double.infinity),
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(wide ? 28 : 0),
+                      boxShadow: wide ? PortalStyle.shadow : null),
+                  child: Column(children: [
+                    LoginBanner(
+                        loc: loc,
+                        compact: signup ||
+                            MediaQuery.viewInsetsOf(context).bottom > 0 ||
+                            MediaQuery.sizeOf(context).height < 650,
+                        wide: wide),
+                    _panel(context, wide),
+                  ]),
+                ),
+              ))),
     );
   }
 
@@ -181,23 +197,38 @@ class _LoginScreenState extends State<LoginScreen> {
     final busy = widget.auth.busy;
     return Padding(
       padding: wide
-          ? const EdgeInsets.fromLTRB(46, 56, 46, 38)
-          : const EdgeInsets.fromLTRB(22, 24, 22, 12),
+          ? const EdgeInsets.fromLTRB(38, 16, 38, 32)
+          : const EdgeInsets.fromLTRB(24, 16, 24, 24),
       child: AutofillGroup(
           child: Form(
               key: form,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(tr(signup ? 'auth_create' : 'auth_welcome'),
-                      style: TextStyle(
-                          fontSize: wide ? 32 : 26,
-                          height: 1.25,
-                          fontWeight: FontWeight.w900,
-                          color: PortalStyle.ink)),
+                  Row(children: [
+                    Expanded(
+                        child: Text(tr(signup ? 'auth_create' : 'auth_welcome'),
+                            style: TextStyle(
+                                fontSize: wide ? 32 : 26,
+                                height: 1.25,
+                                fontWeight: FontWeight.w900,
+                                color: PortalStyle.ink))),
+                    if (widget.demo)
+                      Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 3),
+                          decoration: BoxDecoration(
+                              color: const Color(0xFFFFF3DC),
+                              borderRadius: BorderRadius.circular(20)),
+                          child: Text(tr('demo_tag'),
+                              style: const TextStyle(
+                                  color: Color(0xFF914409),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700))),
+                  ]),
                   if (!signup) ...[
                     const SizedBox(height: 6),
-                    Text(tr('auth_intro'),
+                    Text(tr('auth_signin'),
                         style: const TextStyle(
                             fontSize: 14, color: PortalStyle.muted)),
                   ],
@@ -208,8 +239,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         name, 'name', Icons.person_outline, AutofillHints.name),
                   field(
                       account,
-                      signup ? 'auth_email' : 'auth_id',
-                      Icons.mail_outline_rounded,
+                      signup
+                          ? 'auth_email'
+                          : widget.demo
+                              ? 'auth_user'
+                              : 'auth_id',
+                      signup
+                          ? Icons.mail_outline_rounded
+                          : Icons.person_outline_rounded,
                       signup ? AutofillHints.email : AutofillHints.username),
                   field(
                       password,
@@ -252,10 +289,29 @@ class _LoginScreenState extends State<LoginScreen> {
                               ]),
                   ),
                   const SizedBox(height: 10),
-                  TextButton(
-                      onPressed: busy ? null : () => switchMode(),
-                      child: Text(tr(signup ? 'auth_existing' : 'auth_new'),
-                          textAlign: TextAlign.center)),
+                  if (widget.demo)
+                    ListenableBuilder(
+                        listenable: Listenable.merge([account, password]),
+                        builder: (context, _) => Visibility(
+                            maintainSize: true,
+                            maintainAnimation: true,
+                            maintainState: true,
+                            visible: account.text !=
+                                    DemoAuthRepository.username ||
+                                password.text != DemoAuthRepository.password,
+                            child: TextButton(
+                                onPressed: busy
+                                    ? null
+                                    : () {
+                                        form.currentState?.reset();
+                                        setState(_fillDemo);
+                                      },
+                                child: Text(tr('auth_reset')))))
+                  else
+                    TextButton(
+                        onPressed: busy ? null : () => switchMode(),
+                        child: Text(tr(signup ? 'auth_existing' : 'auth_new'),
+                            textAlign: TextAlign.center)),
                 ],
               ))),
     );
