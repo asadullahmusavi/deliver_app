@@ -223,4 +223,52 @@ void main() {
       expect(result.events.last.occurredAt, isNull);
     }
   });
+
+  test('Masar projects only the steps for the booked delivery method', () {
+    for (final branch in [false, true]) {
+      final history = [
+        'in_transit',
+        'picked_up',
+        'assigned_to_driver',
+        'created'
+      ];
+      final item = ShipmentDto.fromJson({
+        'tracking_number': 'T000000000000415',
+        'delivery_method': branch ? 'branch_pickup' : 'home_delivery',
+        'status_key': history.first,
+        'history': [
+          for (final key in history) {'status_key': key}
+        ],
+      });
+      final progress = ShipmentTimeline.forShipment(item);
+      expect(progress.currentIndex, 3);
+      expect(progress.events.map((e) => e.statusKey), [
+        ...history.reversed,
+        if (branch)
+          'ready_at_branch'
+        else ...['out_for_delivery', 'driver_delivered'],
+        'delivered',
+      ]);
+    }
+  });
+
+  testWidgets('Reported handover stays active while confirmation is pending',
+      (tester) async {
+    final loc =
+        await _showDetails(tester, status: 'driver_delivered', history: [
+      'driver_delivered',
+      'out_for_delivery',
+      'in_transit',
+      'picked_up',
+      'assigned_to_driver',
+      'created'
+    ]);
+    expect(_inHistory(loc.tr('driver_delivered')), findsOneWidget);
+    expect(_inHistory(loc.tr('step_arrived_branch')), findsNothing);
+    expect(_inHistory(loc.tr('step_delivered')), findsOneWidget);
+    expect(_markers, findsNWidgets(7));
+    final result = timeline('driver_delivered', ['driver_delivered']);
+    expect(result.currentIndex, 0);
+    expect(result.events.last.occurredAt, isNull);
+  });
 }

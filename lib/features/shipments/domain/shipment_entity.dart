@@ -23,6 +23,7 @@ class ShipmentEntity {
     required this.recipient,
     required this.contents,
     required this.pickupBranch,
+    this.deliveryMethod,
     this.paidBySender = true,
     this.isSample = false,
     this.history,
@@ -41,6 +42,7 @@ class ShipmentEntity {
   final String recipient;
   final String contents;
   final String pickupBranch;
+  final String? deliveryMethod;
   final bool paidBySender;
   final bool isSample;
   final bool canCancel;

@@ -8,6 +8,16 @@ class ShipmentTimeline {
   final List<ShipmentEvent> events;
   final int currentIndex;
 
+  static const _homeSteps = [
+    'created',
+    'assigned_to_driver',
+    'picked_up',
+    'in_transit',
+    'out_for_delivery',
+    'driver_delivered',
+    'delivered',
+  ];
+
   static const _transitUpdates = {
     'out_for_delivery',
     'customer_not_answer',
@@ -39,6 +49,30 @@ class ShipmentTimeline {
     }
     final current = events.length - 1;
     if (!shipment.isInProgress) return ShipmentTimeline._(events, current);
+
+    // Masar distinguishes a physical handover from the staff confirmation.
+    // Prefer the booked method over guessing from the dispatch branch.
+    if (shipment.deliveryMethod == 'home_delivery' ||
+        shipment.deliveryMethod == 'branch_pickup' ||
+        status == 'driver_delivered') {
+      final steps = shipment.deliveryMethod == 'branch_pickup'
+          ? const [
+              'created',
+              'assigned_to_driver',
+              'picked_up',
+              'in_transit',
+              'ready_at_branch',
+              'delivered'
+            ]
+          : _homeSteps;
+      final index = steps.indexOf(events[current].statusKey);
+      if (index >= 0) {
+        for (final next in steps.skip(index + 1)) {
+          events.add(ShipmentEvent(next, null));
+        }
+      }
+      return ShipmentTimeline._(events, current);
+    }
 
     // An assignment does not prove that the parcel was collected.
     final stage = switch (status) {

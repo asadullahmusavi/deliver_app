@@ -47,6 +47,7 @@ class ShipmentDto {
       recipient: (json['recipient'] ?? '').toString(),
       contents: (json['contents'] ?? '').toString(),
       pickupBranch: (json['pickup_branch'] ?? json['branch'] ?? '').toString(),
+      deliveryMethod: json['delivery_method']?.toString(),
       paidBySender: paid == true || paid == 1 || paid == '1' || paid == 'true',
     );
   }

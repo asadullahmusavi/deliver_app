@@ -13,6 +13,9 @@ class ApiEndpoints {
   static const bookingRequests = '/booking-requests';
   static const reviewQueue = '/operations/bookings';
   static const dispatchQueue = '/operations/dispatch';
+  static const deliveryQueue = '/operations/deliveries';
+  static String advanceDelivery(String tracking) =>
+      '$deliveryQueue/${Uri.encodeComponent(tracking)}/advance';
   static String assignDriver(String tracking) =>
       '$dispatchQueue/${Uri.encodeComponent(tracking)}/assign';
   static String reviewBooking(String id) =>

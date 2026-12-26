@@ -42,7 +42,7 @@ jobs:
           --dart-define=MASAR_PHONE_LOGIN=true --dart-define=MASAR_API_CHAT=true
           test/live_actions_test.dart test/live_otp_test.dart
           test/live_checkout_test.dart test/portal_features_test.dart
-          test/operations_test.dart test/dispatch_test.dart test/inbox_poll_test.dart
+          test/operations_test.dart test/dispatch_test.dart test/delivery_test.dart test/inbox_poll_test.dart
           test/shipment_timeline_test.dart test/booking_history_test.dart
           test/shipment_progress_test.dart test/tracking_lookup_test.dart
           test/mixed_planner_test.dart test/mixed_branches_test.dart

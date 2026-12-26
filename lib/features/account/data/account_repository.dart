@@ -4,8 +4,11 @@ import '../../../core/network/response_list.dart';
 
 class AccountProfile {
   const AccountProfile(this.name, this.phone, this.codEnabled,
-      {this.canReview = false, this.canDispatch = false});
-  final bool canReview, canDispatch;
+      {this.canReview = false,
+      this.canDispatch = false,
+      this.canDeliver = false,
+      this.canConfirmDelivery = false});
+  final bool canReview, canDispatch, canDeliver, canConfirmDelivery;
   final String name;
   final String? phone;
   final bool codEnabled;
@@ -72,7 +75,9 @@ class AccountRepository {
       final phone = response['phone'];
       return AccountProfile(name, phone is String ? phone : null, cod,
           canReview: response['can_review_bookings'] == true,
-          canDispatch: response['can_dispatch'] == true);
+          canDispatch: response['can_dispatch'] == true,
+          canDeliver: response['can_deliver'] == true,
+          canConfirmDelivery: response['can_confirm_delivery'] == true);
     }
     throw const FormatException('Invalid account');
   }

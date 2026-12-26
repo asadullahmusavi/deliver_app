@@ -5,6 +5,7 @@ import '../../../core/network/live_scope.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../operations/presentation/operations_screen.dart';
 import '../../operations/presentation/dispatch_screen.dart';
+import '../../operations/presentation/delivery_screen.dart';
 import '../../../core/utils/load_state.dart';
 import '../../../shared/widgets/request_feedback.dart';
 import '../../shipments/presentation/booking_history_screen.dart';
@@ -137,7 +138,10 @@ class _InboxScreenState extends State<InboxScreen> {
     final client = LiveScope.maybeOf(context);
     if (client == null ||
         account == null ||
-        (!account.canReview && !account.canDispatch)) {
+        (!account.canReview &&
+            !account.canDispatch &&
+            !account.canDeliver &&
+            !account.canConfirmDelivery)) {
       return _profile();
     }
     Widget action(IconData icon, String label, WidgetBuilder builder) => Card(
@@ -161,6 +165,12 @@ class _InboxScreenState extends State<InboxScreen> {
       if (account.canDispatch)
         action(Icons.local_shipping_outlined, 'dispatch_queue',
             (_) => DispatchScreen(client: client, loc: widget.loc)),
+      if (account.canDeliver || account.canConfirmDelivery)
+        action(
+            Icons.inventory_2_outlined,
+            DeliveryScreen.titleKey(account),
+            (_) => DeliveryScreen(
+                client: client, loc: widget.loc, account: account)),
     ]);
   }
 
