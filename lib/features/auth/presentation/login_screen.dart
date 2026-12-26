@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import '../../../core/config/env.dart';
 import '../../../core/localization/app_locale_controller.dart';
@@ -82,9 +83,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (auth.failed) {
       setState(() => notice = widget.demo
           ? 'auth_demo_error'
-          : signup
-              ? 'auth_failed'
-              : 'login_failed');
+          : auth.failureKey ?? (signup ? 'auth_failed' : 'login_failed'));
     } else if (signup) {
       switchMode(created: true);
     }
@@ -356,6 +355,19 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  String _noticeText() {
+    final tr = widget.loc.tr;
+    if (!available) return tr('auth_unavailable');
+    if (kDebugMode && notice == 'auth_connection') {
+      final api = Uri.tryParse(AppEnv.apiBaseUrl);
+      if (api != null && (api.host == '127.0.0.1' || api.host == 'localhost')) {
+        return tr('auth_local_connection',
+            params: {'address': '${api.host}:${api.port}'});
+      }
+    }
+    return tr(notice!);
+  }
+
   Widget _notice(BuildContext context) {
     final info = !available || notice == 'auth_created';
     final color = info ? PortalStyle.ink : Theme.of(context).colorScheme.error;
@@ -374,8 +386,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 color: info ? PortalStyle.blue : color),
             const SizedBox(width: 9),
             Expanded(
-                child: Text(
-                    widget.loc.tr(!available ? 'auth_unavailable' : notice!),
+                child: Text(_noticeText(),
                     style: TextStyle(color: color, fontSize: 13))),
           ]),
         ));

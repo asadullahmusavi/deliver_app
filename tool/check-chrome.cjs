@@ -1,11 +1,13 @@
-// Run against a debug server using the local demo account and sample parcels.
+// Run against a debug server using the demo account or --live for local API checks.
 // Only the browser check needs playwright-core. The Flutter app does not.
 const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 const en = require('../assets/translations/en.json');
 const ar = require('../assets/translations/ar.json');
 
-const origin = 'http://127.0.0.1:8180';
+const mock = require('./mock-masar.cjs');
+const live = process.argv.includes('--live');
+const origin = live ? 'http://127.0.0.1:8181' : 'http://127.0.0.1:8180';
 const stages = ['step_created', 'step_picked_up', 'step_in_transit',
   'step_arrived_branch', 'current_status', 'step_delivered'];
 
@@ -22,17 +24,56 @@ async function check() {
     await locator.click({ force: true });
   };
 
-  try {
-    // Keep the smoke test independent of remote maps and chat providers.
-    await page.route('**/*', route => {
-      const url = new URL(route.request().url());
-      return url.origin === origin || ['data:', 'blob:'].includes(url.protocol)
-        ? route.continue() : route.abort();
-    });
-    await page.goto(origin);
+  async function loadApp() {
+    if (page.url().startsWith(origin)) await page.reload();
+    else await page.goto(origin);
     const semantics = page.locator('flt-semantics-placeholder');
     await semantics.waitFor({state: 'attached', timeout: 60000});
     await semantics.evaluate(element => element.click());
+  }
+  let api;
+  try {
+    if (live) api = await mock.start(origin);
+    // Keep the smoke test independent of remote maps and chat providers.
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      return url.origin === origin || (live && url.origin === mock.origin) ||
+        ['data:', 'blob:'].includes(url.protocol)
+        ? route.continue() : route.abort();
+    });
+    await loadApp();
+    if (live) {
+      const type = async (kind, value) => {
+        const input = page.locator('input[data-semantics-role="text-field"][type="' + kind + '"]');
+        await click(input);
+        await page.locator('input[type="' + kind + '"]:focus').first().waitFor({ state: 'attached' });
+        await page.keyboard.type(value, { delay: 40 });
+      };
+      await type('text', mock.credentials.email_or_username);
+      await type('password', mock.credentials.password);
+      // The protected inbox request proves Flutter read back the bearer token.
+      const expectApi = async (path, action) => {
+        const [response] = await Promise.all([
+          page.waitForResponse(response => response.url() === mock.origin + '/api/v1/masar/' + path &&
+            response.request().method() !== 'OPTIONS'),
+          action(),
+        ]);
+        assert.equal(response.status(), 200, path + ' request failed');
+      };
+      await expectApi('notifications', () => click(button(en.login)));
+      await button(en.nav_all_shipments).waitFor();
+      assert(api.calls.includes('OPTIONS /api/v1/masar/login'), 'Missing CORS preflight');
+      await expectApi('notifications', loadApp);
+      await button(en.nav_all_shipments).waitFor();
+      assert.equal(api.calls.filter(call => call === 'POST /api/v1/masar/login').length, 1);
+      await expectApi('logout', () => click(button(en.logout)));
+      await button(en.login).waitFor();
+      await loadApp();
+      await button(en.login).waitFor();
+      assert.deepEqual(errors, []);
+      console.log('Verified cross-origin sign-in, bearer session restoration and logout in Chrome.');
+      return;
+    }
     await click(button(en.login));
     await click(button(en.nav_all_shipments));
     console.log('Signed in to the demo and opened All shipments.');
@@ -66,10 +107,12 @@ async function check() {
     assert.deepEqual(errors, []);
     console.log('Signed out successfully.');
   } catch (error) {
-    console.error('Demo screen', (await page.locator('body').ariaSnapshot()).slice(0, 1600));
+    if (api) console.error('Mock API requests', api.calls);
+    console.error('Portal screen', (await page.locator('body').ariaSnapshot()).slice(0, 1600));
     console.error('Page errors', errors);
     throw error;
   } finally {
+    api?.close();
     await browser.close();
   }
 }

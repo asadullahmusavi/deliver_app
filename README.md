@@ -68,13 +68,15 @@ Edit `lib/features/masar_ai/domain/shipping_prompt.dart` for the Arabic and Engl
 
 ## Live accounts and sample features
 
-Set `API_BASE_URL` to the Masar prefix. Keep Laravel running and open http://localhost:8080 in Chrome after starting the web server.
+Run Laravel on `127.0.0.1:8000` and leave it running. From the Flutter project root, start Chrome with the local API preset. It points to `http://127.0.0.1:8000/api/v1/masar` and enables the registration form. Registration still requires server opt-in.
 
 ~~~powershell
-flutter run -d web-server --web-hostname localhost --web-port 8080 --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1/masar
+flutter run -d chrome --web-hostname=127.0.0.1 --dart-define-from-file=tool/masar-local.json
 ~~~
 
-Use the email and password of an active account. The backend setup guide in [docs/masar.md](https://github.com/asadullahmusavi/Delivery_system_backend_fork/blob/main/docs/masar.md) includes optional local sample records. The app also supports a completely offline sample login when no API URL is provided.
+Chrome opens on a separate port. If you use `-d web-server --web-port=8080`, port 8080 serves the Flutter interface. Keep the API on port 8000. When changing a Dart define, quit with `q` and run the command again. In Chrome DevTools, the login request should go to `http://127.0.0.1:8000/api/v1/masar/login`.
+
+Use the username or email and password of an active account. The backend setup guide in [docs/masar.md](https://github.com/asadullahmusavi/Delivery_system_backend_fork/blob/main/docs/masar.md) includes optional local sample records. The app also supports a completely offline sample login when no API URL is provided.
 
 ### Connected sections
 

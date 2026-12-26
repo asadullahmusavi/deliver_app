@@ -26,16 +26,23 @@ jobs:
           node-version: '24'
       - name: Check sign-in and shipment tracking in Chrome
         if: env.CHROME_ONLY == 'true'
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: |
           npm install --prefix "$RUNNER_TEMP/masar" --no-save --ignore-scripts playwright-core@1.56.1
           export NODE_PATH="$RUNNER_TEMP/masar/node_modules"
-          flutter run --debug -d web-server --no-pub --no-web-resources-cdn --web-hostname=127.0.0.1 --web-port=8180 &
-          server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
-          curl -fs --retry 90 --retry-connrefused --retry-delay 1 http://127.0.0.1:8180/ -o /dev/null
-          node tool/check-chrome.cjs
-      - run: flutter test --dart-define=REGISTRATION_PATH=/register test/auth_test.dart
+          check_chrome() (
+            local mode=$1 port=$2
+            shift 2
+            flutter run --debug -d web-server --no-pub --no-web-resources-cdn \
+              --web-hostname=127.0.0.1 --web-port="$port" "$@" &
+            server=$!
+            trap 'kill "$server" 2>/dev/null || true; wait "$server" || true' EXIT
+            curl -fs --retry 90 --retry-connrefused --retry-delay 1 "http://127.0.0.1:$port/" -o /dev/null
+            node tool/check-chrome.cjs "$mode"
+          )
+          check_chrome --demo 8180
+          check_chrome --live 8181 --dart-define-from-file=tool/masar-local.json
+      - run: flutter test --dart-define-from-file=tool/masar-local.json test/auth_test.dart
       - name: Verify the portal with live API configuration
         run: >-
           flutter test --dart-define=API_BASE_URL=https://example.invalid/api/v1/masar

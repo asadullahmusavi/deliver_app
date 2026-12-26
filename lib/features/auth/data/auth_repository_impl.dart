@@ -61,8 +61,17 @@ class AuthRepositoryImpl implements AuthRepository {
       throw const AppException(
           message: 'Missing session', code: 'missing_token');
     }
-    await _tokenStorage.writeToken(token);
+    await _storeToken(token);
     return token;
+  }
+
+  Future<void> _storeToken(String token) async {
+    try {
+      await _tokenStorage.writeToken(token);
+    } catch (_) {
+      throw const AppException(
+          message: 'Unable to save session', code: 'session_storage');
+    }
   }
 
   @override
@@ -87,7 +96,7 @@ class AuthRepositoryImpl implements AuthRepository {
       if (payload['success'] == true || payload['user'] is Map) return false;
       throw const AppException(message: 'Unrecognized registration response');
     }
-    await _tokenStorage.writeToken(token);
+    await _storeToken(token);
     return true;
   }
 

@@ -1,4 +1,5 @@
 import 'package:delivery_portal/features/auth/data/demo_auth_repository.dart';
+import 'package:delivery_portal/core/config/env.dart';
 import 'package:delivery_portal/core/localization/app_locale_controller.dart';
 import 'package:delivery_portal/core/network/api_client.dart';
 import 'package:delivery_portal/core/network/api_endpoints.dart';
@@ -13,10 +14,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 class _Storage implements TokenStorage {
   String? token;
+  bool writable = true;
   @override
   Future<String?> readToken() async => token;
   @override
   Future<void> writeToken(String value) async {
+    if (!writable) throw Exception('Storage unavailable');
     token = value;
   }
 
@@ -67,7 +70,11 @@ void main() {
   late AuthController auth;
   late RequestOptions request;
   late Map<String, dynamic> response;
+  int? errorStatus;
+  DioExceptionType? failure;
   setUp(() {
+    failure = null;
+    errorStatus = null;
     response = {
       'data': {'access_token': 'session'}
     };
@@ -76,6 +83,20 @@ void main() {
     final client = ApiClient(tokenStorage: storage, dio: dio);
     dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
       request = options;
+      if (failure != null) {
+        handler.reject(
+            DioException(
+                requestOptions: options,
+                type: failure!,
+                response: errorStatus == null
+                    ? null
+                    : Response(
+                        requestOptions: options,
+                        statusCode: errorStatus,
+                        data: {'message': 'private server detail'})),
+            true);
+        return;
+      }
       handler.resolve(Response<dynamic>(
           requestOptions: options, data: response, statusCode: 200));
     }));
@@ -115,6 +136,79 @@ void main() {
       expect(auth.isAuthenticated, isFalse);
       expect(storage.token, isNull);
     }
+  });
+
+  test('sign-in errors distinguish API, account and storage failures',
+      () async {
+    failure = DioExceptionType.badResponse;
+    for (final entry in {
+      401: 'auth_credentials',
+      403: 'auth_denied',
+      404: 'auth_endpoint',
+      419: 'auth_endpoint',
+      429: 'auth_throttled',
+      500: 'auth_server',
+      504: 'auth_timeout',
+    }.entries) {
+      errorStatus = entry.key;
+      await auth.login('sender', 'passphrase');
+      expect(auth.failureKey, entry.value);
+      expect(auth.isAuthenticated, isFalse);
+      expect(storage.token, isNull);
+    }
+    failure = null;
+    response = {};
+    await auth.login('sender', 'passphrase');
+    expect(auth.failureKey, 'auth_response');
+    storage.writable = false;
+    response = {'token': 'fixture-session'};
+    await auth.login('sender', 'passphrase');
+    expect(auth.failureKey, 'auth_storage');
+    expect(auth.isAuthenticated, isFalse);
+    expect(storage.token, isNull);
+  });
+
+  testWidgets('unreachable API keeps inputs and allows a successful retry',
+      (tester) async {
+    final loc = AppLocaleController();
+    addTearDown(() => rootBundle.evict('assets/translations/en.json'));
+    await loc.load(const Locale('en'));
+    await tester
+        .pumpWidget(MaterialApp(home: LoginScreen(auth: auth, loc: loc)));
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.first, 'sender');
+    await tester.enterText(fields.last, 'passphrase');
+    final button = find.byType(FilledButton);
+    Future<void> submit() async {
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    failure = DioExceptionType.connectionError;
+    await submit();
+    expect(auth.failureKey, 'auth_connection');
+    expect(auth.isAuthenticated, isFalse);
+    if (AppEnv.apiBaseUrl == 'http://127.0.0.1:8000/api/v1/masar') {
+      expect(find.textContaining('127.0.0.1:8000'), findsOneWidget);
+    } else if (AppEnv.demo) {
+      expect(find.text(loc.tr('auth_connection')), findsOneWidget);
+    }
+    failure = DioExceptionType.badResponse;
+    errorStatus = 401;
+    await submit();
+    expect(find.text(loc.tr('auth_credentials')), findsOneWidget);
+    expect(find.textContaining('private server detail'), findsNothing);
+    failure = null;
+    response = {'token': 'fixture-session', 'token_type': 'Bearer'};
+    await submit();
+    expect(auth.isAuthenticated, isTrue);
+    expect(auth.failed, isFalse);
+    expect(auth.failureKey, isNull);
+    expect(storage.token, 'fixture-session');
+    expect(request.data,
+        {'email_or_username': 'sender', 'password': 'passphrase'});
   });
 
   testWidgets('account fields survive keyboard and layout changes',
