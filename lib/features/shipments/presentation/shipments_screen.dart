@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../../../core/config/env.dart';
 import '../../../core/localization/app_locale_controller.dart';
+import '../../../core/network/live_scope.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../../shared/widgets/portal_brand.dart';
 import '../../../shared/widgets/request_feedback.dart';
 import '../../engagement/presentation/shipment_actions.dart';
 import '../domain/shipment_entity.dart';
 import '../domain/shipments_repository.dart';
+import 'booking_history_screen.dart';
 import 'sample_shipment_history.dart';
 import 'shipment_detail_sheet.dart';
 import 'shipments_controller.dart';
@@ -105,6 +107,21 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                                   child: TrackingField(
                                       repository: widget.repository,
                                       loc: widget.loc))),
+                          if (LiveScope.maybeOf(context) case final client?)
+                            Card(
+                              margin: const EdgeInsets.only(top: 10),
+                              child: ListTile(
+                                leading: const Icon(Icons.receipt_long_outlined),
+                                title: Text(tr('booking_history')),
+                                trailing: const Icon(Icons.chevron_right),
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) => BookingHistoryScreen(
+                                        client: client, loc: loc),
+                                  ),
+                                ),
+                              ),
+                            ),
                           RewardsCard(loc),
                           const SizedBox(height: 6),
                           _Summary(records, loc),

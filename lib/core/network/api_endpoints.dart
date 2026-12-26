@@ -10,6 +10,7 @@ class ApiEndpoints {
   static const locations = '/locations';
   static const carriers = '/carriers';
   static const checkoutQuotes = '/checkout/quotes';
+  static const bookingRequests = '/booking-requests';
   static const payments = '/payments';
   static String paymentStatus(String id) =>
       '$payments/${Uri.encodeComponent(id)}';

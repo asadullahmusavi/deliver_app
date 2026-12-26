@@ -232,18 +232,7 @@ class CashCheckout {
 
   Future<void> requestCollection() async {
     if (_batchId == null || _paymentId != null) return;
-    final result = await _client.postJson(
-      ApiEndpoints.payments,
-      data: {
-        'client_request_id': 'cash-$_batchId',
-        'batch_id': _batchId,
-        'method': 'cash',
-      },
-    );
-    if (result['status'] != 'awaiting_collection') {
-      throw const FormatException('Unrecognized cash reference');
-    }
-    _paymentId = _id(result['payment_id']);
+    _paymentId = await createCashReference(_client, _batchId!);
     _status = 'awaiting_collection';
   }
 
@@ -260,5 +249,53 @@ class CashCheckout {
       throw const FormatException('Unrecognized payment status');
     }
     _status = value;
+  }
+}
+
+/// Both entry points reuse the same retry key, including after a restart.
+Future<String> createCashReference(ApiClient client, String batch) async {
+  final result = await client.postJson(
+    ApiEndpoints.payments,
+    data: {
+      'client_request_id': 'cash-$batch',
+      'batch_id': batch,
+      'method': 'cash',
+    },
+  );
+  if (result['status'] != 'awaiting_collection') {
+    throw const FormatException('Unrecognized cash reference');
+  }
+  return _id(result['payment_id']);
+}
+
+class BookingRequest {
+  BookingRequest._(_Json json)
+      : id = _id(json['batch_id']),
+        total = _amount(json['total_omr']),
+        date = json['date'] as String,
+        status = json['status'] as String,
+        paymentStatus = json['payment_status'] as String,
+        paymentId = json['payment_id'] == null ? null : _id(json['payment_id']),
+        enabled = json['can_request_cash'] == true;
+
+  final String id, total, date, status, paymentStatus;
+  final String? paymentId;
+  final bool enabled;
+  bool get canCollect =>
+      enabled &&
+      status == 'pending_review' &&
+      paymentId == null &&
+      paymentStatus == 'pending';
+
+  static Future<({List<BookingRequest> items, bool more})> load(
+      ApiClient client, int page) async {
+    final result = await client
+        .getJson(ApiEndpoints.bookingRequests, queryParameters: {'page': page});
+    return (
+      items: (result['items'] as List)
+          .map((e) => BookingRequest._(e as _Json))
+          .toList(),
+      more: result['has_more'] as bool
+    );
   }
 }

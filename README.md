@@ -78,6 +78,7 @@ Use the email and password of an active account. The backend setup guide in [doc
 | Optional signup and verified phone sign-in | POST /register, /otp/request, /otp/verify |
 | Notification bell, read status, linked shipment | GET /notifications, POST /notifications/{id}/read, GET /shipments/track |
 | Branches and the courier list | GET /branches, /carriers |
+| Booking requests | GET /booking-requests?page=1 |
 | All shipments and tracking | GET /shipments, /shipments/track |
 | Live rates and final price | POST /shipments/quotes, /checkout/quotes |
 | Pending cash requests and collection references | POST /shipments, POST /payments, GET /payments/{id} |
@@ -94,7 +95,7 @@ Authentication is scoped to the current session. A 401 closes the signed-in scre
 1. In New shipment, choose the pickup point and destination. The initial example pickup can be used to compare rates only.
 2. In Live rates, choose home delivery or a branch, set the number of parcels for one recipient, then select Compare rates and Review rate.
 3. Confirm both addresses and request a final price. The server controls available services, COD eligibility, the optional donation and the total in OMR. The goods amount is per parcel and stays separate from shipping.
-4. If Laravel has `MASAR_ACCEPT_BOOKING_REQUESTS=true`, the sender can explicitly submit a cash request for manual review. Save the returned request ID. A cash collection reference can be requested separately and its status refreshed. A pending request does not dispatch a driver, issue a tracking number or confirm payment. Retry on the same screen after a connection failure to reuse the request ID.
+4. If Laravel has `MASAR_ACCEPT_BOOKING_REQUESTS=true`, the sender can explicitly submit a cash request for manual review. Open All shipments → Booking requests to recover past request IDs, refresh status and create a missing cash reference after leaving checkout. A cash collection reference can be requested separately and its status refreshed. A pending request does not dispatch a driver, issue a tracking number or confirm payment. Retry on the same screen after a connection failure to reuse the request ID.
 
 **Demo data** marks the sample carrier panel, example map pins, multi-recipient checkout, simulated payment, and charity total. The guide has its own temporary route. Explore sample shipments and View demo open separate lists that never affect account totals or live rate choices. The sample checkout cannot submit an application, booking or payment. Server errors stay visible with retry controls.
 
