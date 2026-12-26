@@ -8,6 +8,7 @@ import '../../../shared/widgets/request_feedback.dart';
 import '../../engagement/presentation/shipment_actions.dart';
 import '../domain/shipment_entity.dart';
 import '../domain/shipments_repository.dart';
+import 'sample_shipment_history.dart';
 import 'shipment_detail_sheet.dart';
 import 'shipments_controller.dart';
 import 'tracking_field.dart';
@@ -70,7 +71,7 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                         key == const ValueKey('actions')
                             ? items.length + 1
                             : null,
-                    itemCount: items.length + (AppEnv.demo ? 2 : 1),
+                    itemCount: items.length + 2,
                     itemBuilder: (context, i) {
                       if (i > items.length) {
                         return ShipmentActions(loc,
@@ -104,7 +105,7 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                                   child: TrackingField(
                                       repository: widget.repository,
                                       loc: widget.loc))),
-                          if (AppEnv.demo) RewardsCard(loc),
+                          RewardsCard(loc),
                           const SizedBox(height: 6),
                           _Summary(records, loc),
                           const SizedBox(height: 16),
@@ -165,6 +166,8 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                                 retry: controller.failed
                                     ? controller.loadShipments
                                     : null),
+                          if (!AppEnv.demo && controller.data != null && items.isEmpty)
+                            SampleShipmentHistory(loc, tab: controller.activeTab),
                         ],
                       );
                     },

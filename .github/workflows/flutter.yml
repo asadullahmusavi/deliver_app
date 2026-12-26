@@ -20,6 +20,11 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter test --dart-define=REGISTRATION_PATH=/register test/auth_test.dart
+      - name: Verify the portal with live API configuration
+        run: >-
+          flutter test --dart-define=API_BASE_URL=https://example.invalid/api/v1/masar
+          test/mixed_planner_test.dart test/mixed_branches_test.dart
+          test/mixed_engagement_test.dart test/preview_history_test.dart
       - uses: actions/setup-node@v4
         with:
           node-version: '24'

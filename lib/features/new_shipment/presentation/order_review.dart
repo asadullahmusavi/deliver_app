@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
+import '../../../shared/widgets/preview_badge.dart';
 import '../../engagement/presentation/merchant_signup.dart';
 import '../domain/order_draft.dart';
 import 'demo_payment.dart';
@@ -44,6 +45,10 @@ class _OrderReviewState extends State<OrderReview> {
     final basket = widget.basket;
     final addresses =
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
+          child: Text(tr('simulation'),
+              style: const TextStyle(fontSize: 13, color: PortalStyle.muted))),
       Card(
           child: ListTile(
         leading: const Icon(Icons.home_outlined),
@@ -78,8 +83,6 @@ class _OrderReviewState extends State<OrderReview> {
                 style: const TextStyle(color: Colors.white, fontSize: 16),
                 child: line(tr('total'), basket.total)),
           ),
-          Text(tr('simulation'),
-              style: const TextStyle(color: PortalStyle.muted, fontSize: 12)),
         ]),
       )),
       Card(
@@ -116,7 +119,7 @@ class _OrderReviewState extends State<OrderReview> {
       backgroundColor: PortalStyle.mist,
       appBar: AppBar(title: Text(tr('review')), actions: [
         Padding(
-            padding: const EdgeInsets.all(12), child: Text(tr('demo_badge'))),
+            padding: const EdgeInsets.all(12), child: PreviewBadge(widget.loc)),
       ]),
       body: SafeArea(
           child: Align(

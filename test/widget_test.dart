@@ -1,7 +1,5 @@
 import 'package:delivery_portal/core/localization/app_locale_controller.dart';
-import 'package:delivery_portal/core/network/api_client.dart';
 import 'package:delivery_portal/core/network/response_list.dart';
-import 'package:delivery_portal/core/storage/token_storage.dart';
 import 'package:delivery_portal/core/theme/app_theme.dart';
 import 'package:delivery_portal/core/utils/load_state.dart';
 import 'package:delivery_portal/features/new_shipment/domain/carrier_quote.dart';
@@ -13,9 +11,8 @@ import 'package:delivery_portal/features/new_shipment/presentation/place_picker.
 import 'package:delivery_portal/features/new_shipment/presentation/planner_layout.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/route_editor.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/shipment_announcements.dart';
+import 'package:delivery_portal/features/shipments/data/sample_shipments_repository.dart';
 import 'package:delivery_portal/features/shipments/data/shipment_dto.dart';
-import 'package:delivery_portal/features/shipments/data/shipments_api.dart';
-import 'package:delivery_portal/features/shipments/data/shipments_repository_impl.dart';
 import 'package:delivery_portal/features/shipments/domain/shipment_entity.dart';
 import 'package:delivery_portal/features/shipments/domain/shipments_repository.dart';
 import 'package:delivery_portal/features/shipments/presentation/shipments_controller.dart';
@@ -281,7 +278,7 @@ void main() {
     expect(loc.textDirection, TextDirection.rtl);
   });
 
-  testWidgets('Demo tracking shows real detail fields on a compact screen',
+  testWidgets('Demo tracking shows sample detail fields on a compact screen',
       (tester) async {
     tester.view.physicalSize = const Size(360, 740);
     tester.view.devicePixelRatio = 1;
@@ -289,13 +286,11 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     final loc = AppLocaleController();
     await tester.runAsync(() => loc.load(const Locale('en')));
-    final client = ApiClient(tokenStorage: TokenStorage());
-    addTearDown(client.close);
     await tester.pumpWidget(MaterialApp(
         theme: AppTheme.light(),
         home: Scaffold(
             body: ShipmentsScreen(
-          repository: ShipmentsRepositoryImpl(ShipmentsApi(client)),
+          repository: const SampleShipmentsRepository(),
           loc: loc,
           onNew: () {},
         ))));

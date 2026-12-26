@@ -18,6 +18,7 @@ class ShipmentEntity {
     required this.contents,
     required this.pickupBranch,
     this.paidBySender = true,
+    this.isSample = false,
   });
 
   final String trackingNumber;
@@ -27,12 +28,13 @@ class ShipmentEntity {
   final String fromCity;
   final String toCity;
   final String carrier;
-  final double priceOmr;
+  final double? priceOmr;
   final String dateLabel;
   final String recipient;
   final String contents;
   final String pickupBranch;
   final bool paidBySender;
+  final bool isSample;
 
   static const _inactiveStatuses = {
     'delivered', 'cancelled', 'canceled', 'returned', 'failed', 'unknown',

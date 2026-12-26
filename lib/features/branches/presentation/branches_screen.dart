@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/config/env.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/carrier_color.dart';
 import '../../../core/theme/portal_style.dart';
@@ -50,28 +49,47 @@ class _BranchesScreenState extends State<BranchesScreen> {
     if (scroll.hasClients) scroll.jumpTo(0);
   }
 
-  String label(String text) => AppEnv.demo ? widget.loc.tr(text) : text;
+  String label(String text) =>
+      widget.repository.demo ? widget.loc.tr(text) : text;
+
+  void showDemo() {
+    // A separate route preserves the API result, filters and selected branch.
+    FocusScope.of(context).unfocus();
+    Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+            builder: (_) => BranchesScreen(
+                repository: widget.repository.preview, loc: widget.loc)));
+  }
 
   @override
   Widget build(BuildContext context) {
     final tr = widget.loc.tr;
     return Scaffold(
-        appBar: AppBar(title: Text(tr('branches')), actions: [
-          if (AppEnv.demo)
-            Text(tr('demo_tag'),
-                style: const TextStyle(
-                    color: PortalStyle.muted, fontWeight: FontWeight.w700)),
-          IconButton(
-              tooltip: tr('refresh'),
-              onPressed: () {
-                change(() {
-                  filter = BranchFilter();
-                  search.clear();
-                });
-                load();
-              },
-              icon: const Icon(Icons.refresh_rounded))
-        ]),
+        appBar: AppBar(
+            titleSpacing: 8,
+            title: FittedBox(
+                fit: BoxFit.scaleDown, child: Text(tr('branches'))),
+            actions: [
+              if (widget.repository.demo)
+                Text(tr('demo_badge'),
+                    style: const TextStyle(
+                        color: PortalStyle.muted, fontWeight: FontWeight.w700))
+              else
+                TextButton(
+                    onPressed: showDemo,
+                    child: Text(tr('view_demo_branches'))),
+              IconButton(
+                  tooltip: tr('refresh'),
+                  onPressed: () {
+                    change(() {
+                      filter = BranchFilter();
+                      search.clear();
+                    });
+                    load();
+                  },
+                  icon: const Icon(Icons.refresh_rounded))
+            ]),
         body: SafeArea(
             child: Center(
                 child: ConstrainedBox(
@@ -89,8 +107,9 @@ class _BranchesScreenState extends State<BranchesScreen> {
     final data = results.data ?? const <Branch>[];
     if (data.isEmpty) {
       return Center(
-          child:
-              RequestFeedback(widget.loc, retry: results.failed ? load : null));
+          child: SingleChildScrollView(
+              child: RequestFeedback(widget.loc,
+                  retry: results.failed ? load : null)));
     }
     final matches = filter.matches(data, label);
     final active = matches.contains(selected)
@@ -287,10 +306,13 @@ class _BranchCard extends StatelessWidget {
                     .join(' · '),
                 style:
                     const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-            subtitle: Column(children: [
-              if (region.isNotEmpty) detail(Icons.place_outlined, region),
-              if (b.hours.isNotEmpty) detail(Icons.schedule, label(b.hours))
-            ]),
+            subtitle: region.isEmpty && b.hours.isEmpty
+                ? null
+                : Column(children: [
+                    if (region.isNotEmpty) detail(Icons.place_outlined, region),
+                    if (b.hours.isNotEmpty)
+                      detail(Icons.schedule, label(b.hours))
+                  ]),
             trailing: active
                 ? const Icon(Icons.check_circle,
                     color: PortalStyle.blue, size: 20)

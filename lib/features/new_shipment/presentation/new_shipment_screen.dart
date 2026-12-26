@@ -1,18 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
 
-import '../../../core/config/env.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/portal_style.dart';
-import '../../../core/utils/formatters.dart';
 import '../../../core/utils/load_state.dart';
 import '../../../shared/widgets/oman_route_map.dart';
-import '../../../shared/widgets/request_feedback.dart';
+import '../../../shared/widgets/portal_brand.dart';
+import '../../../shared/widgets/preview_badge.dart';
 import '../../branches/data/branches_repository_impl.dart';
+import '../../engagement/presentation/merchant_signup.dart';
+import '../../engagement/presentation/shipment_actions.dart';
 import '../../shipments/domain/shipments_repository.dart';
-import 'demo_planner.dart';
+import '../../shipments/presentation/tracking_field.dart';
+import '../domain/order_draft.dart';
+import 'carrier_panel.dart';
+import 'live_rates_panel.dart';
 import 'new_shipment_controller.dart';
+import 'order_review.dart';
+import 'place_picker.dart';
 import 'planner_layout.dart';
+import 'route_editor.dart';
+import 'shipment_announcements.dart';
+import 'shipping_guide.dart';
+import 'shipping_tour.dart';
 
 class NewShipmentScreen extends StatefulWidget {
   const NewShipmentScreen(
@@ -34,169 +45,377 @@ class NewShipmentScreen extends StatefulWidget {
 }
 
 class _NewShipmentScreenState extends State<NewShipmentScreen> {
-  late final model = NewShipmentController(widget.client);
+  // The checkout is still a local rehearsal. Only the rate comparison can
+  // submit coordinates, and only after the user explicitly requests a quote.
+  final draft = DemoBasket();
   final branches = LoadState<List<String>>();
-  String pin = 'to';
-  bool expanded = false;
   OmanRouteResult? route;
 
   @override
   void initState() {
     super.initState();
-    if (!AppEnv.demo) loadBranches();
+    if (!widget.branches.demo) loadBranches();
   }
 
   Future<void> loadBranches() => branches.run(widget.branches.fetchBranches);
 
+  final targets = ShippingTargets();
+  DemoBasket? example;
+  DemoBasket get basket => example ?? draft;
+  bool guideVisible = true;
+
+  Future<void> startTour() async {
+    if (example != null) return;
+    FocusScope.of(context).unfocus();
+    final offset = panel.hasClients ? panel.offset : 0.0;
+    final wasExpanded = expanded;
+    final wasMoving = movingOrigin;
+    setState(() {
+      example = DemoBasket();
+      expanded = true;
+      movingOrigin = false;
+    });
+    try {
+      await showShippingTour(context, widget.loc, targets, () {
+        if (!mounted) return;
+        setState(() {
+          example!.current
+            ..address = widget.loc.tr('qurum')
+            ..destination = const LatLng(23.613, 58.484)
+            ..pickup = true;
+        });
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          example = null;
+          expanded = wasExpanded;
+          movingOrigin = wasMoving;
+        });
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && panel.hasClients) {
+            panel.jumpTo(
+                offset.clamp(0.0, panel.position.maxScrollExtent).toDouble());
+          }
+        });
+      }
+    }
+  }
+
+  LatLng origin = const LatLng(23.556, 58.405);
+  String? pickup;
+  bool movingOrigin = false;
+  bool expanded = false;
+  final panel = ScrollController();
+  final offers = GlobalKey();
+
   @override
   void dispose() {
     branches.dispose();
-    model.dispose();
+    panel.dispose();
     super.dispose();
+  }
+
+  void setPoint(LatLng point, [String? name]) {
+    setState(() {
+      route = null;
+      final label = name ?? NewShipmentController.coordinates(point);
+      if (movingOrigin) {
+        origin = point;
+        pickup = label;
+        movingOrigin = false;
+      } else {
+        basket.current.destination = point;
+        basket.current.address = label;
+      }
+    });
+  }
+
+  void edit(bool originSelected) {
+    setState(() {
+      movingOrigin = originSelected;
+      expanded = false;
+    });
+    if (panel.hasClients) panel.jumpTo(0);
+  }
+
+  // Only advance after a destination has been chosen, never after moving pickup.
+  void destination(LatLng value, [String? label]) {
+    movingOrigin = false;
+    setPoint(value, label);
+    reveal();
+  }
+
+  Future<void> pick(bool link) async {
+    final result = await showDialog<Place>(
+      context: context,
+      builder: (_) => PlacePicker(widget.loc, link),
+    );
+    if (!mounted || result == null) return;
+    if (movingOrigin) {
+      setPoint(result.point, result.name);
+    } else {
+      destination(result.point, result.name);
+    }
+  }
+
+  Future<void> review() async {
+    final done = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => OrderReview(
+              widget.loc, basket, pickup ?? widget.loc.tr('home_bawshar')),
+        ));
+    if (mounted && done == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(widget.loc.tr('demo_done'))),
+      );
+    }
+    if (mounted) setState(() {});
+  }
+
+  void openAnnouncement(Announcement item) {
+    final loc = widget.loc;
+    switch (item) {
+      case Announcement.start:
+      case Announcement.vip:
+        // Sample routes are offered only while the current destination is blank.
+        if (item == Announcement.vip) {
+          basket.current
+            ..pickup = true
+            ..carrier = 'Genakom VIP';
+        }
+        destination(const LatLng(23.613, 58.484), loc.tr('qurum'));
+      case Announcement.merchant:
+        showMerchantSignup(context, loc);
+      case Announcement.ai:
+        widget.openAi();
+      case Announcement.partners:
+        widget.openBranches();
+      case Announcement.charity:
+      case Announcement.rewards:
+        showDialog<void>(
+            context: context,
+            builder: (context) => AlertDialog(
+                  insetPadding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
+                  scrollable: true,
+                  title: Text(loc.tr(item.label)),
+                  content: SizedBox(
+                      width: 380,
+                      child: item == Announcement.rewards
+                          ? RewardsCard(loc)
+                          : Text(loc.tr('notice_charity_info'))),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: Text(loc.tr('close')))
+                  ],
+                ));
+    }
+  }
+
+  void reveal() {
+    setState(() => expanded = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = offers.currentContext;
+      if (target != null) {
+        Scrollable.ensureVisible(target,
+            duration: const Duration(milliseconds: 260));
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final loc = widget.loc;
-    if (AppEnv.demo) {
-      return DemoPlanner(loc, widget.shipments,
-          openAi: widget.openAi, openBranches: widget.openBranches);
-    }
-    final tr = loc.tr;
-    return ListenableBuilder(
-      listenable: Listenable.merge([model, branches]),
-      builder: (context, _) => PlannerLayout(
-        expanded: expanded,
-        onExpand: (value) => setState(() => expanded = value),
-        map: (insets) => AbsorbPointer(
-          absorbing: model.busy,
-          child: OmanRouteMap(
-            insets: insets,
-            fromPoint: model.from,
-            toPoint: model.to,
-            fromLabel: tr('from_label'),
-            toLabel: tr('to_label'),
-            selectionMode: pin,
-            selectedPinId: pin,
-            onSelectionModeChanged: (value) => setState(() => pin = value),
-            onFromChanged: (point) {
-              if (model.from != point) route = null;
-              pin = 'to';
-              model.update(origin: point);
-            },
-            onToChanged: (point) {
-              if (model.to != point) route = null;
-              model.update(destination: point);
-            },
-            onRouteComputed: (result) => setState(() => route = result),
-          ),
+    final tr = widget.loc.tr;
+    final order = basket.current;
+    final point = order.destination;
+    final wide = PortalStyle.sidePanel(MediaQuery.sizeOf(context));
+    final touring = example != null;
+    final live = !widget.branches.demo && !touring;
+    final from = touring ? const LatLng(23.556, 58.405) : origin;
+    final pickupName = (touring ? null : pickup) ?? tr('home_bawshar');
+    final footer = point == null
+        ? null
+        : ReviewBar(widget.loc, basket,
+            basket.orders.any((o) => o.destination == from), review,
+            preview: live, actionKey: targets[ShippingStep.review]);
+    return PlannerLayout(
+      promo: !touring && point == null && !movingOrigin
+          ? ShipmentAnnouncements(widget.loc, openAnnouncement)
+          : null,
+      expanded: expanded,
+      onExpand: (value) => setState(() => expanded = value),
+      footer: footer,
+      map: (insets) => Stack(fit: StackFit.expand, children: [
+        OmanRouteMap(
+          insets: insets,
+          fromPoint: from,
+          toPoint: point ?? from,
+          hasDestination: point != null,
+          selectionMode: movingOrigin ? 'from' : 'to',
+          selectedPinId: movingOrigin ? 'from' : 'to',
+          fromLabel: tr('from_label'),
+          toLabel: '${basket.active + 1}',
+          onSelectionModeChanged: (mode) =>
+              setState(() => movingOrigin = mode == 'from'),
+          onFromChanged: (value) {
+            movingOrigin = true;
+            setPoint(value);
+          },
+          onToChanged: destination,
+          branches: point != null && order.pickup
+              ? demoPins(point, order.carrier)
+              : const [],
+          onSelectBranch: (name) => setState(() => order.carrier = name),
+          onRouteComputed: touring ? null : (value) => setState(() => route = value),
         ),
-        content: (inlineFooter, _) => ListView(
-          padding: EdgeInsets.fromLTRB(18, 16, 18, inlineFooter ? 110 : 20),
-          children: [
-            Text(tr('route_title'),
-                style:
-                    const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 12),
-            for (final stop in ['from', 'to'])
-              Card(
-                color: pin == stop ? const Color(0xFFEEF4FF) : Colors.white,
-                child: ListTile(
-                  leading: Icon(
-                      stop == 'from'
-                          ? Icons.home_outlined
-                          : Icons.location_on_outlined,
-                      color: pin == stop ? PortalStyle.blue : PortalStyle.ink),
-                  title: Text(tr('${stop}_label')),
-                  subtitle: Text(
-                      NewShipmentController.coordinates(
-                          stop == 'from' ? model.from : model.to),
-                      textDirection: TextDirection.ltr),
-                  onTap: () => setState(() {
-                    pin = stop;
-                    expanded = false;
-                  }),
-                ),
-              ),
-            const SizedBox(height: 12),
-            if (route != null)
-              Text('${tr(route!.isEstimated ? 'estimate' : 'road')} · '
-                  '${route!.distanceKm.toStringAsFixed(1)} ${tr('km')}'),
-            Text(tr('map_help'),
-                style: const TextStyle(fontSize: 12, color: PortalStyle.muted)),
+        if (live && point != null && order.pickup)
+          PositionedDirectional(
+              top: PortalStyle.header + 8,
+              start: 16,
+              child: IgnorePointer(child: PreviewBadge(widget.loc))),
+      ]),
+      content: (inlineFooter, inlinePromo) => SingleChildScrollView(
+        controller: panel,
+        padding:
+            EdgeInsets.fromLTRB(18, wide ? 18 : 0, 18, inlineFooter ? 110 : 20),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (inlinePromo != null) ...[inlinePromo, const SizedBox(height: 12)],
+          if (wide) ...[
+            _DonationBanner(widget.loc),
             const SizedBox(height: 16),
-            if (branches.busy)
-              const LinearProgressIndicator()
-            else if (branches.failed)
-              RequestFeedback(loc, retry: loadBranches)
-            else
-              DropdownButtonFormField<String>(
-                isExpanded: true,
-                initialValue: model.branch ?? '',
-                decoration: InputDecoration(labelText: tr('delivery_method')),
-                items: [
-                  DropdownMenuItem(value: '', child: Text(tr('home_delivery'))),
-                  for (final name in branches.data?.toSet() ?? <String>{})
-                    DropdownMenuItem(
-                        value: name,
-                        child: Text('${tr('branch_pickup')} · $name',
-                            overflow: TextOverflow.ellipsis)),
-                ],
-                onChanged: model.busy
-                    ? null
-                    : (value) => model.chooseBranch(value == '' ? null : value),
-              ),
-            const SizedBox(height: 10),
-            Row(children: [
-              Expanded(child: Text(tr('orders'))),
-              IconButton(
-                tooltip: tr('remove_order'),
-                onPressed: model.busy || model.orders <= 1
-                    ? null
-                    : () => model.update(count: model.orders - 1),
-                icon: const Icon(Icons.remove_circle_outline),
-              ),
-              Text('${model.orders}',
-                  style: Theme.of(context).textTheme.titleLarge),
-              IconButton(
-                tooltip: tr('add_order'),
-                onPressed: model.busy
-                    ? null
-                    : () => model.update(count: model.orders + 1),
-                icon: const Icon(Icons.add_circle_outline),
-              ),
-            ]),
-            const SizedBox(height: 8),
-            FilledButton(
-              onPressed:
-                  model.busy || model.from == model.to ? null : model.compare,
-              child: Text(tr(model.busy ? 'loading' : 'compare')),
-            ),
-            const SizedBox(height: 8),
-            Text(tr(model.from == model.to ? 'same_points' : 'preview_only')),
-            if (model.failed || model.data?.isEmpty == true)
-              RequestFeedback(loc, retry: model.failed ? model.compare : null),
-            if (model.data?.isNotEmpty == true) ...[
-              Wrap(spacing: 8, children: [
-                for (final fastest in [false, true])
-                  ChoiceChip(
-                    label: Text(tr(fastest ? 'fastest' : 'cheapest')),
-                    selected: model.fastest == fastest,
-                    onSelected: (_) => model.sort(fastest),
-                  ),
-              ]),
-              for (final quote in model.data!)
-                Card(
-                    child: ListTile(
-                  title: Text(quote.carrier),
-                  subtitle: Text('${quote.hours} ${tr('hours')}'),
-                  trailing: Text(AppFormatters.formatOmr(quote.priceOmr,
-                      localeCode: loc.locale.languageCode)),
-                )),
-            ],
+            TrackingField(repository: widget.shipments, loc: widget.loc),
+            const Divider(height: 28),
           ],
-        ),
+          Row(children: [
+            Expanded(
+                child: Text(tr('nav_new_shipment'),
+                    style: const TextStyle(
+                        fontSize: 21,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -.4))),
+            IconButton(
+                tooltip: tr('guide_title'),
+                icon: const Icon(Icons.help_outline_rounded,
+                    color: PortalStyle.blue),
+                onPressed: startTour),
+            if (!wide)
+              TextButton.icon(
+                  onPressed: () => setState(() => expanded = !expanded),
+                  icon: Icon(expanded ? Icons.map_outlined : Icons.expand_less,
+                      size: 18),
+                  label: Text(tr(expanded ? 'from_map' : 'expand'))),
+          ]),
+          SizedBox(height: wide ? 12 : 6),
+          RouteEditor(
+            stopsKey: targets[ShippingStep.location],
+            addKey: targets[ShippingStep.multiple],
+            loc: widget.loc,
+            pickup: pickupName,
+            basket: basket,
+            originSelected: movingOrigin,
+            edit: edit,
+            pick: pick,
+            onMap: () => edit(movingOrigin),
+            add: () {
+              route = null;
+              basket.add();
+              edit(false);
+            },
+            remove: (i) => setState(() {
+              final previous = basket.current;
+              basket.remove(i);
+              if (previous != basket.current) route = null;
+            }),
+            choose: (i) {
+              if (basket.active != i) route = null;
+              basket.active = i;
+              edit(false);
+            },
+          ),
+          if (point != null) ...[
+            SizedBox(key: offers, height: 12),
+            if (live)
+              LiveRatesPanel(
+                // Discard pending results together with the old route.
+                key: ValueKey((from, point, order)),
+                loc: widget.loc,
+                client: widget.client,
+                from: from,
+                to: point,
+                route: route,
+                branches: branches,
+                retryBranches: loadBranches,
+              ),
+            CarrierPanel(
+                widget.loc,
+                order,
+                (branch) => setState(() {
+                      order.pickup = branch;
+                      if (!branch && order.carrier == 'Genakom VIP') {
+                        order.carrier = 'Daleeli';
+                      }
+                    }),
+                (carrier) => setState(() => order.carrier = carrier),
+                preview: live,
+                selectedKey: targets[ShippingStep.courier]),
+          ],
+          if (inlineFooter && footer != null) footer,
+          if (!wide) ...[
+            const SizedBox(height: 18),
+            TrackingField(repository: widget.shipments, loc: widget.loc),
+          ],
+          RewardsCard(widget.loc),
+          if (guideVisible)
+            ShippingGuide(widget.loc,
+                start: startTour,
+                dismiss: () => setState(() => guideVisible = false)),
+          ShipmentActions(widget.loc, ratingOnly: true),
+          const SizedBox(height: 12),
+          if (!wide) _DonationBanner(widget.loc),
+          const SizedBox(height: 8),
+          Text(tr('map_help'),
+              style: const TextStyle(fontSize: 12, color: PortalStyle.muted)),
+        ]),
       ),
     );
   }
+}
+
+class _DonationBanner extends StatelessWidget {
+  const _DonationBanner(this.loc);
+  final AppLocaleController loc;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(13),
+        decoration: BoxDecoration(
+            gradient: PortalStyle.navy,
+            borderRadius: BorderRadius.circular(17)),
+        child: Row(children: [
+          const CircleAvatar(
+              radius: 17,
+              backgroundColor: PortalStyle.gold,
+              child: Icon(Icons.favorite, color: PortalStyle.ink, size: 17)),
+          const SizedBox(width: 10),
+          Expanded(
+              child: Text(loc.tr('kindness'),
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold))),
+          const SizedBox(width: 6),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            PreviewBadge(loc, compact: true),
+            const Text('1,240 OMR',
+              style: TextStyle(
+                  color: PortalStyle.gold,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w900)),
+          ]),
+        ]),
+      );
 }

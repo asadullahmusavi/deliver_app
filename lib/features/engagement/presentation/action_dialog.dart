@@ -41,13 +41,13 @@ class ActionDialog extends StatelessWidget {
                               style: const TextStyle(
                                   fontSize: 19, fontWeight: FontWeight.w900)))
                     ]),
-                    const SizedBox(height: 16),
-                    content,
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     Text(loc.tr('local_preview'),
                         style: const TextStyle(
                             fontSize: 12, color: PortalStyle.muted)),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
+                    content,
+                    const SizedBox(height: 16),
                     Row(children: [
                       Expanded(
                           flex: 2,

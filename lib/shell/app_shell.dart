@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/config/env.dart';
 import '../core/localization/app_locale_controller.dart';
 import '../core/network/api_client.dart';
 import '../core/theme/portal_style.dart';
@@ -8,8 +9,10 @@ import '../features/branches/presentation/branches_screen.dart';
 import '../features/masar_ai/data/ai_composer_repository.dart';
 import '../features/masar_ai/presentation/masar_ai_screen.dart';
 import '../features/new_shipment/presentation/new_shipment_screen.dart';
+import '../features/shipments/data/sample_shipments_repository.dart';
 import '../features/shipments/data/shipments_api.dart';
 import '../features/shipments/data/shipments_repository_impl.dart';
+import '../features/shipments/domain/shipments_repository.dart';
 import '../features/shipments/presentation/shipments_screen.dart';
 import 'floating_dock.dart';
 import 'portal_header.dart';
@@ -31,7 +34,10 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int index = 0;
   final visited = {0};
-  late final shipments = ShipmentsRepositoryImpl(ShipmentsApi(widget.client));
+  // Choose account-owned data once. Local previews never replace a failed request.
+  late final ShipmentsRepository shipments = AppEnv.demo
+      ? const SampleShipmentsRepository()
+      : ShipmentsRepositoryImpl(ShipmentsApi(widget.client));
   late final branches = BranchesRepositoryImpl(widget.client);
   late final ai = AiComposerRepository(widget.client);
 

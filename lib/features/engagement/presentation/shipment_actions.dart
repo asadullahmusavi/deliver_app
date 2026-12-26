@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
+import '../../../shared/widgets/preview_badge.dart';
 import 'merchant_signup.dart';
 import 'rating_dialog.dart';
 
@@ -46,6 +47,8 @@ class _ShipmentActionsState extends State<ShipmentActions>
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                    PreviewBadge(widget.loc, compact: true),
+                    const SizedBox(height: 4),
                     Text(title,
                         style: const TextStyle(
                             color: Colors.white, fontWeight: FontWeight.w800)),

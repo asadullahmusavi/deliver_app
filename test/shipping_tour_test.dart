@@ -1,12 +1,16 @@
 import 'package:delivery_portal/core/localization/app_locale_controller.dart';
+import 'package:delivery_portal/core/network/api_client.dart';
 import 'package:delivery_portal/core/theme/app_theme.dart';
-import 'package:delivery_portal/features/new_shipment/presentation/demo_planner.dart';
+import 'package:delivery_portal/features/branches/data/branches_repository_impl.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/new_shipment_screen.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/route_editor.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/shipping_guide.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/carrier_panel.dart';
 import 'package:delivery_portal/features/shipments/domain/shipments_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+class _UnusedApi extends Fake implements ApiClient {}
 
 class _UnusedRepository extends Fake implements ShipmentsRepository {}
 
@@ -31,7 +35,11 @@ void main() {
                       MediaQuery.of(context).copyWith(disableAnimations: true),
                   child: child!)),
           home: Scaffold(
-              body: DemoPlanner(loc, _UnusedRepository(),
+              body: NewShipmentScreen(
+                  loc: loc,
+                  client: _UnusedApi(),
+                  branches: BranchesRepositoryImpl(_UnusedApi(), demo: true),
+                  shipments: _UnusedRepository(),
                   openBranches: () {}, openAi: () {}))));
       await tester.pumpAndSettle();
       final draft = tester.widget<RouteEditor>(find.byType(RouteEditor)).basket;
