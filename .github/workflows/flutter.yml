@@ -21,17 +21,20 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - name: Start the app in Chrome debug mode
-        if: env.CHROME_ONLY == 'true'
-        run: >-
-          flutter run --debug -d chrome --no-pub --no-resident
-          --no-web-resources-cdn --web-browser-flag=--headless=new
-          --web-browser-flag=--enable-unsafe-swiftshader
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
       - name: Check sign-in and shipment tracking in Chrome
         if: env.CHROME_ONLY == 'true'
-        run: >-
-          flutter test --platform chrome --no-pub
-          test/portal_journey_test.dart test/shipment_progress_test.dart
+        timeout-minutes: 5
+        run: |
+          npm install --prefix "$RUNNER_TEMP/masar" --no-save --ignore-scripts playwright-core@1.56.1
+          export NODE_PATH="$RUNNER_TEMP/masar/node_modules"
+          flutter run --debug -d web-server --no-pub --no-web-resources-cdn --web-hostname=127.0.0.1 --web-port=8180 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          curl -fs --retry 90 --retry-connrefused --retry-delay 1 http://127.0.0.1:8180/ -o /dev/null
+          node tool/check-chrome.cjs
       - run: flutter test --dart-define=REGISTRATION_PATH=/register test/auth_test.dart
       - name: Verify the portal with live API configuration
         run: >-
@@ -44,9 +47,6 @@ jobs:
           test/shipment_progress_test.dart test/tracking_lookup_test.dart
           test/mixed_planner_test.dart test/mixed_branches_test.dart
           test/mixed_engagement_test.dart test/preview_history_test.dart
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
       - run: node --test worker/index.test.mjs
       - run: dart run tool/export_prompt.dart --check
       - run: flutter analyze
