@@ -1,4 +1,3 @@
-import '../../../core/config/env.dart';
 import '../domain/shipment_entity.dart';
 import '../domain/shipments_repository.dart';
 import 'shipments_api.dart';
@@ -8,68 +7,13 @@ class ShipmentsRepositoryImpl implements ShipmentsRepository {
 
   final ShipmentsApi _api;
 
-  static const List<ShipmentEntity> _demoShipments = <ShipmentEntity>[
-    ShipmentEntity(
-      trackingNumber: 'MSR-2612-4710',
-      direction: ShipmentDirection.sent,
-      statusKey: 'in_transit',
-      stepIndex: 2,
-      fromCity: 'Muscat - Al Khuwair',
-      toCity: 'Sohar - Falaj Al Qabail',
-      carrier: 'Genakom',
-      priceOmr: 2.250,
-      dateLabel: '20 Dec 2026',
-      recipient: 'Tariq Al Hinai',
-      contents: 'Electronics accessories',
-      pickupBranch: 'Sohar Main Hub',
-    ),
-    ShipmentEntity(
-      trackingNumber: 'MSR-2612-4688',
-      direction: ShipmentDirection.received,
-      statusKey: 'ready_at_branch',
-      stepIndex: 3,
-      fromCity: 'Salalah - Al Saadah',
-      toCity: 'Muscat - Ruwi',
-      carrier: 'Asyad',
-      priceOmr: 2.800,
-      dateLabel: '18 Dec 2026',
-      recipient: 'Nadia Al Lawati',
-      contents: 'Document parcel',
-      pickupBranch: 'Ruwi Branch',
-      paidBySender: false,
-    ),
-    ShipmentEntity(
-      trackingNumber: 'MSR-2612-4592',
-      direction: ShipmentDirection.sent,
-      statusKey: 'delivered',
-      stepIndex: 4,
-      fromCity: 'Nizwa - Firq',
-      toCity: 'Sur - Al Ayjah',
-      carrier: 'Wasalli',
-      priceOmr: 1.950,
-      dateLabel: '15 Dec 2026',
-      recipient: 'Salim Al Rashdi',
-      contents: 'Retail sample box',
-      pickupBranch: 'Sur Center',
-    ),
-  ];
-
   @override
-  Future<List<ShipmentEntity>> fetchShipments() async {
-    if (AppEnv.demo) return _demoShipments;
-    return _api.fetchShipments();
-  }
+  Future<List<ShipmentEntity>> fetchShipments() => _api.fetchShipments();
 
   @override
   Future<ShipmentEntity?> trackShipment(String trackingNumber) async {
     final code = trackingNumber.trim().toUpperCase();
     if (code.isEmpty) return null;
-    if (!AppEnv.demo) return _api.trackShipment(code);
-
-    String normalize(String value) => value.replaceAll(RegExp('[^A-Z0-9]'), '');
-    for (final item in _demoShipments) {
-      if (normalize(item.trackingNumber) == normalize(code)) return item;
-    }
-    return null;
+    return _api.trackShipment(code);
   }
 }

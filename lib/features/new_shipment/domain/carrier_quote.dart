@@ -1,5 +1,6 @@
 class CarrierQuote {
-  const CarrierQuote(this.carrier, this.priceOmr, this.hours);
+  const CarrierQuote(this.carrier, this.priceOmr, this.hours, {this.service});
+  final String? service;
   final String carrier;
   final double priceOmr;
   final int hours;
@@ -12,7 +13,11 @@ class CarrierQuote {
       if (name is String && name.trim().isNotEmpty &&
           price != null && price.isFinite && price >= 0 &&
           hours != null && hours > 0) {
-        return CarrierQuote(name, price, hours);
+        final service = row['service'];
+        return CarrierQuote(name.trim(), price, hours,
+            service: service is String && const {'standard', 'vip'}.contains(service)
+                ? service
+                : null);
       }
     }
     throw const FormatException('Invalid quote');

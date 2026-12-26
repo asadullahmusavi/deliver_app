@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/config/env.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
 
@@ -187,7 +188,10 @@ class _ShipmentAnnouncementsState extends State<ShipmentAnnouncements>
                             child: Padding(
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 7, vertical: 1),
-                                child: Text(tr(item.label),
+                                child: Text(
+                                    AppEnv.demo || item == Announcement.ai
+                                        ? tr(item.label)
+                                        : "${tr(item.label)} · ${tr('demo_tag')}",
                                     style: const TextStyle(
                                         fontSize: 10.5,
                                         height: 1.35,

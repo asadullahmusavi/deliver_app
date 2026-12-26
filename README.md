@@ -60,9 +60,16 @@ Sending a message shares that text and up to three previous exchanges with Cloud
 
 Edit `lib/features/masar_ai/domain/shipping_prompt.dart` for the Arabic and English examples. After changing examples or sample rates, run `dart run tool/export_prompt.dart`, commit worker/shipping.json and redeploy. Run `node --test worker/index.test.mjs` to check the Worker without using a model. The live check above uses two requests. When Gemma returns an incomplete answer or takes longer than 18 seconds, the Worker tries Mistral Small once on the same Cloudflare account. Both inferences count toward usage. Without MASAR_AI_URL the demo shows a setup message and a configured live portal keeps its original authenticated draft endpoint.
 
-## Live API assumptions
+## Live accounts with sample features
 
-Pass --dart-define=API_BASE_URL=https://your-host.example/v1 at build or run time with your actual HTTPS service. This enables the sign-in screen and disables sample records. The following paths come from the mobile client and need verification against the deployed service.
+Build or run with `--dart-define=API_BASE_URL=https://your-host.example/api/v1/masar` to use the Masar backend. Keep `MASAR_AI_URL` set separately for cloud chat and voice. The same full planner appears with and without a backend.
+
+- **Account data** comes from the authenticated API. Tracking never searches examples. An empty shipment tab offers **Explore sample shipments**. Its examples stay outside the account totals. **View demo** in Branches opens a separate directory and preserves the actual search when you go back.
+- The **Live rates** panel compares prices for parcels for the selected route. Choose a destination, pick home delivery or an API branch, and tap **Compare rates**. The server supplies the price and ETA. The app keeps empty responses and errors visible. Changing the route clears the old results.
+- **Demo data** marks sample carrier choices, branch pins, checkout, rewards, promotions, merchant applications and ratings. The review screen uses local example prices. A review never books a shipment or sends payment details. Use sample information in these forms.
+- **The guided tour** uses its own temporary shipment so it can never change the draft. Only the account directory supplies branches to the live rate request.
+
+The Flutter client uses the following relative paths.
 
 | Method | Path | Expected response |
 | --- | --- | --- |
@@ -73,7 +80,7 @@ Pass --dart-define=API_BASE_URL=https://your-host.example/v1 at build or run tim
 | POST | /ai/compose-orders | drafts array of strings or recipient, city and contents objects for prompt |
 | POST | /shipments/quotes | quotes array with carrier, price_omr and eta_hours for from, to, branch, branch_pickup, orders and sort |
 
-Lists also accept items or data wrappers. Quotes send decimal coordinate pairs as strings. A selected branch is a label, not a verified geocoded destination. Picking it does not reposition the map. The live client previews quotes only. There is no verified booking, payment, cancellation, reward or account registration contract. Session restoration checks local token presence. A 401 from an authenticated request closes the current session and returns to sign-in.
+Lists also accept items or data wrappers. Quotes send decimal coordinate pairs as strings. Branch selection sends the name and city while keeping the recipient pin in place. Session restoration checks local token presence. A 401 from an authenticated request closes the current session and returns to sign-in.
 
 ## Android release
 
@@ -85,6 +92,6 @@ The full [Vazirmatn variable font](https://github.com/rastikerdar/vazirmatn/tree
 
 ## Local accounts
 
-Run the API on port 8000. For a connected Android phone use `adb -s DEVICE_ID reverse tcp:8000 tcp:8000` before running Flutter with `--dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1`. The Android debug manifest permits loopback HTTP. For Chrome use the same API URL and configure CORS on the backend. Keep production traffic on HTTPS. Enter credentials on the sign-in screen.
+Run the API on port 8000. For a connected Android phone use `adb -s DEVICE_ID reverse tcp:8000 tcp:8000` before running Flutter with `--dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1/masar`. The Android debug manifest permits loopback HTTP. For Chrome use the same API URL and configure CORS on the backend. Keep production traffic on HTTPS. Enter credentials on the sign-in screen.
 
-Registration stays disabled until the server contract is confirmed. To enable the proposed contract add `--dart-define=REGISTRATION_PATH=/register`. This posts name, email, password and password_confirmation to the configured API. Return a token to sign in immediately or a JSON success flag set to true or a user object for a separate sign-in. Use non-2xx status codes on failure. Merchant interest and the demo checkout are separate flows.
+To enable registration, configure `MASAR_REGISTRATION=true` on the Masar backend and add `--dart-define=REGISTRATION_PATH=/register` to the Flutter command. This posts name, email, password and password_confirmation to the configured API. Return a token to sign in immediately or a JSON success flag set to true or a user object for a separate sign-in. Use non-2xx status codes on failure. Merchant interest and the demo checkout are separate flows.

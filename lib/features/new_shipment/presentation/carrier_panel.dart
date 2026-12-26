@@ -3,11 +3,13 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/carrier_color.dart';
 import '../../../core/theme/portal_style.dart';
+import '../../../shared/widgets/preview_badge.dart';
 import '../domain/order_draft.dart';
 
 class CarrierPanel extends StatelessWidget {
   const CarrierPanel(this.loc, this.order, this.changeMethod, this.select,
-      {this.selectedKey, super.key});
+      {this.preview = false, this.selectedKey, super.key});
+  final bool preview;
   final Key? selectedKey;
   final AppLocaleController loc;
   final OrderDraft order;
@@ -22,8 +24,15 @@ class CarrierPanel extends StatelessWidget {
     final fastest = options.reduce((a, b) => a.hours < b.hours ? a : b);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SizedBox(height: 18),
-      Text(tr('delivery_options_title'),
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+      Row(children: [
+        Expanded(
+            child: Text(tr(preview ? 'preview_checkout' : 'delivery_options_title'),
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+        if (preview) PreviewBadge(loc),
+      ]),
+      if (preview)
+        Text(tr('preview_prices'),
+            style: const TextStyle(fontSize: 12, color: PortalStyle.muted)),
       const SizedBox(height: 10),
       Container(
         padding: const EdgeInsets.all(4),
@@ -125,7 +134,8 @@ class CarrierPanel extends StatelessWidget {
 
 class ReviewBar extends StatelessWidget {
   const ReviewBar(this.loc, this.basket, this.sameStop, this.review,
-      {this.actionKey, super.key});
+      {this.preview = false, this.actionKey, super.key});
+  final bool preview;
   final Key? actionKey;
   final AppLocaleController loc;
   final DemoBasket basket;
@@ -150,7 +160,7 @@ class ReviewBar extends StatelessWidget {
                         Text(DemoBasket.amount(basket.total),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w900, fontSize: 18)),
-                        Text(loc.tr('incl_pickup_fee'),
+                        Text(loc.tr(preview ? 'demo_badge' : 'incl_pickup_fee'),
                             style: const TextStyle(
                                 fontSize: 12, color: PortalStyle.muted)),
                       ])
@@ -164,7 +174,7 @@ class ReviewBar extends StatelessWidget {
                 style: FilledButton.styleFrom(
                     backgroundColor: PortalStyle.ink,
                     padding: const EdgeInsets.symmetric(horizontal: 14)),
-                child: Text(loc.tr('review_confirm'),
+                child: Text(loc.tr(preview ? 'preview_review' : 'review_confirm'),
                     textAlign: TextAlign.center))),
       ]),
     );

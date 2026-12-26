@@ -12,6 +12,7 @@ class ShipmentDto {
         : ShipmentDirection.sent;
 
     final paid = json['paid_by_sender'];
+    final price = double.tryParse('${json['price_omr'] ?? json['price']}');
     final status = (json['status_key'] ?? json['status'] ?? 'unknown')
         .toString().trim().toLowerCase();
     const steps = {
@@ -29,10 +30,10 @@ class ShipmentDto {
         json['step_index'],
         fallback: steps[status] ?? -1,
       ).clamp(-1, 4).toInt(),
-      fromCity: (json['from_city'] ?? json['origin'] ?? '').toString(),
-      toCity: (json['to_city'] ?? json['destination'] ?? '').toString(),
-      carrier: (json['carrier'] ?? 'Masar').toString(),
-      priceOmr: AppFormatters.parseDouble(json['price_omr'] ?? json['price']),
+      fromCity: (json['from_city'] ?? json['origin'] ?? '').toString().trim(),
+      toCity: (json['to_city'] ?? json['destination'] ?? '').toString().trim(),
+      carrier: (json['carrier'] ?? '').toString().trim(),
+      priceOmr: price != null && price.isFinite && price >= 0 ? price : null,
       dateLabel: (json['date_label'] ?? json['created_at'] ?? '').toString(),
       recipient: (json['recipient'] ?? '').toString(),
       contents: (json['contents'] ?? '').toString(),

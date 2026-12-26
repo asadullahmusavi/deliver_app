@@ -1,0 +1,183 @@
+import 'package:flutter/material.dart';
+import 'package:latlong2/latlong.dart';
+
+import '../../../core/localization/app_locale_controller.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/theme/portal_style.dart';
+import '../../../core/utils/formatters.dart';
+import '../../../core/utils/load_state.dart';
+import '../../../shared/widgets/oman_route_map.dart';
+import '../domain/carrier_quote.dart';
+import 'new_shipment_controller.dart';
+
+/// Live quotes are read-only and never feed the simulated payment total.
+class LiveRatesPanel extends StatefulWidget {
+  const LiveRatesPanel({
+    required this.loc,
+    required this.client,
+    required this.from,
+    required this.to,
+    required this.route,
+    required this.branches,
+    required this.retryBranches,
+    super.key,
+  });
+
+  final AppLocaleController loc;
+  final ApiClient client;
+  final LatLng from, to;
+  final OmanRouteResult? route;
+  final LoadState<List<String>> branches;
+  final VoidCallback retryBranches;
+
+  @override
+  State<LiveRatesPanel> createState() => _LiveRatesPanelState();
+}
+
+class _LiveRatesPanelState extends State<LiveRatesPanel> {
+  late final model =
+      NewShipmentController(widget.client, from: widget.from, to: widget.to);
+
+  @override
+  void dispose() {
+    model.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = widget.loc.tr;
+    final route = widget.route;
+    final branches = widget.branches;
+    final sameStop = widget.from == widget.to;
+    return ListenableBuilder(
+      listenable: Listenable.merge([model, branches]),
+      builder: (context, _) => Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+            color: PortalStyle.mist, borderRadius: BorderRadius.circular(18)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Icon(Icons.local_shipping_outlined,
+                color: PortalStyle.blue, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+                child: Text(tr('live_rates'),
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w800))),
+          ]),
+          if (route != null && !sameStop)
+            Text('${tr(route.isEstimated ? 'estimate' : 'road')} · '
+                '${route.distanceKm.toStringAsFixed(1)} ${tr('km')}'),
+          const SizedBox(height: 12),
+          if (branches.busy)
+            const LinearProgressIndicator()
+          else if (branches.failed)
+            _retry(widget.retryBranches)
+          else
+            DropdownButtonFormField<String>(
+              isExpanded: true,
+              initialValue: model.branch ?? '',
+              decoration: InputDecoration(labelText: tr('delivery_method')),
+              items: [
+                DropdownMenuItem(value: '', child: Text(tr('home_delivery'))),
+                for (final name in branches.data?.toSet() ?? <String>{})
+                  DropdownMenuItem(
+                      value: name,
+                      child: Text('${tr('branch_pickup')} · $name',
+                          overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: model.busy
+                  ? null
+                  : (value) => model.change(
+                      count: model.orders, pickup: value == '' ? null : value),
+            ),
+          Row(children: [
+            Expanded(child: Text(tr('quote_parcels'))),
+            _step(-1, 'remove_order'),
+            Text('${model.orders}',
+                style: Theme.of(context).textTheme.titleMedium),
+            _step(1, 'add_order'),
+          ]),
+          if (sameStop)
+            Text(tr('same_points'))
+          else if (model.failed)
+            _retry(model.compare)
+          else
+            FilledButton(
+              onPressed: model.busy || branches.busy || branches.failed
+                  ? null
+                  : model.compare,
+              child: Text(tr(model.busy ? 'loading' : 'compare')),
+            ),
+          if (model.data case final quotes?) ...[
+            const SizedBox(height: 8),
+            if (quotes.isEmpty)
+              Text(tr('no_live_rates'), style: const TextStyle(fontSize: 13))
+            else ...[
+              Wrap(spacing: 8, children: [
+                for (final fastest in [false, true])
+                  ChoiceChip(
+                      label: Text(tr(fastest ? 'fastest' : 'cheapest')),
+                      selected: model.fastest == fastest,
+                      onSelected: (_) => model.sort(fastest)),
+              ]),
+              for (final quote in quotes) _quote(quote),
+              Text(tr('preview_only'), style: const TextStyle(fontSize: 12)),
+            ],
+          ],
+        ]),
+      ),
+    );
+  }
+
+  Widget _step(int delta, String label) {
+    final count = model.orders + delta;
+    return IconButton(
+        tooltip: widget.loc.tr(label),
+        onPressed:
+            model.busy || count < 1 || count > NewShipmentController.maxOrders
+                ? null
+                : () => model.change(count: count, pickup: model.branch),
+        icon: Icon(delta < 0
+            ? Icons.remove_circle_outline
+            : Icons.add_circle_outline));
+  }
+
+  Widget _retry(VoidCallback retry) => Column(children: [
+        Text(widget.loc.tr('request_failed'), textAlign: TextAlign.center),
+        TextButton.icon(
+            onPressed: retry,
+            icon: const Icon(Icons.refresh),
+            label: Text(widget.loc.tr('retry'))),
+      ]);
+
+  Widget _quote(CarrierQuote quote) {
+    final loc = widget.loc;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 10,
+          children: [
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(quote.carrier,
+                  style: const TextStyle(fontWeight: FontWeight.w800)),
+              Text([
+                if (quote.service != null) loc.tr('quote_${quote.service}'),
+                '${quote.hours} ${loc.tr('hours')}',
+              ].join(' · ')),
+            ]),
+            Text(
+                AppFormatters.formatOmr(quote.priceOmr,
+                    localeCode: loc.locale.languageCode),
+                style: const TextStyle(fontWeight: FontWeight.w800)),
+          ],
+        ),
+      ),
+    );
+  }
+}

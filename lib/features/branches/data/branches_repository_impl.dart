@@ -8,19 +8,24 @@ import '../domain/branch.dart';
 import 'demo_directory.dart';
 
 class BranchesRepositoryImpl {
-  BranchesRepositoryImpl(this._client);
+  BranchesRepositoryImpl(this._client, {this.demo = AppEnv.demo});
   final ApiClient _client;
+  final bool demo;
+
+  // A preview owns a separate directory so it cannot replace live quote choices.
+  BranchesRepositoryImpl get preview =>
+      BranchesRepositoryImpl(_client, demo: true);
 
   Future<List<dynamic>> _rows() async =>
       responseList(await _client.getJson(ApiEndpoints.branches), 'branches');
 
   // Quote requests still use the original name and city string.
-  Future<List<String>> fetchBranches() async => AppEnv.demo
+  Future<List<String>> fetchBranches() async => demo
       ? demoDirectory.map((b) => '${b.company} · ${b.name}').toList()
       : (await _rows()).map(_label).toList();
 
   Future<List<Branch>> directory() async {
-    if (AppEnv.demo) return demoDirectory;
+    if (demo) return demoDirectory;
     return (await _rows()).map(parseBranch).toList();
   }
 }

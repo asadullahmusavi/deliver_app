@@ -5,6 +5,7 @@ import '../../../core/constants/app_constants.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formatters.dart';
+import '../../../shared/widgets/preview_badge.dart';
 import '../domain/shipment_entity.dart';
 
 class ShipmentCard extends StatelessWidget {
@@ -18,6 +19,7 @@ class ShipmentCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final incoming = item.direction == ShipmentDirection.received;
     final delivered = item.statusKey == 'delivered';
+    final cities = [item.fromCity, item.toCity].where((city) => city.isNotEmpty);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
@@ -39,21 +41,27 @@ class ShipmentCard extends StatelessWidget {
                     child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(item.trackingNumber,
-                        textDirection: TextDirection.ltr,
-                        style: const TextStyle(fontWeight: FontWeight.w800)),
-                    Text(
-                        '${loc.tr(incoming ? 'received' : 'sent')} · ${item.carrier}'),
+                    Wrap(spacing: 6, runSpacing: 4, children: [
+                      Text(item.trackingNumber,
+                          textDirection: TextDirection.ltr,
+                          style: const TextStyle(fontWeight: FontWeight.w800)),
+                      if (item.isSample) PreviewBadge(loc, compact: true),
+                    ]),
+                    Text([
+                      loc.tr(incoming ? 'received' : 'sent'),
+                      if (item.carrier.isNotEmpty) item.carrier,
+                    ].join(' · ')),
                   ],
                 )),
                 const Icon(Icons.arrow_forward_ios_rounded,
                     size: 15, color: AppColors.textMuted),
               ]),
               const Divider(height: 26),
-              Text(
-                  '${item.fromCity} ${loc.isArabic ? '←' : '→'} ${item.toCity}',
-                  style: const TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 8),
+              if (cities.isNotEmpty) ...[
+                Text(cities.join(loc.isArabic ? ' ← ' : ' → '),
+                    style: const TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
+              ],
               Wrap(
                   alignment: WrapAlignment.spaceBetween,
                   spacing: 10,
@@ -93,14 +101,19 @@ class ShipmentDetailSheet extends StatelessWidget {
       'detail_recipient': shipment.recipient,
       'detail_contents': shipment.contents,
       'detail_date': shipment.dateLabel,
-      'detail_price': AppFormatters.formatOmr(shipment.priceOmr,
-          localeCode: loc.locale.languageCode),
+      if (shipment.priceOmr case final price?)
+        'detail_price': AppFormatters.formatOmr(price,
+            localeCode: loc.locale.languageCode),
     };
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (shipment.isSample)
+            Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: PreviewBadge(loc)),
           Row(children: [
             Expanded(
                 child: SelectableText(shipment.trackingNumber,

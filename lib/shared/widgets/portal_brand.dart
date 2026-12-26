@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/localization/app_locale_controller.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/portal_style.dart';
+import 'preview_badge.dart';
 
 class PortalWordmark extends StatelessWidget {
   const PortalWordmark(this.loc, {super.key});
@@ -84,9 +85,19 @@ class RewardsCard extends StatelessWidget {
             const Icon(Icons.card_giftcard, color: orange, size: 20),
             const SizedBox(width: 8),
             Expanded(
-                child: Text(loc.tr('rewards_title'),
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w800, fontSize: 15))),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(loc.tr('rewards_title'),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 15)),
+                  PreviewBadge(loc),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
             const Text('70 ',
                 style: TextStyle(
                     fontSize: 24, fontWeight: FontWeight.w900, color: orange)),
