@@ -13,7 +13,10 @@ const stages = ['step_created', 'step_picked_up', 'step_in_transit',
 
 async function check() {
   const browser = await chromium.launch({ channel: 'chrome', headless: true,
-    args: ['--enable-unsafe-swiftshader'] });
+    // Keep remote maps offline without intercepting requests. Playwright's
+    // page.route would answer CORS preflights before they reach the test API.
+    args: ['--enable-unsafe-swiftshader',
+      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -34,13 +37,6 @@ async function check() {
   let api;
   try {
     if (live) api = await mock.start(origin);
-    // Keep the smoke test independent of remote maps and chat providers.
-    await page.route('**/*', route => {
-      const url = new URL(route.request().url());
-      return url.origin === origin || (live && url.origin === mock.origin) ||
-        ['data:', 'blob:'].includes(url.protocol)
-        ? route.continue() : route.abort();
-    });
     await loadApp();
     if (live) {
       const type = async (kind, value) => {
