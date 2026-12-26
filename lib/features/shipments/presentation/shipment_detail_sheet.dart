@@ -3,14 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../core/constants/app_constants.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/live_scope.dart';
 import '../../../core/theme/app_colors.dart';
-import '../../../core/utils/formatters.dart';
 import '../../../shared/widgets/preview_badge.dart';
 import '../data/shipments_api.dart';
 import '../domain/shipment_entity.dart';
+import 'shipment_progress.dart';
+import 'shipment_summary.dart';
 
 class ShipmentCard extends StatelessWidget {
   const ShipmentCard(
@@ -194,130 +194,92 @@ class _ShipmentDetailSheetState extends State<ShipmentDetailSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final fields = {
-      'current_status': loc.tr(shipment.statusKey),
-      'detail_from': shipment.fromCity,
-      'detail_to': shipment.toCity,
-      'detail_pickup_branch': shipment.pickupBranch,
-      'detail_recipient': shipment.recipient,
-      'detail_contents': shipment.contents,
-      'detail_date': shipment.dateLabel,
-      if (shipment.priceOmr case final price?)
-        'detail_price':
-            AppFormatters.formatOmr(price, localeCode: loc.locale.languageCode),
-    };
+    final inset = MediaQuery.sizeOf(context).width < 400 ? 16.0 : 22.0;
+    final history = api != null ||
+        shipment.history != null ||
+        (shipment.isSample && shipment.stepIndex >= 0);
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
+        padding: EdgeInsets.fromLTRB(inset, 12, inset, 22),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (shipment.isSample)
             Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: PreviewBadge(loc)),
-          Row(children: [
-            Expanded(
-                child: SelectableText(shipment.trackingNumber,
-                    textDirection: TextDirection.ltr,
-                    style: Theme.of(context).textTheme.titleLarge)),
-            IconButton(
-              tooltip: MaterialLocalizations.of(context).copyButtonLabel,
-              onPressed: () => Clipboard.setData(
-                  ClipboardData(text: shipment.trackingNumber)),
-              icon: const Icon(Icons.copy_outlined),
-            ),
-            const CloseButton(),
-          ]),
-          for (final entry in fields.entries)
-            if (entry.value.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(child: Text(loc.tr(entry.key))),
-                      Expanded(
-                          child: Text(entry.value,
-                              textAlign: TextAlign.end,
+          LayoutBuilder(builder: (context, box) {
+            final badge = ShipmentStatusBadge(shipment.statusKey, loc);
+            final length = shipment.trackingNumber.length;
+            final scale = MediaQuery.textScalerOf(context);
+            final inline = length <= 16 &&
+                box.maxWidth >= scale.scale(length <= 10 ? 350 : 440);
+            return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(children: [
+                    Expanded(
+                        child: Row(children: [
+                      Flexible(
+                          child: SelectableText(shipment.trackingNumber,
+                              textDirection: TextDirection.ltr,
                               style: const TextStyle(
-                                  fontWeight: FontWeight.w700))),
-                    ]),
-              ),
-          if (shipment.paidBySender) Text(loc.tr('paid_by_sender')),
-          if (api != null || shipment.history != null) ...[
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.navy))),
+                      IconButton(
+                          tooltip:
+                              MaterialLocalizations.of(context).copyButtonLabel,
+                          onPressed: () => Clipboard.setData(
+                              ClipboardData(text: shipment.trackingNumber)),
+                          icon: const Icon(Icons.copy_outlined, size: 18)),
+                    ])),
+                    if (inline)
+                      ConstrainedBox(
+                          constraints:
+                              BoxConstraints(maxWidth: box.maxWidth * .37),
+                          child: badge),
+                    const CloseButton(),
+                  ]),
+                  if (!inline) badge,
+                ]);
+          }),
+          const SizedBox(height: 12),
+          ShipmentSummary(shipment, loc),
+          if (history) ...[
             const Divider(height: 24),
             Row(children: [
               Expanded(
                   child: Text(loc.tr('shipment_history'),
-                      style: Theme.of(context).textTheme.titleMedium)),
+                      style: const TextStyle(
+                          color: AppColors.navy,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800))),
               if (api != null)
                 IconButton(
-                  tooltip: loc.tr('refresh'),
-                  onPressed: busy ? null : refresh,
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
+                    tooltip: loc.tr('refresh'),
+                    onPressed: busy ? null : refresh,
+                    icon: const Icon(Icons.refresh_rounded, size: 21)),
             ]),
             if (busy) const LinearProgressIndicator(),
             if (notice case final key?) Text(loc.tr(key)),
             if (stale) Text(loc.tr('shipment_history_error')),
+            const SizedBox(height: 6),
+            if (shipment.history != null ||
+                shipment.isSample ||
+                (!busy && !stale))
+              ShipmentProgress(shipment, loc),
             if (shipment.canCancel &&
                 api != null &&
                 !stale &&
                 shipment.isInProgress)
-              OutlinedButton(
-                onPressed: busy ? null : confirmCancellation,
-                child: Text(loc.tr('cancel_shipment')),
-              ),
-            if (shipment.history case final events?)
-              _Timeline(events, loc)
-            else if (!busy && !stale)
-              Text(loc.tr('shipment_history_empty')),
-          ] else if (shipment.isSample && shipment.stepIndex >= 0) ...[
-            const Divider(height: 30),
-            for (int i = 0; i < AppConstants.shipmentSteps.length; i++)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                leading: i <= shipment.stepIndex
-                    ? const Icon(Icons.check_circle, color: AppColors.success)
-                    : const Icon(Icons.radio_button_unchecked),
-                title: Text(loc.tr(AppConstants.shipmentSteps[i])),
-              ),
+              Padding(
+                  padding: const EdgeInsets.only(top: 14),
+                  child: OutlinedButton(
+                      onPressed: busy ? null : confirmCancellation,
+                      child: Text(loc.tr('cancel_shipment')))),
           ],
         ]),
       ),
     );
-  }
-}
-
-class _Timeline extends StatelessWidget {
-  const _Timeline(this.events, this.loc);
-
-  final List<ShipmentEvent> events;
-  final AppLocaleController loc;
-
-  @override
-  Widget build(BuildContext context) {
-    if (events.isEmpty) return Text(loc.tr('shipment_history_empty'));
-    final dates = MaterialLocalizations.of(context);
-    return Column(children: [
-      for (final (index, event) in events.indexed)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(
-            index == 0 ? Icons.radio_button_checked : Icons.circle_outlined,
-            color: index == 0 ? AppColors.royalBlue : AppColors.textMuted,
-            size: 18,
-          ),
-          title: Text(loc.tr(event.statusKey),
-              style: TextStyle(
-                  fontWeight:
-                      index == 0 ? FontWeight.w700 : FontWeight.normal)),
-          subtitle: event.occurredAt == null
-              ? null
-              : Text('${dates.formatShortDate(event.occurredAt!)} · '
-                  '${dates.formatTimeOfDay(TimeOfDay.fromDateTime(event.occurredAt!))}'),
-        ),
-    ]);
   }
 }
