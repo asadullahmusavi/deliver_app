@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
+import '../../../core/network/live_scope.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../../shared/widgets/preview_badge.dart';
+import '../data/engagement_repository.dart';
 import 'merchant_signup.dart';
 import 'rating_dialog.dart';
 
@@ -20,19 +22,24 @@ class _ShipmentActionsState extends State<ShipmentActions>
   @override
   bool get wantKeepAlive => true;
   Future<void> rate() async {
+    final client = LiveScope.maybeOf(context);
     final value = await showDialog<int>(
         context: context,
-        builder: (_) => RatingDialog(widget.loc, initial: score));
+        builder: (_) => RatingDialog(widget.loc,
+            initial: score,
+            repository: client == null ? null : EngagementRepository(client)));
     if (!mounted || value == null) return;
     setState(() => score = value);
+    final message = client == null ? 'rating_done' : 'rating_saved';
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(widget.loc.tr('rating_done'))));
+        .showSnackBar(SnackBar(content: Text(widget.loc.tr(message))));
   }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
     final tr = widget.loc.tr;
+    final preview = LiveScope.maybeOf(context) == null;
     Widget banner(IconData icon, String title, String action, VoidCallback tap,
             {String? detail}) =>
         Container(
@@ -47,8 +54,10 @@ class _ShipmentActionsState extends State<ShipmentActions>
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                    PreviewBadge(widget.loc, compact: true),
-                    const SizedBox(height: 4),
+                    if (preview) ...[
+                      PreviewBadge(widget.loc, compact: true),
+                      const SizedBox(height: 4),
+                    ],
                     Text(title,
                         style: const TextStyle(
                             color: Colors.white, fontWeight: FontWeight.w800)),
@@ -78,7 +87,7 @@ class _ShipmentActionsState extends State<ShipmentActions>
                   width: width,
                   child: banner(
                       Icons.storefront_outlined,
-                      tr('cod_banner_title'),
+                      tr(preview ? 'cod_banner_title' : 'merchant_title'),
                       tr('sign_up'),
                       () => showMerchantSignup(context, widget.loc))),
             SizedBox(

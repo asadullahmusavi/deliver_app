@@ -152,7 +152,14 @@ void main() {
       api.fail = false;
       api.rows = [
         {'carrier': 'Courier A', 'price_omr': '4.250', 'eta_hours': 8},
-        {'carrier': 'Courier B', 'price_omr': '3.100', 'eta_hours': 16},
+        {
+          'carrier': 'Courier B',
+          'carrier_id': 9,
+          'branch_id': null,
+          'service': 'standard',
+          'price_omr': '3.100',
+          'eta_hours': 16,
+        },
       ];
       await press('retry');
       expect(find.text('Courier A'), findsOneWidget);
@@ -160,6 +167,13 @@ void main() {
       expect(tester.getTopLeft(find.text('Courier B')).dy,
           lessThan(tester.getTopLeft(find.text('Courier A')).dy));
 
+      // A price can be compared from the example pin, never submitted.
+      expect(find.text(loc.tr('choose_live_pickup')), findsOneWidget);
+      expect(find.text(loc.tr('checkout_select')), findsNothing);
+      tester.widget<OmanRouteMap>(find.byType(OmanRouteMap))
+          .onFromChanged!(const LatLng(23.556, 58.405));
+      await tester.pumpAndSettle();
+      expect(find.text(loc.tr('checkout_select')), findsOneWidget);
       await choose(const LatLng(22.933, 57.533));
       expect(find.text('Courier A'), findsNothing);
       await press('preview_review');

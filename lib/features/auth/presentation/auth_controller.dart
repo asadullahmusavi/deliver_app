@@ -34,6 +34,20 @@ class AuthController extends ChangeNotifier {
         return true;
       });
 
+  Future<OtpChallenge?> requestOtp(String phone) async {
+    OtpChallenge? challenge;
+    await _update(() async {
+      challenge = await _repository.requestOtp(phone);
+      return false;
+    });
+    return challenge;
+  }
+
+  Future<void> verifyOtp(String challengeId, String code) => _update(() async {
+        await _repository.verifyOtp(challengeId, code);
+        return true;
+      });
+
   Future<void> register(String name, String email, String password) =>
       _update(() => _repository.register(
             name: name,
@@ -43,11 +57,11 @@ class AuthController extends ChangeNotifier {
 
   Future<void> expire() {
     isAuthenticated = false;
-    return logout();
+    return logout(revoke: false);
   }
 
-  Future<void> logout() => _update(() async {
-        await _repository.logout();
+  Future<void> logout({bool revoke = true}) => _update(() async {
+        await _repository.logout(revoke: revoke);
         return false;
       });
 

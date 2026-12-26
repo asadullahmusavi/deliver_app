@@ -238,7 +238,7 @@ class _Recipient extends StatelessWidget {
           Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
-                  onPressed: () => showMerchantSignup(context, loc),
+                  onPressed: () => showMerchantSignup(context, loc, previewOnly: true),
                   icon: const Icon(Icons.storefront_outlined),
                   label: Text(tr('merchant_title')))),
         if (order.cod)

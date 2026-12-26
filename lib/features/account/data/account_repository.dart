@@ -1,0 +1,84 @@
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_endpoints.dart';
+import '../../../core/network/response_list.dart';
+
+class AccountProfile {
+  const AccountProfile(this.name, this.phone, this.codEnabled);
+  final String name;
+  final String? phone;
+  final bool codEnabled;
+}
+
+class ShipmentAlert {
+  const ShipmentAlert({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.tracking,
+    required this.created,
+    required this.read,
+  });
+
+  final int id;
+  final String title, body;
+  final String? tracking;
+  final DateTime? created;
+  final bool read;
+
+  factory ShipmentAlert.fromJson(dynamic json) {
+    if (json
+        case {
+          'id': final int id,
+          'title': final String title,
+          'body': final String body,
+          'read_at': final String? readAt,
+        }) {
+      final tracking = json['tracking_number'];
+      return ShipmentAlert(
+        id: id,
+        title: title,
+        body: body,
+        read: readAt != null,
+        created: DateTime.tryParse('${json['created_at']}')?.toLocal(),
+        tracking:
+            tracking is String && tracking.trim().isNotEmpty ? tracking : null,
+      );
+    }
+    throw const FormatException('Invalid notification');
+  }
+
+  ShipmentAlert asRead() => ShipmentAlert(
+      id: id,
+      title: title,
+      body: body,
+      read: true,
+      tracking: tracking,
+      created: created);
+}
+
+class AccountRepository {
+  const AccountRepository(this._client);
+  final ApiClient _client;
+
+  Future<AccountProfile> profile() async {
+    final response = await _client.getJson(ApiEndpoints.me);
+    if (response
+        case {'name': final String name, 'cod_enabled': final bool cod}) {
+      final phone = response['phone'];
+      return AccountProfile(name, phone is String ? phone : null, cod);
+    }
+    throw const FormatException('Invalid account');
+  }
+
+  Future<List<ShipmentAlert>> notifications() async {
+    final response = await _client.getJson(ApiEndpoints.notifications);
+    return responseList(response, 'items').map(ShipmentAlert.fromJson).toList();
+  }
+
+  Future<void> markRead(int id) async {
+    final response = await _client.postJson(ApiEndpoints.markRead(id));
+    if (DateTime.tryParse('${response['read_at']}') == null) {
+      throw const FormatException('Missing read confirmation');
+    }
+  }
+}

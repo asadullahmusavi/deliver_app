@@ -4,7 +4,7 @@ import '../data/cloud_chat.dart';
 
 class ChatController extends ChangeNotifier {
   ChatController(this._api);
-  final CloudChat _api;
+  final ChatApi _api;
   final List<ChatTurn> _turns = [];
   List<ChatTurn> get turns => List.unmodifiable(_turns);
   String? pending;

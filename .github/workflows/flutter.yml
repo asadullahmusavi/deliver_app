@@ -23,6 +23,9 @@ jobs:
       - name: Verify the portal with live API configuration
         run: >-
           flutter test --dart-define=API_BASE_URL=https://example.invalid/api/v1/masar
+          --dart-define=MASAR_PHONE_LOGIN=true --dart-define=MASAR_API_CHAT=true
+          test/live_actions_test.dart test/live_otp_test.dart
+          test/live_checkout_test.dart test/portal_features_test.dart
           test/mixed_planner_test.dart test/mixed_branches_test.dart
           test/mixed_engagement_test.dart test/preview_history_test.dart
       - uses: actions/setup-node@v4

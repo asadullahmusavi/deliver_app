@@ -3,6 +3,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/api_client.dart';
+import '../../../core/network/live_scope.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../../core/utils/load_state.dart';
 import '../../../shared/widgets/oman_route_map.dart';
@@ -45,8 +46,8 @@ class NewShipmentScreen extends StatefulWidget {
 }
 
 class _NewShipmentScreenState extends State<NewShipmentScreen> {
-  // Share the stops with the quote form. Keep the checkout draft and its
-  // sample amounts local, even when Laravel supplies real rates.
+  // Live quotes share the map stops only. Cash checkout has its own
+  // recipient, payment and server-issued price, separate from the preview.
   final draft = DemoBasket();
   final branches = LoadState<List<String>>();
   OmanRouteResult? route;
@@ -181,6 +182,10 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     switch (item) {
       case Announcement.start:
       case Announcement.vip:
+        if (LiveScope.maybeOf(context) != null) {
+          pick(false);
+          return;
+        }
         // Sample routes are offered only while the current destination is blank.
         if (item == Announcement.vip) {
           basket.current
@@ -245,7 +250,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
             preview: live, actionKey: targets[ShippingStep.review]);
     return PlannerLayout(
       promo: !touring && point == null && !movingOrigin
-          ? ShipmentAnnouncements(widget.loc, openAnnouncement)
+          ? PlannerAnnouncements(widget.loc, openAnnouncement)
           : null,
       expanded: expanded,
       onExpand: (value) => setState(() => expanded = value),
@@ -352,6 +357,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 route: route,
                 branches: branches,
                 retryBranches: loadBranches,
+                choosePickup: pickup == null ? () => edit(true) : null,
               ),
             CarrierPanel(
                 widget.loc,
@@ -371,7 +377,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
             const SizedBox(height: 18),
             TrackingField(repository: widget.shipments, loc: widget.loc),
           ],
-          RewardsCard(widget.loc),
+          RewardsCard(widget.loc, key: const ValueKey('planner-rewards')),
           if (guideVisible)
             ShippingGuide(widget.loc,
                 start: startTour,

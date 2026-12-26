@@ -17,6 +17,8 @@ class AuthInterceptor extends Interceptor {
     RequestInterceptorHandler handler,
   ) async {
     if (options.path == ApiEndpoints.login ||
+        options.path == ApiEndpoints.requestOtp ||
+        options.path == ApiEndpoints.verifyOtp ||
         options.path == ApiEndpoints.register) {
       _generation++;
       handler.next(options);
@@ -43,6 +45,7 @@ class AuthInterceptor extends Interceptor {
     final statusCode = err.response?.statusCode;
     final request = err.requestOptions;
     if (statusCode == 401 &&
+        request.path != ApiEndpoints.logout &&
         request.extra['sessionGeneration'] == _generation &&
         request.headers.containsKey('Authorization')) {
       _generation++;

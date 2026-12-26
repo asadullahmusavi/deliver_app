@@ -1,0 +1,177 @@
+import 'package:delivery_portal/core/localization/app_locale_controller.dart';
+import 'package:delivery_portal/core/network/api_client.dart';
+import 'package:delivery_portal/core/network/api_endpoints.dart';
+import 'package:delivery_portal/core/network/live_scope.dart';
+import 'package:delivery_portal/core/theme/app_theme.dart';
+import 'package:delivery_portal/features/engagement/presentation/merchant_signup.dart';
+import 'package:delivery_portal/features/engagement/presentation/shipment_actions.dart';
+import 'package:delivery_portal/shared/widgets/portal_brand.dart';
+import 'package:delivery_portal/shared/widgets/preview_badge.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+class _Api extends Fake implements ApiClient {
+  final posts = <(String, Object?)>[];
+  final gets = <String>[];
+  String? failure;
+
+  @override
+  Future<Map<String, dynamic>> getJson(String path,
+      {Map<String, dynamic>? queryParameters}) async {
+    gets.add(path);
+    if (failure == path) throw const FormatException();
+    if (path == ApiEndpoints.locations) {
+      return {
+        'governorates': [
+          {'id': 8, 'name_en': 'South Ash Sharqiyah', 'name_ar': 'جنوب الشرقية'}
+        ]
+      };
+    }
+    expect(path, ApiEndpoints.rewards);
+    return {
+      'points': 26,
+      'free_shipments': 2,
+      'points_per_shipment': 2,
+      'free_shipment_threshold': 40,
+      'referral_bonus': 0,
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> postJson(String path, {Object? data}) async {
+    posts.add((path, data));
+    if (failure == path) throw const FormatException();
+    return switch (path) {
+      ApiEndpoints.ratings => {'id': 51, 'score': 4},
+      ApiEndpoints.merchantApplications => {'id': 52, 'status': 'pending'},
+      ApiEndpoints.referrals => {'code': 'REAL-CODE', 'share_url': null},
+      _ => throw StateError('Unexpected endpoint $path'),
+    };
+  }
+}
+
+Future<AppLocaleController> _setup(WidgetTester tester, _Api api,
+    {String language = 'en'}) async {
+  tester.view.physicalSize = const Size(360, 1160);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final loc = AppLocaleController();
+  addTearDown(loc.dispose);
+  await tester.runAsync(() => loc.load(Locale(language)));
+  await tester.pumpWidget(MaterialApp(
+    theme: AppTheme.light(),
+    builder: (context, child) => LiveScope(
+      client: api,
+      child: Directionality(textDirection: loc.textDirection, child: child!),
+    ),
+    home: Scaffold(
+      body: ListView(children: [
+        RewardsCard(loc),
+        ShipmentActions(loc),
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () =>
+                showMerchantSignup(context, loc, previewOnly: true),
+            child: const Text('Preview'),
+          ),
+        ),
+      ]),
+    ),
+  ));
+  await tester.pumpAndSettle();
+  expect(find.byType(PreviewBadge), findsNothing);
+  return loc;
+}
+
+void main() {
+  testWidgets('A failed balance never shows sample points, referral is opt-in',
+      (tester) async {
+    final api = _Api()..failure = ApiEndpoints.rewards;
+    final loc = await _setup(tester, api);
+    expect(find.text(loc.tr('request_failed')), findsOneWidget);
+    expect(find.text('70 '), findsNothing);
+    api.failure = null;
+    await tester.tap(find.byTooltip(loc.tr('retry')));
+    await tester.pumpAndSettle();
+    expect(find.text('26 points'), findsOneWidget);
+    expect(find.text(loc.tr('rewards_available', params: {'n': '2'})),
+        findsOneWidget);
+    expect(api.posts, isEmpty);
+    await tester.tap(find.text(loc.tr('referral_invite')));
+    await tester.pumpAndSettle();
+    expect(api.posts, [(ApiEndpoints.referrals, null)]);
+    expect(find.text('REAL-CODE'), findsOneWidget);
+    expect(find.text(loc.tr('copy_referral_code')), findsOneWidget);
+    expect(find.text(loc.tr('copy_referral_link')), findsNothing);
+  });
+
+  testWidgets(
+      'A failed rating stays editable and only success updates the score',
+      (tester) async {
+    final api = _Api()..failure = ApiEndpoints.ratings;
+    final loc = await _setup(tester, api);
+    await tester.tap(find.text(loc.tr('rate_now')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('star-4')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.tr('send_rating')));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.tr('action_unconfirmed')), findsOneWidget);
+    expect(find.text(loc.tr('rating_saved')), findsNothing);
+    expect(api.posts.single.$1, ApiEndpoints.ratings);
+    expect(api.posts.single.$2, {'score': 4});
+    api.failure = null;
+    await tester.tap(find.text(loc.tr('send_rating')));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.tr('rating_saved')), findsOneWidget);
+    expect(find.text(loc.tr('star_score', params: {'n': '4'})), findsOneWidget);
+  });
+
+  testWidgets(
+      'Arabic application uses API governorate ID and Omani phone format',
+      (tester) async {
+    final api = _Api()..failure = ApiEndpoints.locations;
+    final loc = await _setup(tester, api, language: 'ar');
+    await tester.tap(find.text(loc.tr('sign_up')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNothing);
+    expect(find.text(loc.tr('local_preview')), findsNothing);
+    api.failure = null;
+    await tester.tap(find.text(loc.tr('retry')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, ' متجر ');
+    await tester.enterText(find.byType(TextFormField).last, '٩٠٠٠٠٠٠٠');
+    await tester.tap(find.byType(DropdownButtonFormField<int>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('جنوب الشرقية').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.tr('submit')));
+    await tester.pumpAndSettle();
+    expect(api.posts.single.$1, ApiEndpoints.merchantApplications);
+    expect(api.posts.single.$2, {
+      'name': 'متجر',
+      'phone': '+96890000000',
+      'governorate_id': 8,
+      'channel': 'social',
+      'monthly': '1–20',
+      'callback': 'morning',
+    });
+    expect(find.text(loc.tr('merchant_pending')), findsOneWidget);
+  });
+
+  testWidgets('A preview signup inside the live session stays local',
+      (tester) async {
+    final api = _Api();
+    final loc = await _setup(tester, api);
+    await tester.tap(find.text('Preview'));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.tr('local_preview')), findsOneWidget);
+    await tester.enterText(find.byType(TextFormField).first, 'Preview');
+    await tester.enterText(find.byType(TextFormField).last, '90000000');
+    await tester.tap(find.text(loc.tr('submit')));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.tr('merchant_done')), findsOneWidget);
+    expect(api.gets, [ApiEndpoints.rewards]);
+    expect(api.posts, isEmpty);
+  });
+}

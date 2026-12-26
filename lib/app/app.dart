@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import '../core/config/env.dart';
 import '../core/localization/app_locale_controller.dart';
 import '../core/network/api_client.dart';
+import '../core/network/live_scope.dart';
 import '../core/storage/token_storage.dart';
 import '../core/theme/app_theme.dart';
 import '../features/auth/data/auth_repository_impl.dart';
@@ -56,6 +57,10 @@ class _DeliveryPortalAppState extends State<DeliveryPortalApp> {
       listenable: Listenable.merge([loc, auth]),
       builder: (context, _) => MaterialApp(
         navigatorKey: navigator,
+        builder: (context, child) => LiveScope(
+          client: !AppEnv.demo && auth.isAuthenticated ? client : null,
+          child: child!,
+        ),
         debugShowCheckedModeBanner: false,
         title: loc.tr('app_name'),
         locale: loc.locale,

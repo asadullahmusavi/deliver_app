@@ -21,7 +21,14 @@ enum ChatProblem implements Exception {
   setup
 }
 
-class CloudChat {
+abstract interface class ChatApi {
+  bool get configured;
+  Future<String> reply(String prompt, List<ChatTurn> history,
+      {required bool arabic, bool voice = false});
+  void close();
+}
+
+class CloudChat implements ChatApi {
   // This client must never forward the portal session to the AI service.
   CloudChat({http.Client? client, String url = AppEnv.chatUrl})
       : _client = client ?? http.Client(),
@@ -31,6 +38,7 @@ class CloudChat {
   final Uri? _endpoint;
   static const maxInput = 1200;
 
+  @override
   bool get configured {
     final endpoint = _endpoint;
     return endpoint != null &&
@@ -41,6 +49,7 @@ class CloudChat {
         !endpoint.hasFragment;
   }
 
+  @override
   Future<String> reply(String prompt, List<ChatTurn> history,
       {required bool arabic, bool voice = false}) async {
     if (!configured) throw ChatProblem.setup;
@@ -93,5 +102,6 @@ class CloudChat {
     }
   }
 
+  @override
   void close() => _client.close();
 }

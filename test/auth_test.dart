@@ -97,6 +97,9 @@ void main() {
     await auth.restoreSession();
     expect(auth.isAuthenticated, isTrue);
     await auth.logout();
+    expect(request.path, ApiEndpoints.logout);
+    expect(request.method, 'POST');
+    expect(request.headers['Authorization'], 'Bearer session');
     expect(storage.token, isNull);
     expect(auth.isAuthenticated, isFalse);
   });

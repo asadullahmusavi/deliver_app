@@ -8,6 +8,16 @@ class DemoAuthRepository implements AuthRepository {
   bool _active = false;
 
   @override
+  Future<OtpChallenge> requestOtp(String phone) async {
+    throw const AppException(message: 'Phone sign-in requires a live API');
+  }
+
+  @override
+  Future<void> verifyOtp(String challengeId, String code) async {
+    throw const AppException(message: 'Phone sign-in requires a live API');
+  }
+
+  @override
   Future<String> login(
       {required String identifier, required String password}) async {
     if (identifier.trim() != username ||
@@ -33,7 +43,7 @@ class DemoAuthRepository implements AuthRepository {
   Future<String?> readToken() async => null;
 
   @override
-  Future<void> logout() async {
+  Future<void> logout({bool revoke = true}) async {
     _active = false;
   }
 }

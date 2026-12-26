@@ -4,9 +4,14 @@ import '../core/config/env.dart';
 import '../core/localization/app_locale_controller.dart';
 import '../core/network/api_client.dart';
 import '../core/theme/portal_style.dart';
+import '../features/account/data/account_repository.dart';
+import '../features/account/presentation/inbox_controller.dart';
+import '../features/account/presentation/inbox_screen.dart';
 import '../features/branches/data/branches_repository_impl.dart';
 import '../features/branches/presentation/branches_screen.dart';
 import '../features/masar_ai/data/ai_composer_repository.dart';
+import '../features/masar_ai/data/cloud_chat.dart';
+import '../features/masar_ai/data/portal_chat.dart';
 import '../features/masar_ai/presentation/masar_ai_screen.dart';
 import '../features/new_shipment/presentation/new_shipment_screen.dart';
 import '../features/shipments/data/sample_shipments_repository.dart';
@@ -31,7 +36,41 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
+  late final inbox =
+      AppEnv.demo ? null : InboxController(AccountRepository(widget.client));
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    inbox?.refresh();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) inbox?.refresh();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    inbox?.dispose();
+    super.dispose();
+  }
+
+  void openInbox() {
+    final model = inbox;
+    if (model == null) return;
+    model.refresh();
+    Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              InboxScreen(inbox: model, shipments: shipments, loc: widget.loc),
+        ));
+  }
+
   int index = 0;
   final visited = {0};
   // Choose account-owned data once. Local previews never replace a failed request.
@@ -63,7 +102,12 @@ class _AppShellState extends State<AppShell> {
           loc: loc,
           branches: branches,
           shipments: shipments),
-      MasarAiScreen(repository: ai, loc: loc),
+      MasarAiScreen(
+        repository: ai,
+        loc: loc,
+        createChat:
+            AppEnv.apiChat ? () => PortalChat(widget.client) : CloudChat.new,
+      ),
       ShipmentsScreen(repository: shipments, loc: loc, onNew: () => select(0)),
     ];
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
@@ -76,6 +120,8 @@ class _AppShellState extends State<AppShell> {
       loc: loc,
       dark: dark,
       branches: openBranches,
+      inbox: inbox,
+      openInbox: openInbox,
       logout: () async {
         if (await widget.logout()) return;
         if (context.mounted) {

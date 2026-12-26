@@ -1,9 +1,22 @@
 class CarrierQuote {
-  const CarrierQuote(this.carrier, this.priceOmr, this.hours, {this.service});
+  const CarrierQuote(this.carrier, this.priceOmr, this.hours,
+      {this.service,
+      this.carrierId,
+      this.branchId,
+      this.codEnabled = false,
+      this.donationOmr});
+  final bool codEnabled;
+  final String? donationOmr;
+  final int? carrierId, branchId;
   final String? service;
   final String carrier;
   final double priceOmr;
   final int hours;
+
+  bool canCheckout({required bool pickup}) =>
+      (carrierId ?? 0) > 0 &&
+      const {'standard', 'vip'}.contains(service) &&
+      (pickup ? (branchId ?? 0) > 0 : branchId == null);
 
   factory CarrierQuote.fromJson(dynamic row) {
     if (row is Map<String, dynamic>) {
@@ -14,7 +27,18 @@ class CarrierQuote {
           price != null && price.isFinite && price >= 0 &&
           hours != null && hours > 0) {
         final service = row['service'];
+        final donation = row['donation_omr'];
         return CarrierQuote(name.trim(), price, hours,
+            codEnabled: row['cod_enabled'] == true,
+            donationOmr: donation is String &&
+                    RegExp(r'^\d{1,8}\.\d{3}$').hasMatch(donation) &&
+                    int.parse(donation.replaceAll('.', '')) > 0
+                ? donation
+                : null,
+            carrierId: int.tryParse('${row['carrier_id']}'),
+            branchId: row['branch_id'] == null
+                ? null
+                : int.tryParse('${row['branch_id']}') ?? 0,
             service: service is String && const {'standard', 'vip'}.contains(service)
                 ? service
                 : null);

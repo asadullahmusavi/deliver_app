@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
+import '../data/engagement_repository.dart';
 import 'action_dialog.dart';
 
 class RatingDialog extends StatefulWidget {
-  const RatingDialog(this.loc, {this.initial = 0, super.key});
+  const RatingDialog(this.loc, {this.initial = 0, this.repository, super.key});
+  final EngagementRepository? repository;
   final AppLocaleController loc;
   final int initial;
   @override
@@ -14,6 +16,13 @@ class RatingDialog extends StatefulWidget {
 
 class _RatingDialogState extends State<RatingDialog> {
   late int score = widget.initial;
+
+  Future<void> submit() async {
+    final value = score;
+    await widget.repository?.rate(value);
+    if (mounted) Navigator.pop(context, value);
+  }
+
   @override
   Widget build(BuildContext context) {
     final tr = widget.loc.tr;
@@ -21,7 +30,8 @@ class _RatingDialogState extends State<RatingDialog> {
         title: 'rate_experience_title',
         icon: Icons.star_rounded,
         action: 'send_rating',
-        submit: score == 0 ? null : () => Navigator.pop(context, score),
+        preview: widget.repository == null,
+        submit: score == 0 ? null : submit,
         content: Column(children: [
           Text(tr('rate_experience_sub'), textAlign: TextAlign.center),
           const SizedBox(height: 14),

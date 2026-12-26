@@ -1,4 +1,10 @@
+typedef OtpChallenge = ({String id, int resendAfter});
+
 abstract class AuthRepository {
+  Future<OtpChallenge> requestOtp(String phone);
+
+  Future<void> verifyOtp(String challengeId, String code);
+
   Future<String> login({
     required String identifier,
     required String password,
@@ -11,7 +17,7 @@ abstract class AuthRepository {
     required String password,
   });
 
-  Future<void> logout();
+  Future<void> logout({bool revoke = true});
 
   Future<String?> readToken();
 

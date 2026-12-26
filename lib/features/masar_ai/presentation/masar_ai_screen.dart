@@ -28,7 +28,7 @@ class MasarAiScreen extends StatefulWidget {
     super.key,
   });
   final VoiceInput Function() createVoice;
-  final CloudChat Function() createChat;
+  final ChatApi Function() createChat;
   final AiComposerRepository repository;
   final AppLocaleController loc;
 

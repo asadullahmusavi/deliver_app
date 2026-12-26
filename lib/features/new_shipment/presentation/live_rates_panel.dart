@@ -7,10 +7,12 @@ import '../../../core/theme/portal_style.dart';
 import '../../../core/utils/formatters.dart';
 import '../../../core/utils/load_state.dart';
 import '../../../shared/widgets/oman_route_map.dart';
+import '../data/cash_checkout.dart';
 import '../domain/carrier_quote.dart';
+import 'cash_checkout_screen.dart';
 import 'new_shipment_controller.dart';
 
-/// Live quotes are read-only and never feed the simulated payment total.
+/// Only an identified server rate can start checkout for this route.
 class LiveRatesPanel extends StatefulWidget {
   const LiveRatesPanel({
     required this.loc,
@@ -20,6 +22,7 @@ class LiveRatesPanel extends StatefulWidget {
     required this.route,
     required this.branches,
     required this.retryBranches,
+    this.choosePickup,
     super.key,
   });
 
@@ -29,6 +32,9 @@ class LiveRatesPanel extends StatefulWidget {
   final OmanRouteResult? route;
   final LoadState<List<String>> branches;
   final VoidCallback retryBranches;
+
+  /// The default Bawshar pin is fine for comparisons, never for booking.
+  final VoidCallback? choosePickup;
 
   @override
   State<LiveRatesPanel> createState() => _LiveRatesPanelState();
@@ -122,8 +128,15 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
                       selected: model.fastest == fastest,
                       onSelected: (_) => model.sort(fastest)),
               ]),
+              if (quotes.any(_canCheckout) && widget.choosePickup != null)
+                OutlinedButton.icon(
+                  onPressed: widget.choosePickup,
+                  icon: const Icon(Icons.pin_drop_outlined),
+                  label: Text(tr('choose_live_pickup')),
+                ),
               for (final quote in quotes) _quote(quote),
-              Text(tr('preview_only'), style: const TextStyle(fontSize: 12)),
+              if (!quotes.any(_canCheckout))
+                Text(tr('preview_only'), style: const TextStyle(fontSize: 12)),
             ],
           ],
         ]),
@@ -152,6 +165,26 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
             label: Text(widget.loc.tr('retry'))),
       ]);
 
+  bool _canCheckout(CarrierQuote quote) =>
+      quote.canCheckout(pickup: model.branch != null);
+
+  void _checkout(CarrierQuote quote) {
+    final checkout = CashCheckout(
+      widget.client,
+      rate: quote,
+      from: widget.from,
+      to: widget.to,
+      branch: model.branch,
+      count: model.orders,
+    );
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CashCheckoutScreen(widget.loc, checkout),
+      ),
+    );
+  }
+
   Widget _quote(CarrierQuote quote) {
     final loc = widget.loc;
     return Card(
@@ -175,6 +208,11 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
                 AppFormatters.formatOmr(quote.priceOmr,
                     localeCode: loc.locale.languageCode),
                 style: const TextStyle(fontWeight: FontWeight.w800)),
+            if (_canCheckout(quote) && widget.choosePickup == null)
+              TextButton(
+                onPressed: model.busy ? null : () => _checkout(quote),
+                child: Text(loc.tr('checkout_select')),
+              ),
           ],
         ),
       ),

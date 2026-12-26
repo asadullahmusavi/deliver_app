@@ -19,6 +19,12 @@ class BranchesRepositoryImpl {
   Future<List<dynamic>> _rows() async =>
       responseList(await _client.getJson(ApiEndpoints.branches), 'branches');
 
+  Future<List<Courier>> couriers() async {
+    if (demo) return const [];
+    final json = await _client.getJson(ApiEndpoints.carriers);
+    return responseList(json, 'carriers').map(Courier.fromJson).toList();
+  }
+
   // Quote requests still use the original name and city string.
   Future<List<String>> fetchBranches() async => demo
       ? demoDirectory.map((b) => '${b.company} · ${b.name}').toList()
@@ -49,4 +55,27 @@ Branch parseBranch(dynamic row) {
       wilayat: field('wilayat').isEmpty ? field('city') : field('wilayat'),
       hours: field('hours'),
       point: valid ? LatLng(lat, lng) : null);
+}
+
+class Courier {
+  const Courier(this.name, this.labels);
+  final String name;
+  final List<String> labels;
+
+  factory Courier.fromJson(dynamic row) {
+    if (row
+        case {
+          'name': final String name,
+          'services': final List<dynamic> services
+        }) {
+      return Courier(name, [
+        if (services.contains('standard')) 'quote_standard',
+        if (services.contains('vip')) 'quote_vip',
+        if (row['home_delivery'] == true) 'home_delivery',
+        if (row['branch_pickup'] == true) 'branch_pickup',
+        if (row['cod'] == true) 'service_cod',
+      ]);
+    }
+    throw const FormatException('Invalid courier');
+  }
 }

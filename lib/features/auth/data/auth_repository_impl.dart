@@ -27,6 +27,35 @@ class AuthRepositoryImpl implements AuthRepository {
       },
     );
 
+    return _saveSession(payload);
+  }
+
+  @override
+  Future<OtpChallenge> requestOtp(String phone) async {
+    if (!RegExp(r'^\+968[0-9]{8}$').hasMatch(phone)) {
+      throw const AppException(message: 'Expected an Omani phone number');
+    }
+    final payload = await _apiClient
+        .postJson(ApiEndpoints.requestOtp, data: {'phone': phone});
+    final id = payload['challenge_id'];
+    final delay = payload['resend_after'];
+    if (id is! String || id.trim().isEmpty || delay is! int || delay < 0) {
+      throw const AppException(message: 'Invalid verification challenge');
+    }
+    return (id: id, resendAfter: delay);
+  }
+
+  @override
+  Future<void> verifyOtp(String challengeId, String code) async {
+    if (challengeId.trim().isEmpty || !RegExp(r'^[0-9]{6}$').hasMatch(code)) {
+      throw const AppException(message: 'Invalid verification details');
+    }
+    final payload = await _apiClient.postJson(ApiEndpoints.verifyOtp,
+        data: {'challenge_id': challengeId, 'code': code});
+    await _saveSession(payload);
+  }
+
+  Future<String> _saveSession(Map<String, dynamic> payload) async {
     final token = _token(payload);
     if (token == null) {
       throw const AppException(
@@ -81,7 +110,14 @@ class AuthRepositoryImpl implements AuthRepository {
   }
 
   @override
-  Future<void> logout() async {
+  Future<void> logout({bool revoke = true}) async {
+    if (revoke) {
+      try {
+        await _apiClient.postJson(ApiEndpoints.logout);
+      } on AppException {
+        // Local sign-out must still work offline or after token expiry.
+      }
+    }
     await _tokenStorage.clearToken();
   }
 

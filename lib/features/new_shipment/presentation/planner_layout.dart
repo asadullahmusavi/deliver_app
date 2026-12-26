@@ -70,6 +70,7 @@ class PlannerLayout extends StatelessWidget {
                   .toDouble(),
               child: promo!),
         PositionedDirectional(
+          key: const ValueKey('planner-sheet'),
           top: sheetTop,
           start: wide ? null : 0,
           end: wide ? 20 : 0,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/config/env.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/theme/portal_style.dart';
@@ -6,6 +7,7 @@ import '../data/demo_auth_repository.dart';
 
 import 'auth_controller.dart';
 import 'delivery_art.dart';
+import 'phone_login.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen(
@@ -25,6 +27,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final name = TextEditingController();
   final confirmation = TextEditingController();
   bool signup = false;
+  bool phone = false;
   bool visible = false;
   String? notice;
 
@@ -195,10 +198,21 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _panel(BuildContext context, bool wide) {
     final tr = widget.loc.tr;
     final busy = widget.auth.busy;
+    final padding = wide
+        ? const EdgeInsets.fromLTRB(38, 16, 38, 32)
+        : const EdgeInsets.fromLTRB(24, 16, 24, 24);
+    if (phone) {
+      return Padding(
+        padding: padding,
+        child: PhoneLogin(
+          loc: widget.loc,
+          auth: widget.auth,
+          onBack: () => setState(() => phone = false),
+        ),
+      );
+    }
     return Padding(
-      padding: wide
-          ? const EdgeInsets.fromLTRB(38, 16, 38, 32)
-          : const EdgeInsets.fromLTRB(24, 16, 24, 24),
+      padding: padding,
       child: AutofillGroup(
           child: Form(
               key: form,
@@ -312,6 +326,21 @@ class _LoginScreenState extends State<LoginScreen> {
                         onPressed: busy ? null : () => switchMode(),
                         child: Text(tr(signup ? 'auth_existing' : 'auth_new'),
                             textAlign: TextAlign.center)),
+                  if (AppEnv.phoneLogin && !signup && !widget.demo)
+                    OutlinedButton.icon(
+                      onPressed: busy
+                          ? null
+                          : () {
+                              password.clear();
+                              setState(() {
+                                visible = false;
+                                notice = null;
+                                phone = true;
+                              });
+                            },
+                      icon: const Icon(Icons.phone_android_rounded),
+                      label: Text(tr('otp_login')),
+                    ),
                 ],
               ))),
     );

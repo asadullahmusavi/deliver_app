@@ -1,0 +1,277 @@
+import 'package:delivery_portal/core/error/app_exception.dart';
+import 'package:delivery_portal/core/localization/app_locale_controller.dart';
+import 'package:delivery_portal/core/network/api_client.dart';
+import 'package:delivery_portal/core/network/api_endpoints.dart';
+import 'package:delivery_portal/features/new_shipment/data/cash_checkout.dart';
+import 'package:delivery_portal/features/new_shipment/domain/carrier_quote.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/cash_checkout_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+
+const _quote = '88888888-4444-4444-8888-aaaaaaaaaaaa';
+const _batch = '88888888-4444-4444-8888-bbbbbbbbbbbb';
+const _payment = '88888888-4444-4444-8888-cccccccccccc';
+
+class _Client extends Fake implements ApiClient {
+  final calls = <String>[];
+  final bodies = <Map<String, dynamic>>[];
+  String? fail;
+  bool enabled = true;
+  String total = '3.500';
+  String donation = '0.000';
+
+  @override
+  Future<Map<String, dynamic>> postJson(String path, {Object? data}) async {
+    calls.add(path);
+    bodies.add(data! as Map<String, dynamic>);
+    if (fail == path) throw const AppException(message: 'Timeout');
+    return switch (path) {
+      ApiEndpoints.checkoutQuotes => {
+          'booking_enabled': enabled,
+          'quote_id': _quote,
+          'currency': 'OMR',
+          'expires_in': 600,
+          'total_omr': total,
+          'pickup_fee_omr': '0.500',
+          'donation_omr': donation,
+          'lines': [
+            for (var i = 0; i < 2; i++)
+              {'client_order_id': 'parcel-$i', 'shipping_omr': '1.500'},
+          ],
+        },
+      ApiEndpoints.shipments => {
+          'batch_id': _batch,
+          'total_omr': total,
+          'status': 'pending_review',
+        },
+      ApiEndpoints.payments => {
+          'payment_id': _payment,
+          'status': 'awaiting_collection',
+        },
+      _ => throw StateError(path),
+    };
+  }
+
+  @override
+  Future<Map<String, dynamic>> getJson(String path,
+      {Map<String, dynamic>? queryParameters}) async {
+    calls.add(path);
+    expect(path, ApiEndpoints.paymentStatus(_payment));
+    return {
+      'currency': 'OMR',
+      'batch_id': _batch,
+      'amount_omr': total,
+      'status': 'awaiting_collection',
+    };
+  }
+}
+
+CashCheckout _checkout(_Client client, {bool extras = false}) =>
+    CashCheckout(client,
+        rate: CarrierQuote.fromJson({
+          'carrier': 'Courier',
+          'carrier_id': 14,
+          'service': 'vip',
+          'branch_id': 5,
+          'price_omr': '3.500',
+          'eta_hours': 8,
+          'cod_enabled': extras,
+          'donation_omr': extras ? '0.125' : null,
+        }),
+        from: const LatLng(23.55, 58.41),
+        to: const LatLng(22.55, 59.50),
+        branch: 'Depot · Sur',
+        count: 2);
+
+Future<void> _submit(CashCheckout model, [String sender = 'Sender']) =>
+    model.book(
+        sender: sender,
+        senderPhone: '90000000',
+        recipient: 'Recipient',
+        recipientPhone: '90000001',
+        contents: 'Books');
+
+void main() {
+  test('Cash submission and collection retry the original requests', () async {
+    final client = _Client();
+    final model = _checkout(client);
+    await model.quote('Muscat', 'Sur');
+    final quote = client.bodies.single;
+    expect(quote.containsKey('sender'), isFalse);
+    expect(quote['orders'], hasLength(2));
+    final order = quote['orders'][0];
+    expect(order['carrier_id'], 14);
+    expect(order['branch_id'], 5);
+    expect(order['delivery_method'], 'branch_pickup');
+    expect(order['destination']['address'], 'Sur');
+    expect(order.containsKey('recipient'), isFalse);
+
+    client.fail = ApiEndpoints.shipments;
+    await expectLater(_submit(model), throwsA(isA<AppException>()));
+    expect(model.batchId, isNull);
+    client.fail = null;
+    await _submit(model, 'Changed');
+    expect(client.bodies[1], client.bodies[2]);
+    expect(client.bodies.last['sender']['name'], 'Sender');
+    expect(
+        client.bodies.last['orders'][1]['recipient']['phone'], '+96890000001');
+    expect(model.batchId, _batch);
+    expect(model.paymentId, isNull);
+
+    client.fail = ApiEndpoints.payments;
+    await expectLater(model.requestCollection(), throwsA(isA<AppException>()));
+    client.fail = null;
+    await model.requestCollection();
+    expect(client.bodies[3], client.bodies[4]);
+    expect(client.bodies.last['batch_id'], _batch);
+    await model.refreshStatus();
+    expect(model.status, 'awaiting_collection');
+    expect(
+        client.calls.where((p) => p == ApiEndpoints.shipments), hasLength(2));
+  });
+
+  test('Unidentified carriers and inconsistent totals cannot be booked',
+      () async {
+    const anonymous = CarrierQuote('Unknown', 2, 8);
+    expect(anonymous.canCheckout(pickup: false), isFalse);
+    final client = _Client()..total = '1.000';
+    final model = _checkout(client);
+    await expectLater(model.quote('Muscat', 'Sur'), throwsFormatException);
+    await _submit(model);
+    expect(client.calls, [ApiEndpoints.checkoutQuotes]);
+  });
+
+  test('Only eligible options can be sent. Goods must use exact OMR precision',
+      () async {
+    final client = _Client();
+    final basic = _checkout(client);
+    await expectLater(
+        basic.quote('A', 'B', donate: true), throwsFormatException);
+    await expectLater(
+        basic.quote('A', 'B', codAmount: '1'), throwsFormatException);
+    final extra = _checkout(client, extras: true);
+    for (final amount in ['0', '0.000', '2.3001', '-1', '1e5', '100000000']) {
+      await expectLater(
+          extra.quote('A', 'B', codAmount: amount), throwsFormatException);
+    }
+    expect(client.calls, isEmpty);
+    await extra.quote('A', 'B');
+    expect(client.bodies.single['donation'], isFalse);
+    expect(client.bodies.single['orders'][0]['cod'], isFalse);
+    expect(client.bodies.single['orders'][0]['cod_amount_omr'], isNull);
+  });
+
+  test('Donation applies once and COD stays outside the shipping total',
+      () async {
+    final client = _Client()
+      ..donation = '0.125'
+      ..total = '3.625';
+    final model = _checkout(client, extras: true);
+    await model.quote('A', 'B', codAmount: '20.5', donate: true);
+    expect(model.price!.total, '3.625');
+    await _submit(model);
+    expect(client.bodies, hasLength(2));
+    for (final body in client.bodies) {
+      expect(body['donation'], isTrue);
+      for (final order in body['orders'] as List<dynamic>) {
+        expect(order['cod'], isTrue);
+        expect(order['cod_amount_omr'], '20.500');
+      }
+    }
+    client.donation = '0.100';
+    client.total = '3.600';
+    await expectLater(
+        _checkout(client, extras: true).quote('A', 'B', donate: true),
+        throwsFormatException);
+  });
+
+  testWidgets('Optional fees are off until selected and equal the review',
+      (tester) async {
+    final client = _Client()
+      ..donation = '0.125'
+      ..total = '3.625';
+    final loc = AppLocaleController();
+    addTearDown(loc.dispose);
+    await tester.runAsync(() => loc.load(const Locale('ar')));
+    tester.view.physicalSize = const Size(360, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+        home: Directionality(
+            textDirection: loc.textDirection,
+            child: CashCheckoutScreen(loc, _checkout(client, extras: true)))));
+    await tester.enterText(find.byKey(const ValueKey('pickup_address')), 'A');
+    await tester.enterText(
+        find.byKey(const ValueKey('checkout_destination')), 'B');
+    final options = find.byType(SwitchListTile);
+    expect(options, findsNWidgets(2));
+    for (final option in [options.first, options.last]) {
+      expect(tester.widget<SwitchListTile>(option).value, isFalse);
+      await tester.ensureVisible(option);
+      await tester.tap(option);
+      await tester.pumpAndSettle();
+    }
+    await tester.enterText(find.byKey(const ValueKey('checkout_goods')), '5.3');
+    final button = find.text(loc.tr('checkout_price'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(client.bodies.single['donation'], isTrue);
+    expect(client.bodies.single['orders'][0]['cod_amount_omr'], '5.300');
+    expect(find.text('2 × 5.300 OMR'), findsOneWidget);
+    expect(find.text('3.625 OMR'), findsOneWidget);
+  });
+
+  for (final enabled in [false, true]) {
+    testWidgets('Review requests only when enabled ($enabled)', (tester) async {
+      final client = _Client()..enabled = enabled;
+      final loc = AppLocaleController();
+      addTearDown(loc.dispose);
+      await tester.runAsync(() => loc.load(Locale(enabled ? 'en' : 'ar')));
+      await tester.pumpWidget(MaterialApp(
+          home: Directionality(
+              textDirection: loc.textDirection,
+              child: CashCheckoutScreen(loc, _checkout(client)))));
+
+      Future<void> press(String label) async {
+        final button = find.text(loc.tr(label));
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> fill(String label, String value) async {
+        final field = find.byKey(ValueKey(label));
+        await tester.ensureVisible(field);
+        await tester.enterText(field, value);
+        await tester.pump();
+      }
+
+      expect(client.calls, isEmpty);
+      await fill('pickup_address', 'Muscat');
+      await fill('checkout_destination', 'Sur');
+      await press('checkout_price');
+      expect(client.calls, [ApiEndpoints.checkoutQuotes]);
+      expect(find.text('3.500 OMR'), findsOneWidget);
+      if (!enabled) {
+        expect(find.text(loc.tr('checkout_disabled')), findsOneWidget);
+        expect(find.byType(TextFormField), findsNothing);
+        return;
+      }
+      await fill('checkout_sender', 'Sender');
+      await fill('checkout_sender_phone', '90000000');
+      await fill('detail_recipient', 'Recipient');
+      await fill('checkout_recipient_phone', '90000001');
+      await fill('detail_contents', 'Books');
+      await press('checkout_submit');
+      expect(client.calls.last, ApiEndpoints.shipments);
+      expect(find.text(loc.tr('checkout_pending')), findsOneWidget);
+      await press('checkout_collection');
+      expect(client.calls.last, ApiEndpoints.payments);
+      await press('checkout_status');
+      expect(client.calls.last, ApiEndpoints.paymentStatus(_payment));
+    });
+  }
+}

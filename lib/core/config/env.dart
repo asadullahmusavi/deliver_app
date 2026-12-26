@@ -13,5 +13,8 @@ class AppEnv {
   // A public HTTPS Worker origin only. Credentials stay on Cloudflare.
   static const chatUrl = String.fromEnvironment('MASAR_AI_URL');
   static const cloudChat = chatUrl != '';
-  static const useChat = demo || cloudChat;
+  static const phoneLogin = !demo && bool.fromEnvironment('MASAR_PHONE_LOGIN');
+  static const apiChat =
+      !demo && !cloudChat && bool.fromEnvironment('MASAR_API_CHAT');
+  static const useChat = demo || cloudChat || apiChat;
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/config/env.dart';
 import '../core/localization/app_locale_controller.dart';
 import '../core/theme/portal_style.dart';
+import '../features/account/presentation/inbox_controller.dart';
 import '../shared/widgets/portal_brand.dart';
 
 class PortalHeader extends StatelessWidget {
@@ -11,11 +12,15 @@ class PortalHeader extends StatelessWidget {
       required this.dark,
       required this.branches,
       required this.logout,
+      required this.inbox,
+      required this.openInbox,
       super.key});
   final AppLocaleController loc;
   final bool dark;
   final VoidCallback branches;
   final VoidCallback logout;
+  final InboxController? inbox;
+  final VoidCallback openInbox;
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +44,8 @@ class PortalHeader extends StatelessWidget {
                     onTap: tap,
                     child: Container(
                       height: 44,
-                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: compact ? 11 : 13),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         Icon(icon, size: 19, color: color),
                         if (showLabel) ...[
@@ -106,6 +112,20 @@ class PortalHeader extends StatelessWidget {
       action(Icons.storefront_outlined, tr('branches'), branches,
           showLabel: !compact),
       const SizedBox(width: 8),
+      if (inbox case final model?) ...[
+        ListenableBuilder(
+          listenable: model,
+          builder: (context, _) => Badge.count(
+            count: model.unread,
+            isLabelVisible: model.unread > 0,
+            backgroundColor: PortalStyle.gold,
+            textColor: PortalStyle.ink,
+            child: action(Icons.notifications_none_rounded, tr('notifications'),
+                openInbox),
+          ),
+        ),
+        const SizedBox(width: 8),
+      ],
       action(Icons.logout, tr('logout'), logout),
     ]);
   }

@@ -60,27 +60,50 @@ Sending a message shares that text and up to three previous exchanges with Cloud
 
 Edit `lib/features/masar_ai/domain/shipping_prompt.dart` for the Arabic and English examples. After changing examples or sample rates, run `dart run tool/export_prompt.dart`, commit worker/shipping.json and redeploy. Run `node --test worker/index.test.mjs` to check the Worker without using a model. The live check above uses two requests. When Gemma returns an incomplete answer or takes longer than 18 seconds, the Worker tries Mistral Small once on the same Cloudflare account. Both inferences count toward usage. Without MASAR_AI_URL the demo shows a setup message and a configured live portal keeps its original authenticated draft endpoint.
 
-## Live accounts with sample features
+## Live accounts and sample features
 
-Build or run with `--dart-define=API_BASE_URL=https://your-host.example/api/v1/masar` to use the Masar backend. Keep `MASAR_AI_URL` set separately for cloud chat and voice. The same full planner appears with and without a backend.
+Set `API_BASE_URL` to the Masar prefix. Keep Laravel running and open http://localhost:8080 in Chrome after starting the web server.
 
-- **Account data** comes from the authenticated API. Tracking never searches examples. An empty shipment tab offers **Explore sample shipments**. Its examples stay outside the account totals. **View demo** in Branches opens a separate directory and preserves the actual search when you go back.
-- The **Live rates** panel compares prices for parcels for the selected route. Choose a destination, pick home delivery or an API branch, and tap **Compare rates**. The server supplies the price and ETA. The app keeps empty responses and errors visible. Changing the route clears the old results.
-- **Demo data** marks sample carrier choices, branch pins, checkout, rewards, promotions, merchant applications and ratings. The review screen uses local example prices. A review never books a shipment or sends payment details. Use sample information in these forms.
-- **The guided tour** uses its own temporary shipment so it can never change the draft. Only the account directory supplies branches to the live rate request.
+~~~powershell
+flutter run -d web-server --web-hostname localhost --web-port 8080 --dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1/masar
+~~~
 
-The Flutter client uses the following relative paths.
+Use the email and password of an active account. The backend setup guide in [docs/masar.md](https://github.com/asadullahmusavi/Delivery_system_backend_fork/blob/main/docs/masar.md) includes optional local sample records. The app also supports a completely offline sample login when no API URL is provided.
 
-| Method | Path | Expected response |
-| --- | --- | --- |
-| POST | /login | token or access_token at root or inside data for email_or_username and password |
-| GET | /shipments | shipments array with tracking_number, status, direction, from_city, to_city, price_omr and detail fields |
-| GET | /shipments/track | shipment or data object for tracking_number, null or 404 for no match |
-| GET | /branches | branches array of names or objects with name and city |
-| POST | /ai/compose-orders | drafts array of strings or recipient, city and contents objects for prompt |
-| POST | /shipments/quotes | quotes array with carrier, price_omr and eta_hours for from, to, branch, branch_pickup, orders and sort |
+### Connected sections
 
-Lists also accept items or data wrappers. Quotes send decimal coordinate pairs as strings. Branch selection sends the name and city while keeping the recipient pin in place. Session restoration checks local token presence. A 401 from an authenticated request closes the current session and returns to sign-in.
+| Where to look | Laravel routes relative to the Masar prefix |
+| --- | --- |
+| Sign in, session revocation and account details | POST /login, POST /logout, GET /me |
+| Optional signup and verified phone sign-in | POST /register, /otp/request, /otp/verify |
+| Notification bell, read status, linked shipment | GET /notifications, POST /notifications/{id}/read, GET /shipments/track |
+| Branches and the courier list | GET /branches, /carriers |
+| All shipments and tracking | GET /shipments, /shipments/track |
+| Live rates and final price | POST /shipments/quotes, /checkout/quotes |
+| Pending cash requests and collection references | POST /shipments, POST /payments, GET /payments/{id} |
+| Announcements and rewards | GET /announcements?locale=en or ar, GET /rewards, POST /referrals |
+| Merchant signup and ratings | GET /locations, POST /merchant-applications, /ratings |
+| AI drafts or optional server chat | POST /ai/compose-orders or /chat |
+
+The bell shows the unread count on sign-in and resume. Open it to refresh your inbox and view the account. Selecting a linked message records the read state and looks up the shipment in the same account. The client uses in-app notifications. Background push needs a separate provider and device-token integration.
+
+Authentication is scoped to the current session. A 401 closes the signed-in screens. Logout requests token revocation and clears local storage even if the server cannot be reached. An offline sign-out leaves the server token active until it expires or is revoked.
+
+### Review a shipment
+
+1. In New shipment, choose the pickup point and destination. The initial example pickup can be used to compare rates only.
+2. In Live rates, choose home delivery or a branch, set the number of parcels for one recipient, then select Compare rates and Review rate.
+3. Confirm both addresses and request a final price. The server controls available services, COD eligibility, the optional donation and the total in OMR. The goods amount is per parcel and stays separate from shipping.
+4. If Laravel has `MASAR_ACCEPT_BOOKING_REQUESTS=true`, the sender can explicitly submit a cash request for manual review. Save the returned request ID. A cash collection reference can be requested separately and its status refreshed. A pending request does not dispatch a driver, issue a tracking number or confirm payment. Retry on the same screen after a connection failure to reuse the request ID.
+
+**Demo data** marks the sample carrier panel, example map pins, multi-recipient checkout, simulated payment, and charity total. The guide has its own temporary route. Explore sample shipments and View demo open separate lists that never affect account totals or live rate choices. The sample checkout cannot submit an application, booking or payment. Server errors stay visible with retry controls.
+
+### Optional configuration
+
+- Email registration uses `--dart-define=REGISTRATION_PATH=/register` when registration is enabled on the server.
+- Phone sign-in uses `--dart-define=MASAR_PHONE_LOGIN=true` only with an SMS provider configured in Laravel and verified phone bindings. Live phone sign-in requires a six-digit code. The four-digit simulation in sample checkout has no access to the account.
+- Add `--dart-define=MASAR_AI_URL=https://YOUR-WORKER.workers.dev` for direct voice and text chat, or set the Worker URL in Laravel and use `--dart-define=MASAR_API_CHAT=true` for the authenticated chat proxy. The direct Worker takes precedence. With neither option the live app requests drafts through Laravel.
+- Reward balances, referral bonuses and invite links come from the server. An unset policy can legitimately display zero points or a code without a share URL.
 
 ## Android release
 

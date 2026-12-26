@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../../../core/config/env.dart';
 import '../../../core/localization/app_locale_controller.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/network/live_scope.dart';
 import '../../../core/theme/portal_style.dart';
+import '../data/announcements_repository.dart';
 
 enum Announcement {
   start('notice_brand', 'try_route', 'route_subtitle', 'notice_start',
@@ -27,8 +30,72 @@ enum Announcement {
   final int startColor, endColor;
 }
 
+/// Keep a separate, locale-specific request. A failed live feed must not
+/// substitute demo promotions or offer actions the account cannot use.
+class PlannerAnnouncements extends StatelessWidget {
+  const PlannerAnnouncements(this.loc, this.onOpen, {super.key});
+  final AppLocaleController loc;
+  final ValueChanged<Announcement> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final client = LiveScope.maybeOf(context);
+    if (client == null) return ShipmentAnnouncements(loc, onOpen);
+    return _LiveFeed(client, loc, onOpen, key: ValueKey(loc.locale));
+  }
+}
+
+class _LiveFeed extends StatefulWidget {
+  const _LiveFeed(this.client, this.loc, this.onOpen, {super.key});
+  final ApiClient client;
+  final AppLocaleController loc;
+  final ValueChanged<Announcement> onOpen;
+
+  @override
+  State<_LiveFeed> createState() => _LiveFeedState();
+}
+
+class _LiveFeedState extends State<_LiveFeed> {
+  Future<List<PortalNotice>> fetch() => AnnouncementsRepository(widget.client)
+      .fetch(widget.loc.locale.languageCode);
+  late Future<List<PortalNotice>> request = fetch();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<PortalNotice>>(
+        future: request,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const LinearProgressIndicator();
+          }
+          if (snapshot.hasError) {
+            return Material(
+              borderRadius: BorderRadius.circular(16),
+              child: TextButton.icon(
+                onPressed: () {
+                  final next = fetch();
+                  setState(() {
+                    request = next;
+                  });
+                },
+                icon: const Icon(Icons.refresh),
+                label: Text(widget.loc.tr('retry_announcements')),
+              ),
+            );
+          }
+          final actions = Announcement.values.asNameMap();
+          final notices = snapshot.requireData
+              .where((notice) => actions.containsKey(notice.action))
+              .toList();
+          if (notices.isEmpty) return const SizedBox.shrink();
+          return ShipmentAnnouncements(widget.loc, widget.onOpen,
+              notices: notices);
+        },
+      );
+}
+
 class ShipmentAnnouncements extends StatefulWidget {
-  const ShipmentAnnouncements(this.loc, this.onOpen, {super.key});
+  const ShipmentAnnouncements(this.loc, this.onOpen, {this.notices, super.key});
+  final List<PortalNotice>? notices;
   final AppLocaleController loc;
   final ValueChanged<Announcement> onOpen;
 
@@ -39,6 +106,8 @@ class ShipmentAnnouncements extends StatefulWidget {
 class _ShipmentAnnouncementsState extends State<ShipmentAnnouncements>
     with SingleTickerProviderStateMixin {
   int index = 0;
+  int get count => widget.notices?.length ?? Announcement.values.length;
+  PortalNotice? get notice => widget.notices?[index];
   bool hovered = false, pressed = false, focused = false;
   bool enabled = false;
   late final clock =
@@ -60,7 +129,7 @@ class _ShipmentAnnouncementsState extends State<ShipmentAnnouncements>
 
   // Freeze the message while it is being read or tapped, including on desktop.
   void syncClock() {
-    if (enabled && !hovered && !pressed && !focused) {
+    if (count > 1 && enabled && !hovered && !pressed && !focused) {
       if (!clock.isAnimating) clock.forward();
     } else {
       clock.stop();
@@ -68,7 +137,8 @@ class _ShipmentAnnouncementsState extends State<ShipmentAnnouncements>
   }
 
   void advance(int step) {
-    setState(() => index = (index + step) % Announcement.values.length);
+    if (count < 2) return;
+    setState(() => index = (index + step) % count);
     clock.reset();
     syncClock();
   }
@@ -81,7 +151,10 @@ class _ShipmentAnnouncementsState extends State<ShipmentAnnouncements>
 
   @override
   Widget build(BuildContext context) {
-    final item = Announcement.values[index];
+    final current = notice;
+    final item = current == null
+        ? Announcement.values[index]
+        : Announcement.values.byName(current.action);
     final dark = item != Announcement.partners && item != Announcement.rewards;
     final ink = dark ? Colors.white : PortalStyle.ink;
     final accent =
@@ -143,17 +216,18 @@ class _ShipmentAnnouncementsState extends State<ShipmentAnnouncements>
                                     mainAxisSize: MainAxisSize.min,
                                     children: [
                                       _message(item, ink, accent, dark),
-                                      AnimatedBuilder(
-                                          animation: clock,
-                                          builder: (_, child) =>
-                                              LinearProgressIndicator(
-                                                  value: clock.value,
-                                                  minHeight: 3,
-                                                  backgroundColor:
-                                                      Colors.transparent,
-                                                  color: dark
-                                                      ? accent
-                                                      : PortalStyle.ink)),
+                                      if (count > 1)
+                                        AnimatedBuilder(
+                                            animation: clock,
+                                            builder: (_, child) =>
+                                                LinearProgressIndicator(
+                                                    value: clock.value,
+                                                    minHeight: 3,
+                                                    backgroundColor:
+                                                        Colors.transparent,
+                                                    color: dark
+                                                        ? accent
+                                                        : PortalStyle.ink)),
                                     ]))))))));
   }
 
@@ -189,22 +263,29 @@ class _ShipmentAnnouncementsState extends State<ShipmentAnnouncements>
                                 padding: const EdgeInsets.symmetric(
                                     horizontal: 7, vertical: 1),
                                 child: Text(
-                                    AppEnv.demo || item == Announcement.ai
-                                        ? tr(item.label)
-                                        : "${tr(item.label)} · ${tr('demo_tag')}",
+                                    notice?.label ??
+                                        (AppEnv.demo || item == Announcement.ai
+                                            ? tr(item.label)
+                                            : "${tr(item.label)} · ${tr('demo_tag')}"),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                         fontSize: 10.5,
                                         height: 1.35,
                                         color: PortalStyle.ink,
                                         fontWeight: FontWeight.w800)))),
                         const SizedBox(height: 3),
-                        Text(tr(item.title),
+                        Text(notice?.title ?? tr(item.title),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                                 color: ink,
                                 fontSize: 14,
                                 height: 1.35,
                                 fontWeight: FontWeight.w900)),
-                        Text(tr(item.detail),
+                        Text(notice?.detail ?? tr(item.detail),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                                 color: ink, fontSize: 12, height: 1.4)),
                       ]))),
@@ -233,29 +314,38 @@ class _ShipmentAnnouncementsState extends State<ShipmentAnnouncements>
           child: Text(tr(item.action),
               style:
                   const TextStyle(fontSize: 12, fontWeight: FontWeight.w800))),
-      Semantics(
-          label: tr('notice_next'),
-          value: '${index + 1} / ${Announcement.values.length}',
-          button: true,
-          child: InkWell(
-              onTap: () => advance(1),
-              child: SizedBox(
-                  height: 24,
-                  width: 76,
-                  child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        for (final entry in Announcement.values)
-                          Container(
-                              width: index == entry.index ? 14 : 5,
-                              height: 5,
-                              margin: const EdgeInsets.symmetric(horizontal: 2),
-                              decoration: BoxDecoration(
-                                  color: index == entry.index
-                                      ? ink
-                                      : ink.withValues(alpha: .35),
-                                  borderRadius: BorderRadius.circular(4)))
-                      ])))),
+      if (count > 1)
+        Semantics(
+            label: tr('notice_next'),
+            value: '${index + 1} / $count',
+            button: true,
+            child: InkWell(
+                onTap: () => advance(1),
+                child: SizedBox(
+                    height: 24,
+                    width: 76,
+                    child: count > 7
+                        ? Center(
+                            child: Text('${index + 1} / $count',
+                                style: TextStyle(color: ink, fontSize: 11)))
+                        : Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                                for (int position = 0;
+                                    position < count;
+                                    position++)
+                                  Container(
+                                      width: index == position ? 14 : 5,
+                                      height: 5,
+                                      margin: const EdgeInsets.symmetric(
+                                          horizontal: 2),
+                                      decoration: BoxDecoration(
+                                          color: index == position
+                                              ? ink
+                                              : ink.withValues(alpha: .35),
+                                          borderRadius:
+                                              BorderRadius.circular(4)))
+                              ])))),
     ]);
   }
 }

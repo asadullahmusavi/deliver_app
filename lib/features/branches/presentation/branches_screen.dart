@@ -9,6 +9,7 @@ import '../../../shared/widgets/request_feedback.dart';
 import '../data/branches_repository_impl.dart';
 import '../domain/branch.dart';
 import 'branch_map.dart';
+import 'couriers_sheet.dart';
 
 class BranchesScreen extends StatefulWidget {
   const BranchesScreen(
@@ -71,6 +72,17 @@ class _BranchesScreenState extends State<BranchesScreen> {
             title: FittedBox(
                 fit: BoxFit.scaleDown, child: Text(tr('branches'))),
             actions: [
+              if (!widget.repository.demo)
+                IconButton(
+                  tooltip: tr('couriers'),
+                  icon: const Icon(Icons.local_shipping_outlined),
+                  onPressed: () => showModalBottomSheet<void>(
+                    context: context,
+                    showDragHandle: true,
+                    useSafeArea: true,
+                    builder: (_) => CouriersSheet(widget.repository, widget.loc),
+                  ),
+                ),
               if (widget.repository.demo)
                 Text(tr('demo_badge'),
                     style: const TextStyle(
