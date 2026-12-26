@@ -4,7 +4,9 @@ import 'package:delivery_portal/core/network/api_client.dart';
 import 'package:delivery_portal/core/network/api_endpoints.dart';
 import 'package:delivery_portal/features/new_shipment/data/cash_checkout.dart';
 import 'package:delivery_portal/features/new_shipment/domain/carrier_quote.dart';
+import 'package:delivery_portal/features/new_shipment/domain/order_draft.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/cash_checkout_screen.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/order_review.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -218,6 +220,54 @@ void main() {
         throwsFormatException);
   });
 
+  test('Arabic COD input keeps the exact amount and rejects ambiguous values',
+      () {
+    expect(CashCheckout.normalizeGoods('۰٫۰۱'), '0.010');
+    expect(CashCheckout.normalizeGoods('١٢٣.٤٥٦'), '123.456');
+    for (final bad in ['١٬٢٣٤', '۰٫۰۰۰', '۱٫۲۳۴۵', '١٢٫٣.٤', '۱۰۰۰۰۰۰۰۰']) {
+      expect(CashCheckout.normalizeGoods(bad), isNull, reason: bad);
+    }
+  });
+
+  testWidgets('Arabic order review accepts localized phones and amounts',
+      (tester) async {
+    final loc = AppLocaleController();
+    addTearDown(loc.dispose);
+    await tester.runAsync(() => loc.load(const Locale('ar')));
+    final basket = DemoBasket();
+    basket.current
+      ..cod = true
+      ..recipient = 'سالم'
+      ..contents = 'كتب';
+    await tester.pumpWidget(MaterialApp(
+        home: Directionality(
+            textDirection: loc.textDirection,
+            child: OrderReview(loc, basket, 'مسقط'))));
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(1), '٩٠٠٠٠٠٠١');
+    await tester.enterText(fields.last, '۲٫۳۴۵۶');
+    final submit = find.textContaining(loc.tr('complete'));
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text(loc.tr('invalid_amount')), findsOneWidget);
+    await tester.enterText(fields.last, '۲٫۵');
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(basket.current.phone, '90000001');
+    expect(basket.current.collection, '2.5');
+    await tester.tap(find.text(loc.tr('phone_signup')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('sender')), 'سليم');
+    await tester.enterText(find.byKey(const ValueKey('phone')), '۹۰۰۰۰۰۰۲');
+    await tester.tap(find.text(loc.tr('demo_code')));
+    await tester.pumpAndSettle();
+    expect(find.text('+968 90000002'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, '١٢٣٤');
+    await tester.tap(find.text(loc.tr('confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.tr('apple')), findsOneWidget);
+  });
+
   testWidgets('Optional fees are off until selected and equal the review',
       (tester) async {
     final client = _Client()
@@ -244,7 +294,7 @@ void main() {
       await tester.tap(option);
       await tester.pumpAndSettle();
     }
-    await tester.enterText(find.byKey(const ValueKey('checkout_goods')), '5.3');
+    await tester.enterText(find.byKey(const ValueKey('checkout_goods')), '٥٫۳');
     final button = find.text(loc.tr('checkout_price'));
     await tester.ensureVisible(button);
     await tester.tap(button);
@@ -253,6 +303,26 @@ void main() {
     expect(client.bodies.single['orders'][0]['cod_amount_omr'], '5.300');
     expect(find.text('2 × 5.300 OMR'), findsOneWidget);
     expect(find.text('3.625 OMR'), findsOneWidget);
+    for (final entry in {
+      'checkout_sender': 'سالم',
+      'checkout_sender_phone': '۹۰۰۰۰۰۰۰',
+      'detail_recipient': 'سعيد',
+      'checkout_recipient_phone': '٩٠٠٠٠٠٠١',
+      'detail_contents': 'كتب',
+    }.entries) {
+      final field = find.byKey(ValueKey(entry.key));
+      await tester.ensureVisible(field);
+      await tester.enterText(field, entry.value);
+    }
+    final submit = find.text(loc.tr('checkout_submit'));
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    final payload = client.bodies.last;
+    expect(payload['sender']['phone'], '+96890000000');
+    expect(payload['orders'][0]['recipient']['phone'], '+96890000001');
+    expect(payload['orders'][0]['cod_amount_omr'], '5.300');
   });
 
   for (final enabled in [false, true]) {

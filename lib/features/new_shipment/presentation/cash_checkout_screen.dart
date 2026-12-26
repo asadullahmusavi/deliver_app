@@ -7,6 +7,7 @@ import '../../../core/network/live_scope.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../shipments/presentation/booking_history_screen.dart';
 import '../data/cash_checkout.dart';
+import '../domain/checkout_input.dart';
 import 'booking_labels.dart';
 import 'new_shipment_controller.dart';
 
@@ -85,7 +86,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
           prefixText: phone ? '+968 ' : null,
         ),
         inputFormatters: [
-          if (phone) FilteringTextInputFormatter.digitsOnly,
+          if (phone) FilteringTextInputFormatter.allow(CheckoutInput.digit),
           LengthLimitingTextInputFormatter(phone ? 8 : limit),
         ],
         validator: (value) {

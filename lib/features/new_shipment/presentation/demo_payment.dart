@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../core/localization/app_locale_controller.dart';
+import '../domain/checkout_input.dart';
 import '../domain/order_draft.dart';
 
 class DemoPayment extends StatefulWidget {
@@ -70,9 +71,12 @@ class _DemoPaymentState extends State<DemoPayment> {
                 initialValue: phone,
                 textDirection: TextDirection.ltr,
                 keyboardType: TextInputType.phone,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(8)],
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(CheckoutInput.digit),
+                  LengthLimitingTextInputFormatter(8),
+                ],
                 decoration: InputDecoration(labelText: tr('phone'), prefixText: '+968 '),
-                onChanged: (value) => phone = value,
+                onChanged: (value) => phone = CheckoutInput.digits(value),
               ),
               if (invalid) Text(tr('invalid_sender')),
             ],
@@ -84,7 +88,10 @@ class _DemoPaymentState extends State<DemoPayment> {
                 keyboardType: TextInputType.number,
                 textDirection: TextDirection.ltr,
                 style: const TextStyle(fontSize: 24, letterSpacing: 10),
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(CheckoutInput.digit),
+                  LengthLimitingTextInputFormatter(4),
+                ],
                 decoration: InputDecoration(hintText: '••••', errorText: invalid ? tr('four_digits') : null),
                 onChanged: (value) => code = value,
               ),

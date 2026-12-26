@@ -41,7 +41,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     try {
       final shipment = await ShipmentsApi(widget.client).trackShipment(code);
       if (!mounted) return;
-      if (shipment == null || shipment.trackingNumber != code) {
+      if (shipment == null) {
         notify('track_not_found');
       } else {
         showDetails(context, shipment, widget.loc, onChanged: () {

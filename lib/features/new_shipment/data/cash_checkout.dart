@@ -4,6 +4,7 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../domain/carrier_quote.dart';
+import '../domain/checkout_input.dart';
 
 typedef _Json = Map<String, dynamic>;
 
@@ -138,7 +139,7 @@ class CashCheckout {
 
   /// Match the backend's 8+3 precision and never round a collection amount.
   static String? normalizeGoods(String input) {
-    final text = input.trim();
+    final text = CheckoutInput.decimal(input.trim());
     if (!RegExp(r'^\d{1,8}(?:\.\d{1,3})?$').hasMatch(text)) return null;
     final parts = text.split('.');
     final whole = int.parse(parts.first);
@@ -208,14 +209,17 @@ class CashCheckout {
       'payment_method': 'cash',
       'origin': _origin,
       'donation': offer.donation != null,
-      'sender': {'name': sender.trim(), 'phone': '+968$senderPhone'},
+      'sender': {
+        'name': sender.trim(),
+        'phone': CheckoutInput.phone(senderPhone)
+      },
       'orders': [
         for (final order in _orders)
           {
             ...order,
             'recipient': {
               'name': recipient.trim(),
-              'phone': '+968$recipientPhone',
+              'phone': CheckoutInput.phone(recipientPhone),
             },
             'contents': contents.trim(),
           },

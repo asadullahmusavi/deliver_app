@@ -31,17 +31,31 @@ class ShipmentsApi {
   }
 
   Future<ShipmentEntity?> trackShipment(String trackingNumber) async {
+    final code = trackingNumber.trim().toUpperCase();
+    if (code.isEmpty) return null;
     try {
       final json = await _apiClient.getJson(
         ApiEndpoints.trackShipment,
-        queryParameters: {'tracking_number': trackingNumber, 'history': 1},
+        queryParameters: {'tracking_number': code, 'history': 1},
       );
-      if (json.containsKey('tracking_number')) return _parse(json);
-      if (!json.containsKey('shipment') && !json.containsKey('data')) {
+      final Object? item;
+      if (json.containsKey('tracking_number')) {
+        item = json;
+      } else if (json.containsKey('shipment')) {
+        item = json['shipment'];
+      } else if (json.containsKey('data')) {
+        item = json['data'];
+      } else {
         throw const AppException(message: 'Invalid tracking response');
       }
-      final item = json['shipment'] ?? json['data'];
-      return item == null ? null : _parse(item);
+      if (item == null) return null;
+      // A database row ID cannot stand in for the requested tracking number.
+      final actual =
+          item is Map<String, dynamic> ? item['tracking_number'] : null;
+      if (actual is! String || actual.trim().toUpperCase() != code) {
+        throw const AppException(message: 'Invalid tracking response');
+      }
+      return _parse(item);
     } on AppException catch (error) {
       if (error.statusCode == 404) return null;
       rethrow;

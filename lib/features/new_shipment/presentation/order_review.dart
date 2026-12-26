@@ -5,6 +5,7 @@ import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../../shared/widgets/preview_badge.dart';
 import '../../engagement/presentation/merchant_signup.dart';
+import '../domain/checkout_input.dart';
 import '../domain/order_draft.dart';
 import 'demo_payment.dart';
 
@@ -211,13 +212,13 @@ class _Recipient extends StatelessWidget {
           keyboardType: TextInputType.phone,
           textDirection: TextDirection.ltr,
           inputFormatters: [
-            FilteringTextInputFormatter.digitsOnly,
+            FilteringTextInputFormatter.allow(CheckoutInput.digit),
             LengthLimitingTextInputFormatter(8)
           ],
           decoration:
               InputDecoration(labelText: tr('phone'), prefixText: '+968 '),
           validator: (value) => value?.length == 8 ? null : tr('eight_digits'),
-          onChanged: (value) => order.phone = value,
+          onChanged: (value) => order.phone = CheckoutInput.digits(value),
         ),
         const SizedBox(height: 12),
         TextFormField(
@@ -238,21 +239,26 @@ class _Recipient extends StatelessWidget {
           Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
-                  onPressed: () => showMerchantSignup(context, loc, previewOnly: true),
+                  onPressed: () =>
+                      showMerchantSignup(context, loc, previewOnly: true),
                   icon: const Icon(Icons.storefront_outlined),
                   label: Text(tr('merchant_title')))),
         if (order.cod)
           TextFormField(
             initialValue: order.collection,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            textDirection: TextDirection.ltr,
             decoration:
                 InputDecoration(labelText: tr('collect'), suffixText: 'OMR'),
-            validator: (value) =>
-                RegExp(r'^\d+(\.\d{1,3})?$').hasMatch(value ?? '') &&
-                        (double.tryParse(value ?? '') ?? 0) > 0
-                    ? null
-                    : tr('invalid_amount'),
-            onChanged: (value) => order.collection = value,
+            validator: (value) {
+              final amount = CheckoutInput.decimal(value ?? '');
+              return RegExp(r'^\d+(\.\d{1,3})?$').hasMatch(amount) &&
+                      (double.tryParse(amount) ?? 0) > 0
+                  ? null
+                  : tr('invalid_amount');
+            },
+            onChanged: (value) =>
+                order.collection = CheckoutInput.decimal(value),
           ),
         const SizedBox(height: 10),
         DropdownButtonFormField<String>(

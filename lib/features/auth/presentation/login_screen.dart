@@ -142,14 +142,24 @@ class _LoginScreenState extends State<LoginScreen> {
                     : null,
               ),
               validator: (input) {
-                final text = input ?? '';
-                if ((secret ? text : text.trim()).isEmpty) {
+                final value = input ?? '';
+                final text = secret ? value : value.trim();
+                if (text.isEmpty || (signup && text.trim().isEmpty)) {
                   return tr('required');
                 }
+                if (!signup) return null;
+                // Match Laravel's character counts and preserve password spaces.
+                final length = text.runes.length;
+                if (controller == name && length > 100) {
+                  return tr('auth_name_length');
+                }
+                if (email && length > 255) return tr('auth_email_length');
                 if (email &&
-                    !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
-                        .hasMatch(text.trim())) {
+                    !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text)) {
                   return tr('auth_invalid');
+                }
+                if (controller == password && (length < 8 || length > 72)) {
+                  return tr('auth_password_length');
                 }
                 if (controller == confirmation && text != password.text) {
                   return tr('auth_mismatch');

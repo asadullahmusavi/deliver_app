@@ -1,15 +1,24 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/constants/app_constants.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
 import '../domain/shipment_entity.dart';
+import '../domain/shipment_timeline.dart';
 
-const _connector = Color(0xFF68C7A4);
-const _green = Color(0xFF05764E);
+const _blue = Color(0xFF3B82F6);
+const _pending = Color(0xFFD1D5DB);
+const _muted = Color(0xFF697386);
 
-// A recorded exception is never rendered as a successful milestone.
-(Color, IconData) _marker(String status) => switch (status) {
+String _label(String status) => switch (status) {
+      'created' => 'step_created',
+      'picked_up' => 'step_picked_up',
+      'in_transit' => 'step_in_transit',
+      'ready_at_branch' => 'step_arrived_branch',
+      'delivered' => 'step_delivered',
+      _ => status,
+    };
+
+(Color, IconData) _badge(String status) => switch (status) {
       'failed' || 'cancelled' || 'canceled' => (
           const Color(0xFFB93939),
           Icons.close_rounded
@@ -19,19 +28,9 @@ const _green = Color(0xFF05764E);
           const Color(0xFFA8540A),
           Icons.schedule_rounded
         ),
-      'created' ||
-      'picked_up' ||
-      'assigned_to_driver' ||
-      'in_transit' ||
-      'out_for_delivery' ||
-      'ready_at_branch' ||
-      'delivered' =>
-        (_green, Icons.check_rounded),
-      _ when AppConstants.shipmentSteps.contains(status) => (
-          _green,
-          Icons.check_rounded
-        ),
-      _ => (PortalStyle.muted, Icons.help_outline_rounded),
+      'unknown' => (PortalStyle.muted, Icons.help_outline_rounded),
+      'delivered' => (const Color(0xFF05764E), Icons.check_rounded),
+      _ => (PortalStyle.blue, Icons.local_shipping_outlined),
     };
 
 class ShipmentStatusBadge extends StatelessWidget {
@@ -41,7 +40,7 @@ class ShipmentStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (color, icon) = _marker(status);
+    final (color, icon) = _badge(status);
     return Semantics(
       label: loc.tr('current_status'),
       child: DecoratedBox(
@@ -51,12 +50,7 @@ class ShipmentStatusBadge extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(
-                icon == Icons.check_rounded && status != 'delivered'
-                    ? Icons.local_shipping_outlined
-                    : icon,
-                size: 16,
-                color: color),
+            Icon(icon, size: 16, color: color),
             const SizedBox(width: 5),
             Flexible(
                 child: Text(loc.tr(status),
@@ -71,143 +65,114 @@ class ShipmentStatusBadge extends StatelessWidget {
   }
 }
 
-/// Live history follows the API's newest-first order. Only offline previews
-/// have a predetermined route with future steps.
 class ShipmentProgress extends StatelessWidget {
-  const ShipmentProgress(this.shipment, this.loc, {super.key});
+  const ShipmentProgress(this.shipment, this.loc,
+      {this.showTimes = false, super.key});
 
   final ShipmentEntity shipment;
   final AppLocaleController loc;
+  final bool showTimes;
 
   @override
   Widget build(BuildContext context) {
-    final samples = shipment.isSample && shipment.history == null;
-    final events = shipment.history ??
-        (samples
-            ? [
-                for (final step in AppConstants.shipmentSteps)
-                  ShipmentEvent(step, null)
-              ]
-            : const <ShipmentEvent>[]);
-    if (events.isEmpty) return Text(loc.tr('shipment_history_empty'));
+    final timeline = ShipmentTimeline.forShipment(shipment);
+    if (timeline.events.isEmpty) return Text(loc.tr('shipment_history_empty'));
     final dates = MaterialLocalizations.of(context);
+    String stamp(DateTime at) => '${dates.formatShortDate(at)} · '
+        '${dates.formatTimeOfDay(TimeOfDay.fromDateTime(at))}';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      for (final (i, event) in events.indexed)
+      for (final (i, event) in timeline.events.indexed)
         _Milestone(
-          title: loc.tr(event.statusKey),
-          status: event.statusKey,
-          date: event.occurredAt == null
-              ? null
-              : '${dates.formatShortDate(event.occurredAt!)} · ${dates.formatTimeOfDay(TimeOfDay.fromDateTime(event.occurredAt!))}',
-          latest: samples ? i == shipment.stepIndex : i == 0,
-          future: samples && i > shipment.stepIndex,
+          title: loc.tr(_label(event.statusKey)),
+          currentLabel:
+              i == timeline.currentIndex ? loc.tr('current_status') : null,
+          upcoming: i > timeline.currentIndex,
+          stageLabel: loc.tr(i > timeline.currentIndex
+              ? 'shipment_upcoming'
+              : 'shipment_completed'),
+          date: showTimes && event.occurredAt != null
+              ? stamp(event.occurredAt!)
+              : null,
           first: i == 0,
-          connect: i < events.length - 1,
-          upcoming: samples && i >= shipment.stepIndex,
+          last: i == timeline.events.length - 1,
         ),
     ]);
   }
 }
 
 class _Milestone extends StatelessWidget {
-  const _Milestone(
-      {required this.title,
-      required this.status,
-      required this.date,
-      required this.latest,
-      required this.future,
-      required this.first,
-      required this.connect,
-      required this.upcoming});
+  const _Milestone({
+    required this.title,
+    required this.currentLabel,
+    required this.upcoming,
+    required this.stageLabel,
+    required this.date,
+    required this.first,
+    required this.last,
+  });
 
-  final String title, status;
-  final String? date;
-  final bool latest, future, first, connect, upcoming;
+  final String title, stageLabel;
+  final String? currentLabel, date;
+  final bool upcoming, first, last;
 
   @override
   Widget build(BuildContext context) {
-    final (tone, icon) = _marker(status);
-    final color = future ? PortalStyle.muted : tone;
-    return MergeSemantics(
+    final current = currentLabel != null;
+    final center = MediaQuery.textScalerOf(context).scale(16) * .7;
+    const subtitle = TextStyle(fontSize: 14, height: 1.4, color: _muted);
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: [title, currentLabel ?? stageLabel, if (date != null) date]
+          .join(', '),
       child: Stack(children: [
-        if (!first)
+        // Each row stretches to its wrapped text, keeping the rule continuous.
+        if (!first || !last)
           PositionedDirectional(
-            start: 15,
-            top: 0,
-            height: 16,
+            start: 11,
+            top: first ? center : 0,
+            bottom: last ? null : 0,
+            height: last ? center : null,
             width: 2,
-            child: ColoredBox(color: future ? PortalStyle.line : _connector),
+            child: const ColoredBox(color: Color(0xFFE5E7EB)),
           ),
-        if (connect)
-          PositionedDirectional(
-              start: 15,
-              top: 16,
-              bottom: 0,
-              width: 2,
-              child:
-                  ColoredBox(color: upcoming ? PortalStyle.line : _connector)),
         PositionedDirectional(
-          start: 0,
-          top: 0,
+          start: 2,
+          top: center - 10,
           child: Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color:
-                    latest ? color.withValues(alpha: .14) : Colors.transparent),
+            width: 20,
+            height: 20,
             alignment: Alignment.center,
+            decoration: const BoxDecoration(
+                color: Colors.white, shape: BoxShape.circle),
             child: Container(
-              width: latest ? 24 : 20,
-              height: latest ? 24 : 20,
+              width: current ? 14 : 12,
+              height: current ? 14 : 12,
               decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: future ? Colors.white : color,
-                  border: future
-                      ? Border.all(color: PortalStyle.line, width: 2)
-                      : null),
-              child: future
-                  ? null
-                  : Icon(icon, size: latest ? 18 : 15, color: Colors.white),
+                shape: BoxShape.circle,
+                color: current
+                    ? Colors.white
+                    : upcoming
+                        ? _pending
+                        : _blue,
+                border: current ? Border.all(color: _blue, width: 3) : null,
+              ),
             ),
           ),
         ),
         Padding(
-          padding:
-              EdgeInsetsDirectional.only(start: 44, bottom: connect ? 12 : 0),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 32),
-            child: LayoutBuilder(builder: (context, box) {
-              final heading = Text(title,
-                  style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: latest ? FontWeight.w800 : FontWeight.w600,
-                      color: latest || future ? color : PortalStyle.ink));
-              final stamp = date == null
-                  ? null
-                  : Text(date!,
-                      style: const TextStyle(
-                          fontSize: 12.5, color: PortalStyle.muted));
-              if (stamp != null &&
-                  box.maxWidth < MediaQuery.textScalerOf(context).scale(355)) {
-                return Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [heading, stamp]));
-              }
-              return Row(children: [
-                Expanded(child: heading),
-                if (stamp != null) ...[
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child: Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: stamp))
-                ]
-              ]);
-            }),
-          ),
+          padding: EdgeInsetsDirectional.only(start: 28, bottom: last ? 0 : 16),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title,
+                style: TextStyle(
+                    fontSize: 16,
+                    height: 1.4,
+                    fontWeight: FontWeight.w400,
+                    color: upcoming ? _muted : PortalStyle.ink)),
+            if (currentLabel != null) Text(currentLabel!, style: subtitle),
+            if (date != null) Text(date!, style: subtitle),
+          ]),
         ),
       ]),
     );

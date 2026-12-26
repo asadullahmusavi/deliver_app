@@ -15,6 +15,12 @@ flutter run
 
 With no API_BASE_URL the app opens a prefilled demo login (test / test123). Demo access lasts only for the current session. It never creates an API token or contacts the login server. Try MSR-2612-4710. Shipments, branches and quotes use samples. Masar AI can connect to a Cloudflare Worker. New Shipment opens an interactive map. Choose a destination by name, paste coordinates or tap the map. Compare carriers, add orders and use sample recipient data to review. The simulated phone step accepts four digits, sends no SMS and never authenticates a live session. Payment and donation choices are previews only. No account, tracking record, charge or shipment is created. Opening the route planner loads OpenStreetMap tiles and sends coordinates to the public OSRM router. Use sample locations for testing.
 
+### Check parcel tracking in Chrome
+
+Run `flutter run --debug -d chrome` for a demo. Sign in with the prefilled account, open **All shipments** and search for **MSR-2612-4688**. Completed steps have solid blue dots. The blue ring marks the current stage. Gray dots show possible next steps. On a live shipment, use the clock to show or hide recorded timestamps.
+
+For a Chrome check without packaging, add `[chrome only]` to a push commit message. The Flutter workflow launches the debug app in headless Chrome and tests tracking in English and Arabic. The existing verification suite still runs. This option skips both packaging steps for that push only.
+
 ## Voice and text in Masar AI
 
 Pick English or العربية above the composer independently of the interface language.

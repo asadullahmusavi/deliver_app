@@ -48,6 +48,14 @@ class ShipmentEntity {
   // Null on a list entry. An empty list means tracking returned no recorded updates.
   final List<ShipmentEvent>? history;
 
+  static const steps = [
+    'created',
+    'picked_up',
+    'in_transit',
+    'ready_at_branch',
+    'delivered',
+  ];
+
   static const _inactiveStatuses = {
     'delivered',
     'cancelled',

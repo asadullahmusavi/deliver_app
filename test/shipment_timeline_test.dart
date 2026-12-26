@@ -96,7 +96,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.gets, 1);
       expect(find.text(loc.tr('shipment_history')), findsOneWidget);
-      expect(find.text(loc.tr('created')), findsNWidgets(2));
+      expect(find.text(loc.tr('created')), findsOneWidget);
+      expect(find.text(loc.tr('step_created')), findsOneWidget);
+      expect(find.text(loc.tr('current_status')), findsOneWidget);
       final cancel = find.text(loc.tr('cancel_shipment'));
       expect(cancel, findsOneWidget);
       api.offline = true;

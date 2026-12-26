@@ -23,6 +23,18 @@ class _TrackingFieldState extends State<TrackingField> {
   late final controller = ShipmentsController(widget.repository);
   final input = TextEditingController();
   String? error;
+  bool _abandoned = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // IndexedStack keeps hidden tabs mounted. Returning to a tab should not
+    // open a lookup started before the user navigated away.
+    if (!TickerMode.valuesOf(context).enabled ||
+        ModalRoute.isCurrentOf(context) == false) {
+      _abandoned = true;
+    }
+  }
 
   @override
   void dispose() {
@@ -42,8 +54,14 @@ class _TrackingFieldState extends State<TrackingField> {
     }
     FocusScope.of(context).unfocus();
     setState(() => error = null);
+    _abandoned = false;
     await controller.track(input.text);
-    if (!mounted) return;
+    if (!mounted ||
+        _abandoned ||
+        ModalRoute.of(context)?.isCurrent == false ||
+        context.findAncestorWidgetOfExactType<Offstage>()?.offstage == true) {
+      return;
+    }
     final result = controller.tracking.data;
     if (result != null) {
       details(result);

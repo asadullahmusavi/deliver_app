@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart' show Bidi;
 
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/live_scope.dart';
@@ -79,6 +80,9 @@ class ShipmentCard extends StatelessWidget {
                               : AppColors.navy,
                         )),
                     Text(item.dateLabel,
+                        textDirection: Bidi.hasAnyRtl(item.dateLabel)
+                            ? TextDirection.rtl
+                            : TextDirection.ltr,
                         style: const TextStyle(
                             fontSize: 12, color: AppColors.textMuted)),
                   ]),
@@ -108,6 +112,7 @@ class _ShipmentDetailSheetState extends State<ShipmentDetailSheet> {
   Timer? timer;
   bool busy = false;
   bool stale = false;
+  bool showTimes = false;
   String? notice;
 
   @override
@@ -174,7 +179,7 @@ class _ShipmentDetailSheetState extends State<ShipmentDetailSheet> {
     try {
       final latest = await live.trackShipment(shipment.trackingNumber);
       if (!mounted) return;
-      if (latest == null || latest.trackingNumber != shipment.trackingNumber) {
+      if (latest == null) {
         throw const FormatException('Missing shipment');
       }
       if (!cancel && latest.statusKey != shipment.statusKey) {
@@ -236,7 +241,7 @@ class _ShipmentDetailSheetState extends State<ShipmentDetailSheet> {
                     if (inline)
                       ConstrainedBox(
                           constraints:
-                              BoxConstraints(maxWidth: box.maxWidth * .37),
+                              BoxConstraints(maxWidth: box.maxWidth * .42),
                           child: badge),
                     const CloseButton(),
                   ]),
@@ -254,6 +259,15 @@ class _ShipmentDetailSheetState extends State<ShipmentDetailSheet> {
                           color: AppColors.navy,
                           fontSize: 17,
                           fontWeight: FontWeight.w800))),
+              if (shipment.history?.any((event) => event.occurredAt != null) ==
+                  true)
+                IconButton(
+                    tooltip: loc.tr(
+                        showTimes ? 'shipment_hide_times' : 'shipment_times'),
+                    isSelected: showTimes,
+                    selectedIcon: const Icon(Icons.schedule_rounded, size: 20),
+                    icon: const Icon(Icons.schedule_outlined, size: 20),
+                    onPressed: () => setState(() => showTimes = !showTimes)),
               if (api != null)
                 IconButton(
                     tooltip: loc.tr('refresh'),
@@ -267,7 +281,7 @@ class _ShipmentDetailSheetState extends State<ShipmentDetailSheet> {
             if (shipment.history != null ||
                 shipment.isSample ||
                 (!busy && !stale))
-              ShipmentProgress(shipment, loc),
+              ShipmentProgress(shipment, loc, showTimes: showTimes),
             if (shipment.canCancel &&
                 api != null &&
                 !stale &&

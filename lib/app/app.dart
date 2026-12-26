@@ -73,7 +73,12 @@ class _DeliveryPortalAppState extends State<DeliveryPortalApp> {
                 loc: loc,
                 logout: () async {
                   await auth.logout();
-                  return !auth.isAuthenticated;
+                  if (auth.isAuthenticated) return false;
+                  // A second page may have opened while revocation was pending.
+                  if (mounted) {
+                    navigator.currentState?.popUntil((route) => route.isFirst);
+                  }
+                  return true;
                 })
             : auth.restoring
                 ? const Scaffold(

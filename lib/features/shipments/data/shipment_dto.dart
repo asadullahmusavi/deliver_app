@@ -10,7 +10,7 @@ class ShipmentDto {
       for (final event in value.whereType<Map<String, dynamic>>())
         if (event['status_key'] is String)
           ShipmentEvent(
-            event['status_key'] as String,
+            (event['status_key'] as String).trim().toLowerCase(),
             DateTime.tryParse('${event['occurred_at']}')?.toLocal(),
           ),
     ];
@@ -29,13 +29,6 @@ class ShipmentDto {
         .toString()
         .trim()
         .toLowerCase();
-    const steps = {
-      'created': 0,
-      'picked_up': 1,
-      'in_transit': 2,
-      'ready_at_branch': 3,
-      'delivered': 4,
-    };
     return ShipmentEntity(
       trackingNumber: (json['tracking_number'] ?? json['id'] ?? '').toString(),
       direction: direction,
@@ -44,8 +37,8 @@ class ShipmentDto {
       statusKey: status,
       stepIndex: AppFormatters.parseInt(
         json['step_index'],
-        fallback: steps[status] ?? -1,
-      ).clamp(-1, 4).toInt(),
+        fallback: ShipmentEntity.steps.indexOf(status),
+      ).clamp(-1, ShipmentEntity.steps.length - 1).toInt(),
       fromCity: (json['from_city'] ?? json['origin'] ?? '').toString().trim(),
       toCity: (json['to_city'] ?? json['destination'] ?? '').toString().trim(),
       carrier: (json['carrier'] ?? '').toString().trim(),

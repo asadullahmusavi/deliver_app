@@ -168,26 +168,55 @@ void main() {
         return;
       }
       final fields = find.byType(TextFormField);
+      final button = find.byType(FilledButton);
+      Future<void> submit() async {
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      await tester.enterText(fields.at(0), 'م' * 101);
+      await tester.enterText(fields.at(1), '${'x' * 244}@example.com');
+      await tester.enterText(fields.at(2), 'test123');
+      await tester.enterText(fields.at(3), 'test123');
+      await submit();
+      for (final key in [
+        'auth_name_length',
+        'auth_email_length',
+        'auth_password_length',
+      ]) {
+        expect(loc.tr(key), isNot(key));
+        expect(find.text(loc.tr(key)), findsOneWidget);
+      }
+      expect(auth.isAuthenticated, isFalse);
+
+      await tester.enterText(fields.at(0), ' ${'م' * 100} ');
+      await tester.enterText(fields.at(1), 'missing-domain');
+      await tester.enterText(fields.at(2), 'x' * 73);
+      await tester.enterText(fields.at(3), 'x' * 73);
+      await submit();
+      expect(find.text(loc.tr('auth_name_length')), findsNothing);
+      expect(find.text(loc.tr('auth_invalid')), findsOneWidget);
+      expect(find.text(loc.tr('auth_password_length')), findsOneWidget);
+      expect(auth.isAuthenticated, isFalse);
+
       await tester.enterText(fields.at(0), ' Test ');
       await tester.enterText(fields.at(1), 'test@example.com');
-      await tester.enterText(fields.at(2), 'samplePassword');
+      final validPassword = language == 'en' ? ' 123456 ' : 'x' * 72;
+      await tester.enterText(fields.at(2), validPassword);
       await tester.enterText(fields.at(3), 'different');
-      final button = find.byType(FilledButton);
-      await tester.ensureVisible(button);
-      await tester.tap(button);
-      await tester.pumpAndSettle();
+      await submit();
       expect(find.text(loc.tr('auth_mismatch')), findsOneWidget);
       response = {'success': true};
-      await tester.enterText(fields.at(3), 'samplePassword');
-      await tester.ensureVisible(button);
-      await tester.tap(button);
-      await tester.pumpAndSettle();
+      await tester.enterText(fields.at(3), validPassword);
+      await submit();
       expect(request.path, ApiEndpoints.register);
       expect(request.data, {
         'name': 'Test',
         'email': 'test@example.com',
-        'password': 'samplePassword',
-        'password_confirmation': 'samplePassword'
+        'password': validPassword,
+        'password_confirmation': validPassword
       });
       expect(find.text(loc.tr('auth_created')), findsOneWidget);
       expect(find.text('test@example.com'), findsOneWidget);

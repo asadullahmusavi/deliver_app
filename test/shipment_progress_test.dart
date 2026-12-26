@@ -3,6 +3,7 @@ import 'package:delivery_portal/core/theme/app_theme.dart';
 import 'package:delivery_portal/features/shipments/data/sample_shipments_repository.dart';
 import 'package:delivery_portal/features/shipments/data/shipment_dto.dart';
 import 'package:delivery_portal/features/shipments/presentation/shipment_detail_sheet.dart';
+import 'package:delivery_portal/features/shipments/domain/shipment_timeline.dart';
 import 'package:delivery_portal/features/shipments/presentation/shipment_progress.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -10,9 +11,18 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _tracking = 'MSR-1234567890123456789012345678901234567890';
 const _contents = 'كتب مدرسية وأدوات مكتبية ودفاتر ومستلزمات الرسم والقرطاسية';
-final _checks = find.descendant(
-    of: find.byType(ShipmentProgress),
-    matching: find.byIcon(Icons.check_rounded));
+final _progress = find.byType(ShipmentProgress);
+Finder _inHistory(String label) =>
+    find.descendant(of: _progress, matching: find.text(label));
+final _markers = find.descendant(
+    of: _progress,
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is Container &&
+          [12.0, 14.0].contains(widget.constraints?.maxWidth) &&
+          widget.decoration is BoxDecoration &&
+          (widget.decoration as BoxDecoration).shape == BoxShape.circle,
+    ));
 const _delivered = [
   'delivered',
   'ready_at_branch',
@@ -65,7 +75,45 @@ Future<AppLocaleController> _showDetails(
 }
 
 void main() {
-  testWidgets('A delivered Arabic shipment keeps all five checks at 320px',
+  testWidgets('Pickup matches the five stages with a ring and one future dot',
+      (tester) async {
+    final loc = AppLocaleController();
+    addTearDown(loc.dispose);
+    await tester.runAsync(() => loc.load(const Locale('en')));
+    final sample = SampleShipmentsRepository.samples[1];
+    await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+            body: SizedBox(width: 364, child: ShipmentProgress(sample, loc)))));
+    expect(_markers, findsNWidgets(5));
+    final labels = [
+      'Order created',
+      'Picked up from sender',
+      'In transit',
+      'Arrived at branch — ready for pickup',
+      'Current status',
+      'Delivered'
+    ];
+    var y = -1.0;
+    for (final label in labels) {
+      final next = tester.getTopLeft(_inHistory(label)).dy;
+      expect(next, greaterThan(y));
+      y = next;
+    }
+    for (int i = 0; i < 5; i++) {
+      final dot = tester.widget<Container>(_markers.at(i));
+      final style = dot.decoration! as BoxDecoration;
+      if (i == 3) {
+        expect(style.color, Colors.white);
+        expect(style.border!.top.color, const Color(0xFF3B82F6));
+      } else {
+        expect(style.color,
+            i < 3 ? const Color(0xFF3B82F6) : const Color(0xFFD1D5DB));
+      }
+    }
+  });
+
+  testWidgets('Arabic at 320px keeps five dots aligned and dates accessible',
       (tester) async {
     final loc = await _showDetails(tester,
         language: 'ar', status: 'delivered', history: _delivered);
@@ -73,50 +121,41 @@ void main() {
     expect(Directionality.of(context), TextDirection.rtl);
     expect(find.text(_tracking), findsOneWidget);
     expect(find.text(_contents), findsOneWidget);
-    for (final key in _delivered) {
-      expect(find.text(loc.tr(key)), findsWidgets);
-    }
     final date = tester.widget<Text>(find.text('23 Dec 2026'));
     expect(date.textDirection, TextDirection.ltr);
-    expect(_checks, findsNWidgets(5));
-    final column = tester.getCenter(_checks.first).dx;
+    expect(_markers, findsNWidgets(5));
+    final column = tester.getCenter(_markers.first).dx;
     expect(column, greaterThan(260));
     for (var i = 1; i < 5; i++) {
-      expect(tester.getCenter(_checks.at(i)).dx, closeTo(column, .1));
+      expect(tester.getCenter(_markers.at(i)).dx, closeTo(column, .1));
     }
-    expect(find.byIcon(Icons.radio_button_checked), findsNothing);
-    await tester.ensureVisible(find.text(loc.tr('created')).last);
+    expect(_inHistory(loc.tr('current_status')), findsOneWidget);
+    expect(tester.getTopLeft(_inHistory(loc.tr('step_created'))).dy,
+        lessThan(tester.getTopLeft(_inHistory(loc.tr('step_delivered'))).dy));
+    final times =
+        find.descendant(of: _progress, matching: find.textContaining(' · '));
+    expect(times, findsNothing);
+    final toggle = find.byTooltip(loc.tr('shipment_times'));
+    await tester.ensureVisible(toggle);
     await tester.pumpAndSettle();
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(times, findsNWidgets(5));
+    await tester.tap(find.byTooltip(loc.tr('shipment_hide_times')));
+    await tester.pumpAndSettle();
+    expect(times, findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('A cancellation shows only events that were recorded',
+  testWidgets('A cancellation ends the timeline without a future delivery',
       (tester) async {
     final loc = await _showDetails(tester,
         status: 'cancelled', history: ['cancelled', 'created']);
-    expect(find.text(loc.tr('cancelled')), findsWidgets);
-    expect(find.text(loc.tr('created')), findsOneWidget);
-    for (final key in [
-      'picked_up',
-      'in_transit',
-      'ready_at_branch',
-      'delivered'
-    ]) {
-      expect(find.text(loc.tr(key)), findsNothing);
-    }
-    expect(_checks, findsOneWidget);
-    expect(find.byIcon(Icons.close_rounded), findsWidgets);
-  });
-
-  testWidgets('Only reached stages in a sample shipment get checks',
-      (tester) async {
-    final loc = AppLocaleController();
-    addTearDown(loc.dispose);
-    final sample = SampleShipmentsRepository.samples.first;
-    await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: ShipmentProgress(sample, loc))));
-    expect(_checks, findsNWidgets(sample.stepIndex + 1));
-    expect(find.text(loc.tr('step_delivered')), findsOneWidget);
+    expect(_inHistory(loc.tr('cancelled')), findsOneWidget);
+    expect(_inHistory(loc.tr('step_created')), findsOneWidget);
+    expect(_markers, findsNWidgets(2));
+    expect(_inHistory(loc.tr('step_delivered')), findsNothing);
+    expect(find.byIcon(Icons.close_rounded), findsOneWidget);
   });
 
   testWidgets('An empty live history never synthesizes successful stages',
@@ -124,14 +163,64 @@ void main() {
     final loc = await _showDetails(tester, status: 'in_transit', history: []);
     expect(find.text(loc.tr('shipment_history_empty')), findsOneWidget);
     expect(find.text(loc.tr('in_transit')), findsOneWidget);
-    for (final key in [
+    expect(_markers, findsNothing);
+    expect(find.byTooltip(loc.tr('shipment_times')), findsNothing);
+  });
+
+  ShipmentTimeline timeline(String status, List<String> newestFirst,
+          {bool branch = false}) =>
+      ShipmentTimeline.forShipment(ShipmentDto.fromJson({
+        'tracking_number': 'DEMO-1-44',
+        'status_key': status,
+        if (branch) 'pickup_branch': 'Muscat',
+        'history': [
+          for (final key in newestFirst) {'status_key': key}
+        ],
+      }));
+
+  test('A live branch pickup matches the preview without inventing timestamps',
+      () {
+    final result =
+        timeline('ready_at_branch', _delivered.sublist(1), branch: true);
+    expect(result.currentIndex, 3);
+    expect(result.events.map((e) => e.statusKey), _delivered.reversed);
+    expect(result.events.last.occurredAt, isNull);
+  });
+
+  test('A home delivery preserves distinct attempts and skips branch pickup',
+      () {
+    final result = timeline('in_transit', [
+      'out_for_delivery',
+      'customer_not_answer',
+      'out_for_delivery',
+      'created'
+    ]);
+    expect(result.currentIndex, 3);
+    expect(result.events.map((e) => e.statusKey), [
       'created',
-      'picked_up',
-      'ready_at_branch',
+      'out_for_delivery',
+      'customer_not_answer',
+      'out_for_delivery',
       'delivered'
-    ]) {
-      expect(find.text(loc.tr(key)), findsNothing);
+    ]);
+    final assigned =
+        timeline('assigned_to_driver', ['assigned_to_driver', 'created']);
+    expect(assigned.currentIndex, 1);
+    expect(assigned.events.map((e) => e.statusKey), [
+      'created',
+      'assigned_to_driver',
+      'picked_up',
+      'in_transit',
+      'delivered'
+    ]);
+  });
+
+  test('Status changes ahead of history never imply a successful delivery', () {
+    for (final key in ['cancelled', 'failed', 'returned', 'unknown']) {
+      final result = timeline(key, ['created']);
+      expect(result.currentIndex, 1);
+      expect(result.events.map((e) => e.statusKey), ['created', key]);
+      expect(result.events.last.occurredAt, isNull);
     }
-    expect(find.byIcon(Icons.check_rounded), findsNothing);
   });
 }
