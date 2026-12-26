@@ -4,6 +4,18 @@ import '../domain/shipment_entity.dart';
 class ShipmentDto {
   const ShipmentDto._();
 
+  static List<ShipmentEvent>? _history(Object? value) {
+    if (value is! List) return null;
+    return [
+      for (final event in value.whereType<Map<String, dynamic>>())
+        if (event['status_key'] is String)
+          ShipmentEvent(
+            event['status_key'] as String,
+            DateTime.tryParse('${event['occurred_at']}')?.toLocal(),
+          ),
+    ];
+  }
+
   static ShipmentEntity fromJson(Map<String, dynamic> json) {
     final String rawDirection =
         (json['direction'] ?? 'sent').toString().toLowerCase();
@@ -14,7 +26,9 @@ class ShipmentDto {
     final paid = json['paid_by_sender'];
     final price = double.tryParse('${json['price_omr'] ?? json['price']}');
     final status = (json['status_key'] ?? json['status'] ?? 'unknown')
-        .toString().trim().toLowerCase();
+        .toString()
+        .trim()
+        .toLowerCase();
     const steps = {
       'created': 0,
       'picked_up': 1,
@@ -25,6 +39,8 @@ class ShipmentDto {
     return ShipmentEntity(
       trackingNumber: (json['tracking_number'] ?? json['id'] ?? '').toString(),
       direction: direction,
+      history: _history(json['history']),
+      canCancel: json['can_cancel'] == true,
       statusKey: status,
       stepIndex: AppFormatters.parseInt(
         json['step_index'],

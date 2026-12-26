@@ -3,6 +3,12 @@ enum ShipmentDirection {
   received,
 }
 
+class ShipmentEvent {
+  const ShipmentEvent(this.statusKey, this.occurredAt);
+  final String statusKey;
+  final DateTime? occurredAt;
+}
+
 class ShipmentEntity {
   const ShipmentEntity({
     required this.trackingNumber,
@@ -19,6 +25,8 @@ class ShipmentEntity {
     required this.pickupBranch,
     this.paidBySender = true,
     this.isSample = false,
+    this.history,
+    this.canCancel = false,
   });
 
   final String trackingNumber;
@@ -35,9 +43,18 @@ class ShipmentEntity {
   final String pickupBranch;
   final bool paidBySender;
   final bool isSample;
+  final bool canCancel;
+
+  // Null on a list entry. An empty list means tracking returned no recorded updates.
+  final List<ShipmentEvent>? history;
 
   static const _inactiveStatuses = {
-    'delivered', 'cancelled', 'canceled', 'returned', 'failed', 'unknown',
+    'delivered',
+    'cancelled',
+    'canceled',
+    'returned',
+    'failed',
+    'unknown',
   };
 
   bool get isInProgress => !_inactiveStatuses.contains(statusKey);

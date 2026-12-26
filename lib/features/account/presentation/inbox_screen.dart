@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
+import '../../../core/network/live_scope.dart';
 import '../../../core/theme/portal_style.dart';
+import '../../operations/presentation/operations_screen.dart';
+import '../../operations/presentation/dispatch_screen.dart';
 import '../../../core/utils/load_state.dart';
 import '../../../shared/widgets/request_feedback.dart';
+import '../../shipments/presentation/booking_history_screen.dart';
 import '../../shipments/domain/shipments_repository.dart';
 import '../../shipments/presentation/tracking_field.dart';
 import '../data/account_repository.dart';
@@ -48,7 +52,20 @@ class _InboxScreenState extends State<InboxScreen> {
     if (tracking != null || widget.inbox.opening != null) return;
     try {
       await widget.inbox.markRead(alert);
-      if (!mounted || alert.tracking == null) return;
+      if (!mounted) return;
+      if (_bookingAlert(alert)) {
+        final client = LiveScope.maybeOf(context);
+        if (client != null) {
+          await Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) =>
+                    BookingHistoryScreen(client: client, loc: widget.loc),
+              ));
+        }
+        return;
+      }
+      if (alert.tracking == null) return;
       setState(() => tracking = alert.id);
       final result = await widget.shipments.trackShipment(alert.tracking!);
       if (!mounted) return;
@@ -94,7 +111,7 @@ class _InboxScreenState extends State<InboxScreen> {
                 padding: const EdgeInsets.all(16),
                 itemCount: 1 + (alerts.isEmpty ? 1 : alerts.length),
                 itemBuilder: (context, index) {
-                  if (index == 0) return _profile();
+                  if (index == 0) return _accountSection();
                   if (model.busy) return const LinearProgressIndicator();
                   if (model.failed) {
                     return RequestFeedback(widget.loc, retry: model.refresh);
@@ -113,6 +130,38 @@ class _InboxScreenState extends State<InboxScreen> {
         ),
       ))),
     );
+  }
+
+  Widget _accountSection() {
+    final account = profile.data;
+    final client = LiveScope.maybeOf(context);
+    if (client == null ||
+        account == null ||
+        (!account.canReview && !account.canDispatch)) {
+      return _profile();
+    }
+    Widget action(IconData icon, String label, WidgetBuilder builder) => Card(
+          margin: const EdgeInsets.only(bottom: 12),
+          child: ListTile(
+            leading: Icon(icon),
+            title: Text(widget.loc.tr(label)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              await Navigator.push(
+                  context, MaterialPageRoute<void>(builder: builder));
+              if (mounted) await refresh();
+            },
+          ),
+        );
+    return Column(children: [
+      _profile(),
+      if (account.canReview)
+        action(Icons.fact_check_outlined, 'ops_queue',
+            (_) => OperationsScreen(client: client, loc: widget.loc)),
+      if (account.canDispatch)
+        action(Icons.local_shipping_outlined, 'dispatch_queue',
+            (_) => DispatchScreen(client: client, loc: widget.loc)),
+    ]);
   }
 
   Widget _profile() {
@@ -152,11 +201,15 @@ class _InboxScreenState extends State<InboxScreen> {
     );
   }
 
+  bool _bookingAlert(ShipmentAlert alert) =>
+      const {'booking_rejected', 'booking_cancelled'}.contains(alert.titleKey);
+
   Widget _alert(ShipmentAlert alert) {
     final loading = widget.inbox.opening == alert.id || tracking == alert.id;
     final time = alert.created;
     final dates = MaterialLocalizations.of(context);
-    final action = !alert.read || alert.tracking != null;
+    final action =
+        !alert.read || alert.tracking != null || _bookingAlert(alert);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
@@ -169,7 +222,10 @@ class _InboxScreenState extends State<InboxScreen> {
             color: alert.read ? PortalStyle.muted : PortalStyle.blue,
             semanticLabel:
                 widget.loc.tr(alert.read ? 'inbox_read' : 'inbox_unread')),
-        title: Text(alert.title,
+        title: Text(
+            alert.titleKey == null
+                ? alert.title
+                : widget.loc.tr(alert.titleKey!),
             style: TextStyle(
                 fontWeight: alert.read ? FontWeight.w500 : FontWeight.w800)),
         subtitle:

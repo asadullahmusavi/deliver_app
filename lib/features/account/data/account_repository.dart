@@ -3,7 +3,9 @@ import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/response_list.dart';
 
 class AccountProfile {
-  const AccountProfile(this.name, this.phone, this.codEnabled);
+  const AccountProfile(this.name, this.phone, this.codEnabled,
+      {this.canReview = false, this.canDispatch = false});
+  final bool canReview, canDispatch;
   final String name;
   final String? phone;
   final bool codEnabled;
@@ -13,6 +15,7 @@ class ShipmentAlert {
   const ShipmentAlert({
     required this.id,
     required this.title,
+    this.titleKey,
     required this.body,
     required this.tracking,
     required this.created,
@@ -21,7 +24,7 @@ class ShipmentAlert {
 
   final int id;
   final String title, body;
-  final String? tracking;
+  final String? tracking, titleKey;
   final DateTime? created;
   final bool read;
 
@@ -37,6 +40,7 @@ class ShipmentAlert {
       return ShipmentAlert(
         id: id,
         title: title,
+        titleKey: json['title_key'] as String?,
         body: body,
         read: readAt != null,
         created: DateTime.tryParse('${json['created_at']}')?.toLocal(),
@@ -51,6 +55,7 @@ class ShipmentAlert {
       id: id,
       title: title,
       body: body,
+      titleKey: titleKey,
       read: true,
       tracking: tracking,
       created: created);
@@ -65,7 +70,9 @@ class AccountRepository {
     if (response
         case {'name': final String name, 'cod_enabled': final bool cod}) {
       final phone = response['phone'];
-      return AccountProfile(name, phone is String ? phone : null, cod);
+      return AccountProfile(name, phone is String ? phone : null, cod,
+          canReview: response['can_review_bookings'] == true,
+          canDispatch: response['can_dispatch'] == true);
     }
     throw const FormatException('Invalid account');
   }

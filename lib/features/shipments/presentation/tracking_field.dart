@@ -9,9 +9,11 @@ import 'shipment_detail_sheet.dart';
 import 'shipments_controller.dart';
 
 class TrackingField extends StatefulWidget {
-  const TrackingField({required this.repository, required this.loc, super.key});
+  const TrackingField(
+      {required this.repository, required this.loc, this.onChanged, super.key});
   final ShipmentsRepository repository;
   final AppLocaleController loc;
+  final VoidCallback? onChanged;
 
   @override
   State<TrackingField> createState() => _TrackingFieldState();
@@ -30,7 +32,7 @@ class _TrackingFieldState extends State<TrackingField> {
   }
 
   void details(ShipmentEntity shipment) =>
-      showDetails(context, shipment, widget.loc);
+      showDetails(context, shipment, widget.loc, onChanged: widget.onChanged);
 
   Future<void> track() async {
     if (controller.tracking.busy) return;
@@ -105,8 +107,10 @@ class _TrackingFieldState extends State<TrackingField> {
 }
 
 void showDetails(
-    BuildContext context, ShipmentEntity shipment, AppLocaleController loc) {
-  final sheet = ShipmentDetailSheet(shipment: shipment, loc: loc);
+    BuildContext context, ShipmentEntity shipment, AppLocaleController loc,
+    {VoidCallback? onChanged}) {
+  final sheet =
+      ShipmentDetailSheet(shipment: shipment, loc: loc, onChanged: onChanged);
   if (MediaQuery.sizeOf(context).width >= 640) {
     showDialog<void>(
         context: context,

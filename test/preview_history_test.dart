@@ -14,7 +14,7 @@ import 'package:delivery_portal/shared/widgets/preview_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _EmptyApi implements ShipmentsApi {
+class _EmptyApi extends Fake implements ShipmentsApi {
   String? tracked;
 
   @override

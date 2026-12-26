@@ -17,6 +17,8 @@ class _Client extends Fake implements ApiClient {
   final calls = <String>[];
   final bodies = <Map<String, dynamic>>[];
   String? fail;
+  String bookingStatus = 'pending_review';
+  String paymentStatus = 'pending';
   bool enabled = true;
   String total = '3.500';
   String donation = '0.000';
@@ -43,7 +45,8 @@ class _Client extends Fake implements ApiClient {
       ApiEndpoints.shipments => {
           'batch_id': _batch,
           'total_omr': total,
-          'status': 'pending_review',
+          'status': bookingStatus,
+          'payment_status': paymentStatus,
         },
       ApiEndpoints.payments => {
           'payment_id': _payment,
@@ -62,7 +65,9 @@ class _Client extends Fake implements ApiClient {
       'currency': 'OMR',
       'batch_id': _batch,
       'amount_omr': total,
-      'status': 'awaiting_collection',
+      'booking_status': bookingStatus,
+      'status':
+          paymentStatus == 'pending' ? 'awaiting_collection' : paymentStatus,
     };
   }
 }
@@ -127,9 +132,36 @@ void main() {
     expect(client.bodies.last['batch_id'], _batch);
     await model.refreshStatus();
     expect(model.status, 'awaiting_collection');
+    client
+      ..bookingStatus = 'cancelled'
+      ..paymentStatus = 'void';
+    await model.refreshStatus();
+    expect(model.bookingStatus, 'cancelled');
+    expect(model.status, 'void');
+    expect(model.canCollect, isFalse);
     expect(
         client.calls.where((p) => p == ApiEndpoints.shipments), hasLength(2));
   });
+
+  for (final stage in ['approved', 'cancelled', 'rejected']) {
+    test('Reconcile a $stage checkout retry without a second submission',
+        () async {
+      final client = _Client();
+      final model = _checkout(client);
+      await model.quote('Muscat', 'Sur');
+      client.fail = ApiEndpoints.shipments;
+      await expectLater(_submit(model), throwsA(isA<AppException>()));
+      client
+        ..fail = null
+        ..bookingStatus = stage
+        ..paymentStatus = stage == 'approved' ? 'awaiting_collection' : 'void';
+      await _submit(model);
+      expect(model.bookingStatus, stage);
+      expect(model.batchId, _batch);
+      await model.requestCollection();
+      expect(client.calls, isNot(contains(ApiEndpoints.payments)));
+    });
+  }
 
   test('Unidentified carriers and inconsistent totals cannot be booked',
       () async {

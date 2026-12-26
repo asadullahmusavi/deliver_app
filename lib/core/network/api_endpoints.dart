@@ -11,6 +11,16 @@ class ApiEndpoints {
   static const carriers = '/carriers';
   static const checkoutQuotes = '/checkout/quotes';
   static const bookingRequests = '/booking-requests';
+  static const reviewQueue = '/operations/bookings';
+  static const dispatchQueue = '/operations/dispatch';
+  static String assignDriver(String tracking) =>
+      '$dispatchQueue/${Uri.encodeComponent(tracking)}/assign';
+  static String reviewBooking(String id) =>
+      '$reviewQueue/${Uri.encodeComponent(id)}/review';
+  static String cancelBooking(String id) =>
+      '$bookingRequests/${Uri.encodeComponent(id)}/cancel';
+  static String cancelShipment(String trackingNumber) =>
+      '$shipments/${Uri.encodeComponent(trackingNumber)}/cancel';
   static const payments = '/payments';
   static String paymentStatus(String id) =>
       '$payments/${Uri.encodeComponent(id)}';

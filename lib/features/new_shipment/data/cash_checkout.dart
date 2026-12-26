@@ -7,6 +7,8 @@ import '../domain/carrier_quote.dart';
 
 typedef _Json = Map<String, dynamic>;
 
+const _bookingStages = {'pending_review', 'approved', 'rejected', 'cancelled'};
+
 /// Keep server amounts as exact OMR strings. A malformed response never
 /// supplies a price, a booking receipt or a cash reference.
 String _amount(Object? value) {
@@ -33,12 +35,13 @@ class CheckoutPrice {
     this.goodsPerParcel,
     this.expiresAt,
     this.bookingEnabled,
+    this.amountSupported,
   );
 
   final String id, total, pickupFee, perParcel;
   final String? donation, goodsPerParcel;
   final DateTime expiresAt;
-  final bool bookingEnabled;
+  final bool bookingEnabled, amountSupported;
 
   factory CheckoutPrice._parse(_Json json, int count, DateTime started,
       String? donation, String? goodsPerParcel) {
@@ -81,7 +84,8 @@ class CheckoutPrice {
       donation,
       goodsPerParcel,
       started.add(Duration(seconds: ttl)),
-      json['booking_enabled'] == true,
+      json['booking_enabled'] == true && json['amount_supported'] != false,
+      json['amount_supported'] != false,
     );
   }
 }
@@ -110,7 +114,13 @@ class CashCheckout {
   late List<_Json> _orders;
   _Json? _submission;
   bool get submitted => _submission != null;
-  String? _batchId, _paymentId;
+  String? _batchId, _paymentId, _bookingStatus;
+  String? get bookingStatus => _bookingStatus;
+  bool get canCollect =>
+      _batchId != null &&
+      _bookingStatus == 'pending_review' &&
+      _paymentId == null &&
+      _status == 'pending';
   String? get batchId => _batchId;
   String? get paymentId => _paymentId;
   String? _status;
@@ -216,11 +226,20 @@ class CashCheckout {
         ApiEndpoints.shipments,
         data: _submission,
       );
-      if (result['status'] != 'pending_review' ||
+      // A retry can arrive after the operator has already reviewed the request.
+      final stage = result['status'];
+      final paymentStatus = result['payment_status'] ?? 'pending';
+      if (!_bookingStages.contains(stage) ||
+          paymentStatus is! String ||
           result['total_omr'] != offer.total) {
         throw const FormatException('Unrecognized booking receipt');
       }
-      _batchId = _id(result['batch_id']);
+      final id = _id(result['batch_id']);
+      final payment = result['payment_id'];
+      _paymentId = payment == null ? null : _id(payment);
+      _batchId = id;
+      _bookingStatus = stage as String;
+      _status = paymentStatus;
     } on AppException catch (e) {
       if (const {403, 409, 422}.contains(e.statusCode)) {
         _submission = null;
@@ -231,7 +250,7 @@ class CashCheckout {
   }
 
   Future<void> requestCollection() async {
-    if (_batchId == null || _paymentId != null) return;
+    if (!canCollect) return;
     _paymentId = await createCashReference(_client, _batchId!);
     _status = 'awaiting_collection';
   }
@@ -247,6 +266,13 @@ class CashCheckout {
         value is! String ||
         value.trim().isEmpty) {
       throw const FormatException('Unrecognized payment status');
+    }
+    // Older servers return only payment status. Never infer an approval from it.
+    final stage = result['booking_status'];
+    if (_bookingStages.contains(stage)) {
+      _bookingStatus = stage as String;
+    } else if (value == 'void' && _bookingStatus == 'pending_review') {
+      _bookingStatus = null;
     }
     _status = value;
   }
@@ -276,16 +302,36 @@ class BookingRequest {
         status = json['status'] as String,
         paymentStatus = json['payment_status'] as String,
         paymentId = json['payment_id'] == null ? null : _id(json['payment_id']),
-        enabled = json['can_request_cash'] == true;
+        _cashEnabled = json['can_request_cash'] == true,
+        _cancelEnabled = json['can_cancel'] == true,
+        trackingNumbers = (json['tracking_numbers'] as List? ?? const [])
+            .whereType<String>()
+            .map((code) => code.trim())
+            .where((code) => code.isNotEmpty && code.length <= 64)
+            .toSet()
+            .toList(growable: false);
 
   final String id, total, date, status, paymentStatus;
   final String? paymentId;
-  final bool enabled;
+  final List<String> trackingNumbers;
+  final bool _cashEnabled, _cancelEnabled;
+
+  bool get _open => status == 'pending_review' || status == 'approved';
   bool get canCollect =>
-      enabled &&
-      status == 'pending_review' &&
-      paymentId == null &&
-      paymentStatus == 'pending';
+      _cashEnabled && _open && paymentId == null && paymentStatus == 'pending';
+  bool get canCancel =>
+      _cancelEnabled &&
+      _open &&
+      (paymentStatus == 'pending' || paymentStatus == 'awaiting_collection');
+
+  Future<void> cancel(ApiClient client) async {
+    if (!canCancel) throw StateError('Request no longer cancellable');
+    final receipt = await client.postJson(ApiEndpoints.cancelBooking(id));
+    if (receipt['status'] != 'cancelled' ||
+        receipt['payment_status'] != 'void') {
+      throw const FormatException('Unconfirmed cancellation');
+    }
+  }
 
   static Future<({List<BookingRequest> items, bool more})> load(
       ApiClient client, int page) async {

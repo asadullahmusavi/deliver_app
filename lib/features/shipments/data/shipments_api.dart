@@ -22,11 +22,19 @@ class ShipmentsApi {
     return responseList(json, 'shipments').map(_parse).toList();
   }
 
+  Future<void> cancelShipment(String trackingNumber) async {
+    final result =
+        await _apiClient.postJson(ApiEndpoints.cancelShipment(trackingNumber));
+    if (result['status'] != 'cancelled') {
+      throw const FormatException('Unrecognized cancellation receipt');
+    }
+  }
+
   Future<ShipmentEntity?> trackShipment(String trackingNumber) async {
     try {
       final json = await _apiClient.getJson(
         ApiEndpoints.trackShipment,
-        queryParameters: {'tracking_number': trackingNumber},
+        queryParameters: {'tracking_number': trackingNumber, 'history': 1},
       );
       if (json.containsKey('tracking_number')) return _parse(json);
       if (!json.containsKey('shipment') && !json.containsKey('data')) {

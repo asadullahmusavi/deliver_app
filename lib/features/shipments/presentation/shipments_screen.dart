@@ -20,10 +20,12 @@ class ShipmentsScreen extends StatefulWidget {
       {required this.repository,
       required this.loc,
       required this.onNew,
+      this.active = true,
       super.key});
   final ShipmentsRepository repository;
   final AppLocaleController loc;
   final VoidCallback onNew;
+  final bool active;
 
   @override
   State<ShipmentsScreen> createState() => _ShipmentsScreenState();
@@ -35,7 +37,13 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
   @override
   void initState() {
     super.initState();
-    controller.loadShipments();
+    if (widget.active) controller.loadShipments();
+  }
+
+  @override
+  void didUpdateWidget(ShipmentsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) controller.loadShipments();
   }
 
   @override
@@ -45,7 +53,8 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
   }
 
   void details(ShipmentEntity shipment) =>
-      showDetails(context, shipment, widget.loc);
+      showDetails(context, shipment, widget.loc,
+          onChanged: controller.loadShipments);
 
   @override
   Widget build(BuildContext context) {
@@ -105,21 +114,26 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                               child: Padding(
                                   padding: const EdgeInsets.all(16),
                                   child: TrackingField(
+                                      onChanged: controller.loadShipments,
                                       repository: widget.repository,
                                       loc: widget.loc))),
                           if (LiveScope.maybeOf(context) case final client?)
                             Card(
                               margin: const EdgeInsets.only(top: 10),
                               child: ListTile(
-                                leading: const Icon(Icons.receipt_long_outlined),
+                                leading:
+                                    const Icon(Icons.receipt_long_outlined),
                                 title: Text(tr('booking_history')),
                                 trailing: const Icon(Icons.chevron_right),
-                                onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => BookingHistoryScreen(
-                                        client: client, loc: loc),
-                                  ),
-                                ),
+                                onTap: () async {
+                                  await Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => BookingHistoryScreen(
+                                          client: client, loc: loc),
+                                    ),
+                                  );
+                                  if (mounted) await controller.loadShipments();
+                                },
                               ),
                             ),
                           RewardsCard(loc),
@@ -186,7 +200,8 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                           if (!AppEnv.demo &&
                               controller.data != null &&
                               items.isEmpty)
-                            SampleShipmentHistory(loc, tab: controller.activeTab),
+                            SampleShipmentHistory(loc,
+                                tab: controller.activeTab),
                         ],
                       );
                     },

@@ -119,3 +119,11 @@ The full [Vazirmatn variable font](https://github.com/rastikerdar/vazirmatn/tree
 Run the API on port 8000. For a connected Android phone use `adb -s DEVICE_ID reverse tcp:8000 tcp:8000` before running Flutter with `--dart-define=API_BASE_URL=http://127.0.0.1:8000/api/v1/masar`. The Android debug manifest permits loopback HTTP. For Chrome use the same API URL and configure CORS on the backend. Keep production traffic on HTTPS. Enter credentials on the sign-in screen.
 
 To enable registration, configure `MASAR_REGISTRATION=true` on the Masar backend and add `--dart-define=REGISTRATION_PATH=/register` to the Flutter command. This posts name, email, password and password_confirmation to the configured API. Return a token to sign in immediately or a JSON success flag set to true or a user object for a separate sign-in. Use non-2xx status codes on failure. Merchant interest and the demo checkout are separate flows.
+
+### Shipment operations
+
+Sign in with a customer account and submit a request from Live rates. Under All shipments → Booking requests, a pending booking can be cancelled or reopened. Once approved it lists tracking numbers for each parcel. Tap a number to open tracking history. Active details refresh every 45 seconds while visible in the foreground. The inbox checks for new notifications every minute while the app is active. Background device push and GPS are separate integrations.
+
+Staff access is opt-in on the server. See [backend configuration](https://github.com/asadullahmusavi/Delivery_system_backend_fork/blob/main/docs/masar.md#staff-access) and run `php artisan masar:staff` to verify eligibility. Under Notifications, authorized staff can review another account’s requests, confirm pickup city and destination areas, approve or reject, and assign a driver. Approval creates one tracking number per parcel. Assignment closes customer cancellation. A cash collection reference is not a payment receipt. Use the existing driver app for subsequent delivery events.
+
+If you need an additional unprivileged customer on your local installation, enable MASAR_REGISTRATION=true in Laravel and use --dart-define=REGISTRATION_PATH=/register when starting Flutter. Keep test records and drivers on a separate development database.

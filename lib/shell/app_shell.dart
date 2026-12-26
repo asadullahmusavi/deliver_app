@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../core/config/env.dart';
@@ -37,6 +39,7 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
+  Timer? inboxTimer;
   late final inbox =
       AppEnv.demo ? null : InboxController(AccountRepository(widget.client));
 
@@ -45,6 +48,14 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     inbox?.refresh();
+    if (inbox != null) {
+      inboxTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+        if (WidgetsBinding.instance.lifecycleState ==
+            AppLifecycleState.resumed) {
+          inbox?.poll();
+        }
+      });
+    }
   }
 
   @override
@@ -55,6 +66,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    inboxTimer?.cancel();
     inbox?.dispose();
     super.dispose();
   }
@@ -108,7 +120,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         createChat:
             AppEnv.apiChat ? () => PortalChat(widget.client) : CloudChat.new,
       ),
-      ShipmentsScreen(repository: shipments, loc: loc, onNew: () => select(0)),
+      ShipmentsScreen(
+          active: index == 2,
+          repository: shipments,
+          loc: loc,
+          onNew: () => select(0)),
     ];
     final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     final overlay = index == 0;

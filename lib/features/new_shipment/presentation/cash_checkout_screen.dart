@@ -3,8 +3,11 @@ import 'package:flutter/services.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../core/localization/app_locale_controller.dart';
+import '../../../core/network/live_scope.dart';
 import '../../../core/theme/portal_style.dart';
+import '../../shipments/presentation/booking_history_screen.dart';
 import '../data/cash_checkout.dart';
+import 'booking_labels.dart';
 import 'new_shipment_controller.dart';
 
 /// Separate route and form state keep the practice basket out of live requests.
@@ -40,6 +43,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     } on AppException catch (e) {
       _error = switch (e.statusCode) {
         409 when checkout.batchId == null => 'checkout_changed',
+        409 => 'booking_changed',
         403 when _cod => 'checkout_cod_forbidden',
         422 => 'checkout_invalid',
         503 => 'checkout_unavailable',
@@ -196,7 +200,9 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             ),
           ),
         if (!price.bookingEnabled)
-          Text(tr('checkout_disabled'))
+          Text(tr(price.amountSupported
+              ? 'checkout_disabled'
+              : 'checkout_precision'))
         else ...[
           _field('checkout_sender'),
           _field('checkout_sender_phone', phone: true),
@@ -212,27 +218,42 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
 
   List<Widget> _receipt(String batch) => [
         Text(
-          tr('checkout_pending'),
+          tr(checkout.bookingStatus == 'pending_review'
+              ? 'checkout_pending'
+              : bookingStatusLabel(checkout.bookingStatus)),
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
         SelectableText(batch, textDirection: TextDirection.ltr),
         const SizedBox(height: 16),
-        if (checkout.paymentId case final id?) ...[
+        if (checkout.paymentId case final id?
+            when checkout.status != 'void') ...[
           Text(tr('checkout_reference')),
           SelectableText(id, textDirection: TextDirection.ltr),
           _line(
             tr('current_status'),
-            checkout.status == 'awaiting_collection'
-                ? tr('checkout_awaiting')
-                : checkout.status!,
+            tr(cashStatusLabel(checkout.status)),
           ),
           _button('checkout_status', checkout.refreshStatus),
-        ] else ...[
+        ] else if (checkout.canCollect) ...[
           Text(tr('checkout_collection_hint')),
           const SizedBox(height: 12),
           _button('checkout_collection', checkout.requestCollection),
+        ] else ...[
+          Text(tr(cashStatusLabel(checkout.status))),
         ],
+        if (LiveScope.maybeOf(context) case final client?)
+          OutlinedButton.icon(
+            onPressed: _busy
+                ? null
+                : () => Navigator.pushReplacement<void, void>(
+                    context,
+                    MaterialPageRoute<void>(
+                        builder: (_) => BookingHistoryScreen(
+                            client: client, loc: widget.loc))),
+            icon: const Icon(Icons.receipt_long_outlined),
+            label: Text(tr('booking_history')),
+          ),
         TextButton(
           onPressed: _busy ? null : () => Navigator.pop(context),
           child: Text(tr('close')),
