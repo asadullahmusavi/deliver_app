@@ -62756,7 +62756,7 @@ A.aSa.prototype={
 $0(){return this.a.a2T(-1)},
 $S:0}
 A.a_4.prototype={
-G(a){return A.b7E("assets/brand/logo.png",B.ns,50,this.c.T("sub_brand"),100)}}
+G(a){return A.b7E("assets/brand/logo.png",B.ns,50,this.c.T("sub_brand"),50)}}
 A.uz.prototype={
 G(a){var s=null,r=this.c,q=A.lV(B.h,3)
 return A.c7(s,A.cU(B.vE,B.h,s,s,r*0.36),B.p,s,s,new A.bg(s,s,q,s,B.a3o,B.agh,B.cR),s,r,s,s,s,s,s,r)}}
