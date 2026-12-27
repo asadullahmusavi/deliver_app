@@ -45,6 +45,13 @@ jobs:
           )
           check_chrome --demo 8180 --dart-define=MASAR_DEMO=true
           check_chrome --live 8181 --dart-define-from-file=tool/masar-local.json
+          lan_ip=$(hostname -I | awk '{print $1}')
+          export LAN_ORIGIN="http://$lan_ip:8080"
+          pwsh -NoProfile -File tool/run-lan.ps1 -Address "$lan_ip" -SkipApiCheck &
+          lan_server=$!
+          trap 'kill "$lan_server" 2>/dev/null || true' EXIT
+          curl --noproxy '*' -fs --retry 90 --retry-connrefused --retry-delay 1 "$LAN_ORIGIN/" -o /dev/null
+          node tool/check-chrome.cjs --lan
       - run: flutter test --dart-define-from-file=tool/masar-local.json test/auth_test.dart test/ai_limits_test.dart
         if: success() || failure()
       - name: Verify the portal with live API configuration

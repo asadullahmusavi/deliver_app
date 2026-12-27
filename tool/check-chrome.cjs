@@ -6,8 +6,10 @@ const en = require('../assets/translations/en.json');
 const ar = require('../assets/translations/ar.json');
 
 const mock = require('./mock-masar.cjs');
-const live = process.argv.includes('--live');
-const origin = live ? 'http://127.0.0.1:8181' : 'http://127.0.0.1:8180';
+const lan = process.argv.includes('--lan');
+const live = lan || process.argv.includes('--live');
+const hosted = 'https://api.mshwaar.cloud';
+const origin = lan ? process.env.LAN_ORIGIN : live ? 'http://127.0.0.1:8181' : 'http://127.0.0.1:8180';
 const stages = ['step_created', 'step_picked_up', 'step_in_transit',
   'step_arrived_branch', 'current_status', 'step_delivered'];
 
@@ -16,7 +18,7 @@ async function check() {
     // Keep remote maps offline without intercepting requests. Playwright's
     // page.route would answer CORS preflights before they reach the test API.
     args: ['--enable-unsafe-swiftshader',
-      '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'] });
+      `--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost, EXCLUDE ${new URL(origin).hostname}`] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -37,6 +39,20 @@ async function check() {
   let api;
   try {
     if (live) api = await mock.start(origin);
+    if (lan) {
+      // Exercise the hosted app with synthetic data on an HTTP LAN origin.
+      // Only the separate hosted probe may contact the real API.
+      await page.route(hosted + '/**', async route => {
+        const request = route.request();
+        const url = new URL(request.url());
+        const response = await route.fetch({
+          url: mock.origin + url.pathname + url.search,
+          maxRedirects: 0,
+          headers: { ...request.headers(), origin },
+        });
+        await route.fulfill({ response });
+      });
+    }
     await loadApp();
     if (live) {
       const type = async (kind, value) => {
@@ -49,7 +65,7 @@ async function check() {
       await type('password', mock.credentials.password);
       // The protected inbox request proves Flutter read back the bearer token.
       const expectApi = async (path, action) => {
-        const expected = new URL('/api/v1/masar/' + path, mock.origin);
+        const expected = new URL('/api/v1/masar/' + path, lan ? hosted : mock.origin);
         if (path === 'notifications') expected.searchParams.set('limit', '40');
         const [response] = await Promise.all([
           page.waitForResponse(response => response.url() === expected.href &&
@@ -60,6 +76,19 @@ async function check() {
       };
       await expectApi('notifications', () => click(button(en.login)));
       await button(en.nav_all_shipments).waitFor();
+      if (lan) {
+        assert.equal(await page.evaluate(() => window.isSecureContext), false);
+        const persisted = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
+        assert(!persisted.includes(mock.token));
+        const seenSessions = () => api.calls.filter(call => call === 'GET /api/v1/masar/me').length;
+        const beforeReload = seenSessions();
+        await loadApp();
+        await button(en.login).waitFor();
+        assert.equal(seenSessions(), beforeReload);
+        assert.deepEqual(errors, []);
+        console.log('Verified HTTP LAN sign-in, authenticated inbox and session reset on reload.');
+        return;
+      }
       assert(api.calls.includes('OPTIONS /api/v1/masar/login'), 'Missing CORS preflight');
       const choosePlace = async (action, name) => {
         assert.equal(await button(en.review_confirm).count(), 0);

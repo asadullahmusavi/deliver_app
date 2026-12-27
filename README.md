@@ -15,7 +15,7 @@ flutter run -d web-server --web-hostname=127.0.0.1 --web-port=8080
 
 By default the web and Android apps use `https://api.mshwaar.cloud/api/v1/masar`. Open [the local web app](http://127.0.0.1:8080) manually after starting the server. Sign in again the first time you change servers. Sessions are stored separately for each API address. Run `node tool/check-hosted-api.cjs` to check the public capabilities response and browser CORS headers without sending credentials.
 
-For a trusted private Wi-Fi network, run `powershell.exe -NoProfile -File .\tool\run-lan.ps1 -Address 192.168.1.10` from the project. Substitute your PC's LAN address and open the printed URL on the other device. Use test accounts on plain HTTP. You must sign in after each page reload. Use the APK or HTTPS for microphone and GPS access.
+For a trusted private Wi-Fi network, run `powershell.exe -NoProfile -File .\tool\run-lan.ps1 -Address 192.168.1.10` from the project. Substitute your PC's LAN address and open the printed URL on the other device. The launcher checks the hosted API before starting. Add `-Demo` to use sample data if the API is offline. Use test accounts on plain HTTP. You must sign in after each page reload. Use the APK or HTTPS for microphone and GPS access.
 
 Use `--dart-define-from-file=tool/masar-local.json` only when testing against your local Laravel server. A custom `API_BASE_URL` must include the complete Masar route prefix. The repository ignores all generated build folders except `build/web/`. Review generated files before committing them.
 
