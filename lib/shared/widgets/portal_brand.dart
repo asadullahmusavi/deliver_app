@@ -13,7 +13,7 @@ class PortalWordmark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Image.asset(
         'assets/brand/logo.png',
-        width: 100,
+        width: 50,
         height: 50,
         fit: BoxFit.contain,
         semanticLabel: loc.tr('sub_brand'),
