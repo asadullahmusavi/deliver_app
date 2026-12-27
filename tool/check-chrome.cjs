@@ -49,8 +49,10 @@ async function check() {
       await type('password', mock.credentials.password);
       // The protected inbox request proves Flutter read back the bearer token.
       const expectApi = async (path, action) => {
+        const expected = new URL('/api/v1/masar/' + path, mock.origin);
+        if (path === 'notifications') expected.searchParams.set('limit', '40');
         const [response] = await Promise.all([
-          page.waitForResponse(response => response.url() === mock.origin + '/api/v1/masar/' + path &&
+          page.waitForResponse(response => response.url() === expected.href &&
             response.request().method() !== 'OPTIONS'),
           action(),
         ]);

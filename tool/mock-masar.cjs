@@ -41,6 +41,7 @@ async function start(clientOrigin) {
 
     switch (method + ' ' + pathname) {
       case 'GET /api/v1/masar/notifications':
+        return send(200, { items: [], unread: 0 });
       case 'GET /api/v1/masar/announcements':
         return send(200, { items: [] });
       case 'GET /api/v1/masar/branches':
