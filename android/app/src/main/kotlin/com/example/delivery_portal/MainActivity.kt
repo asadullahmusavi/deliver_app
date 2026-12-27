@@ -8,11 +8,13 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private val speech = MasarSpeech(this)
+    private val push = MasarNotifications(this)
     private val location = MasarLocation(this)
     private var cues: ToneGenerator? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        push.bind(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "masar/location")
             .setMethodCallHandler(location)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "masar/speech")
@@ -39,6 +41,7 @@ class MainActivity : FlutterActivity() {
         requestCode: Int, permissions: Array<out String>, grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == MasarNotifications.PERMISSION_REQUEST) push.permissionResult()
         if (requestCode == MasarLocation.PERMISSION_REQUEST) location.onPermissionResult()
     }
 
@@ -48,6 +51,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        push.close()
         location.close()
         speech.close()
         cues?.release()

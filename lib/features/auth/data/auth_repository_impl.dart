@@ -3,6 +3,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/storage/token_storage.dart';
 import '../../../core/utils/oman_phone.dart';
+import '../../account/data/push_session.dart';
 import '../domain/auth_repository.dart';
 import 'account_access.dart';
 
@@ -139,6 +140,7 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<void> logout({bool revoke = true}) async {
+    await PushSession.signOut(_apiClient);
     if (revoke) {
       try {
         await _apiClient.postJson(ApiEndpoints.logout);

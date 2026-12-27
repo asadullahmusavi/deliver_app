@@ -7,6 +7,7 @@ import '../core/localization/app_locale_controller.dart';
 import '../core/network/api_client.dart';
 import '../core/theme/portal_style.dart';
 import '../features/account/data/account_repository.dart';
+import '../features/account/data/push_session.dart';
 import '../features/account/presentation/inbox_controller.dart';
 import '../features/account/presentation/inbox_screen.dart';
 import '../features/branches/data/branches_repository_impl.dart';
@@ -43,8 +44,9 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   final rating = ValueNotifier<int>(0);
   Timer? inboxTimer;
+  PushSession? pushSession;
   late final inbox =
-      AppEnv.demo ? null : InboxController(AccountRepository(widget.client));
+      AppEnv.demo ? null : InboxController(PagedAccountRepository(widget.client));
 
   @override
   void initState() {
@@ -52,6 +54,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     inbox?.refresh();
     if (inbox != null) {
+      pushSession = PushSession(widget.client, widget.loc)..start();
       unawaited(_restoreRating());
       inboxTimer = Timer.periodic(const Duration(seconds: 60), (_) {
         if (WidgetsBinding.instance.lifecycleState ==
@@ -80,6 +83,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     inboxTimer?.cancel();
+    pushSession?.dispose();
     rating.dispose();
     if (shipments case final ObservableShipmentsRepository live) live.dispose();
     inbox?.dispose();
@@ -147,7 +151,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final size = MediaQuery.sizeOf(context);
     final wide = overlay && PortalStyle.sidePanel(size);
     final compact = size.width < 600;
-    final showDock = !keyboard && size.height >= 300;
+    final showDock = !keyboard;
     final header = PortalHeader(
       loc: loc,
       dark: dark,

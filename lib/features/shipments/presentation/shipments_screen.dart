@@ -155,7 +155,13 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                             TextButton.icon(
                               onPressed: controller.loadShipments,
                               icon: const Icon(Icons.refresh),
-                              label: Text(tr('shipment_snapshot')),
+                              label: Text([
+                                tr('shipment_snapshot'),
+                                if (controller.lastUpdated case final date?)
+                                  MaterialLocalizations.of(context).formatShortDate(date),
+                                if (controller.lastUpdated case final date?)
+                                  TimeOfDay.fromDateTime(date).format(context),
+                              ].join(' · ')),
                             ),
                           const SizedBox(height: 16),
                           Container(

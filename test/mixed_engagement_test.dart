@@ -1,3 +1,4 @@
+import 'package:delivery_portal/core/config/env.dart';
 import 'package:delivery_portal/core/localization/app_locale_controller.dart';
 import 'package:delivery_portal/core/theme/app_theme.dart';
 import 'package:delivery_portal/features/shipments/data/shipment_dto.dart';
@@ -72,11 +73,20 @@ void main() {
       expect(find.byType(ShipmentCard), findsOneWidget);
       expect(find.text('ACCOUNT-42'), findsOneWidget);
 
-      await tester.tap(find.text(loc.tr('tab_received')).last);
-      await tester.pumpAndSettle();
+      final received = find.text(loc.tr('tab_received'));
+      if (AppEnv.demo) {
+        await tester.tap(received.last);
+        await tester.pumpAndSettle();
+        expect(find.text(loc.tr('empty')), findsOneWidget);
+        expect(find.byType(ShipmentCard), findsNothing);
+      } else {
+        expect(received, findsNothing);
+        await tester.tap(find.text(loc.tr('tab_sent')).last);
+        await tester.pumpAndSettle();
+        expect(find.byType(ShipmentCard), findsOneWidget);
+        expect(find.text('ACCOUNT-42'), findsOneWidget);
+      }
       expectPreviews();
-      expect(find.text(loc.tr('empty')), findsOneWidget);
-      expect(find.byType(ShipmentCard), findsNothing);
 
       await tester.enterText(find.byType(TextField), 'MSR-2612-4710');
       await tester.tap(find.text(loc.tr('track_btn')));

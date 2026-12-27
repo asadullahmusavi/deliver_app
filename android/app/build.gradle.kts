@@ -1,3 +1,5 @@
+import java.security.KeyStore
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -12,6 +14,16 @@ if (signingFile.exists()) {
     signingFile.inputStream().use { signing.load(it) }
 }
 
+val releaseId = providers.gradleProperty("masarReleaseApplicationId").orNull?.trim()
+val preview = providers.gradleProperty("masarPreview").orNull == "true"
+val firebase = Properties()
+providers.gradleProperty("masarFirebaseProperties").orNull?.let { path ->
+    file(path).inputStream().use { firebase.load(it) }
+}
+val signingReady = listOf("keyAlias", "keyPassword", "storeFile", "storePassword")
+    .all { !signing.getProperty(it).isNullOrBlank() }
+val store = if (signingReady) file(signing.getProperty("storeFile")) else null
+
 android {
     namespace = "com.example.delivery_portal"
     compileSdk = flutter.compileSdkVersion
@@ -22,12 +34,24 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        resValues = true
+    }
+
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.delivery_portal"
-        // Allow temporary QA builds alongside an existing developer install.
-        if (providers.gradleProperty("masarPreview").orNull == "true") {
-            applicationIdSuffix = ".preview"
+        // Keep debug and existing installs stable until an operator specifies an ID.
+        applicationId = releaseId ?: "com.example.delivery_portal"
+        if (preview) applicationIdSuffix = ".preview"
+        if (firebase.isNotEmpty()) {
+            val expected = applicationId + (if (preview) ".preview" else "")
+            require(firebase.getProperty("package_name") == expected) {
+                "Firebase package_name must match the Android application ID."
+            }
+            listOf("google_app_id", "google_api_key", "gcm_defaultSenderId", "project_id").forEach { key ->
+                val value = requireNotNull(firebase.getProperty(key)) { "Missing Firebase Android setting " + key }
+                require(value.isNotBlank())
+                resValue("string", key, value)
+            }
         }
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -42,11 +66,11 @@ android {
     }
 
     signingConfigs {
-        if (signingFile.exists()) {
+        if (signingReady) {
             create("release") {
                 keyAlias = signing.getProperty("keyAlias")
                 keyPassword = signing.getProperty("keyPassword")
-                storeFile = file(requireNotNull(signing.getProperty("storeFile")))
+                storeFile = store
                 storePassword = signing.getProperty("storePassword")
             }
         }
@@ -67,4 +91,35 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    implementation("com.google.firebase:firebase-messaging:24.1.0")
+}
+
+// A release must have an explicitly confirmed package and signing certificate.
+// Debug and preview development do not require any signing configuration.
+val verifyMasarRelease = tasks.register("verifyMasarRelease") {
+    doLast {
+        require(!preview && !releaseId.isNullOrBlank()) {
+            "Confirm masarReleaseApplicationId and disable masarPreview before distribution."
+        }
+        val signerFile = store
+        require(signerFile != null && signerFile.isFile) { "Provide a complete android/key.properties." }
+        val expected = signing.getProperty("expectedSigningSha256", "").replace(":", "").trim()
+        require(expected.matches(Regex("[a-fA-F0-9]{64}"))) {
+            "Set expectedSigningSha256 to the approved signing certificate fingerprint."
+        }
+        val keyStore = KeyStore.getInstance(signerFile, signing.getProperty("storePassword").toCharArray())
+        val alias = signing.getProperty("keyAlias")
+        require(keyStore.isKeyEntry(alias)) { "Signing alias has no private key." }
+        val actual = MessageDigest.getInstance("SHA-256").digest(keyStore.getCertificate(alias).encoded)
+            .joinToString("") { "%02x".format(it) }
+        require(actual.equals(expected, ignoreCase = true)) {
+            "The signing certificate does not match the approved fingerprint."
+        }
+    }
+}
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    dependsOn(verifyMasarRelease)
 }

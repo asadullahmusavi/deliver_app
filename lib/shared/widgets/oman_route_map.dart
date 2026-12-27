@@ -433,7 +433,9 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
     final anchor = _dragAnchorPoint;
     _cancelDrag();
     if (id == null || finalPoint == null || finalPoint == anchor ||
-        !_acceptPin(finalPoint)) return;
+        !_acceptPin(finalPoint)) {
+      return;
+    }
     if (id == 'from') {
       widget.onFromChanged?.call(finalPoint);
     } else if (id == 'to') {

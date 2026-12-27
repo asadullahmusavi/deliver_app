@@ -31,16 +31,24 @@ class ShipmentsController extends LoadState<List<ShipmentEntity>> {
   ObservableShipmentsRepository? _updates;
   bool _reload = false;
   int? _cursor;
+  DateTime? lastUpdated;
   Map<String, int>? totals;
   bool get hasMore => _cursor != null;
 
   Future<List<ShipmentEntity>> _fetch([int? before]) async {
     final repository = _repository;
-    if (repository is! ShipmentsRepositoryImpl) return repository.fetchShipments();
+    if (repository is! ShipmentsRepositoryImpl) {
+      final items = await repository.fetchShipments();
+      lastUpdated = DateTime.now();
+      return items;
+    }
     final batch = await repository.page(before);
     _cursor = batch.cursor;
     totals = batch.totals;
-    if (before == null) return batch.items;
+    if (before == null) {
+      lastUpdated = DateTime.now();
+      return batch.items;
+    }
     final rows = <String, ShipmentEntity>{
       for (final row in data ?? const <ShipmentEntity>[]) row.trackingNumber: row,
       for (final row in batch.items) row.trackingNumber: row,

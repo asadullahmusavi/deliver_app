@@ -44,9 +44,14 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   bool _busy = false;
   String? _confirmedQuote;
   bool get _needsContact => checkout.recovery?.needsContact == true;
-  bool get _needsPickupDetails =>
-      _needsContact &&
-      checkout.pickup != NewShipmentController.coordinates(checkout.from);
+  bool get _needsPickupDetails {
+    if (checkout.recovery == null) return false;
+    final pin = checkout.pickup.trim();
+    if (pin == NewShipmentController.coordinates(checkout.from)) return false;
+    // A named area centre is not a doorstep. A neighbourhood plus district
+    // or a coordinate selection already gives a driver a specific location.
+    return !pin.contains(',') && !pin.contains('،');
+  }
   bool get _donate =>
       _pickup.donationOmr != null &&
       _pickup.donationOmr == checkout.donationOmr;

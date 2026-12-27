@@ -101,3 +101,27 @@ class AccountRepository {
     }
   }
 }
+
+typedef AlertPage = ({List<ShipmentAlert> items, int? cursor, int? unread});
+
+class PagedAccountRepository extends AccountRepository {
+  const PagedAccountRepository(ApiClient client) : super(client);
+
+  Future<AlertPage> page({int? before, int? after}) async {
+    final json = await _client.getJson(ApiEndpoints.notifications,
+        queryParameters: {
+          'limit': 40,
+          if (before != null) 'before': before,
+          if (after != null) 'after': after,
+        });
+    final cursor = json['next_before'] as int?;
+    if (cursor != null && (cursor <= 0 || before != null && cursor >= before)) {
+      throw const FormatException('Invalid inbox cursor');
+    }
+    return (
+      items: responseList(json, 'items').map(ShipmentAlert.fromJson).toList(),
+      cursor: cursor,
+      unread: json['unread'] as int?,
+    );
+  }
+}

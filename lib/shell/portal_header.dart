@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/config/env.dart';
@@ -84,7 +85,7 @@ class PortalHeader extends StatelessWidget {
                                 color: color)),
                       ] else
                         PortalWordmark(loc),
-                      if (AppEnv.demo) ...[
+                      if (AppEnv.demo || kDebugMode) ...[
                         const SizedBox(width: 9),
                         Container(
                           padding: const EdgeInsets.symmetric(
@@ -93,9 +94,9 @@ class PortalHeader extends StatelessWidget {
                               color: const Color(0xFFFFF2D9),
                               borderRadius: BorderRadius.circular(7)),
                           child: Text(
-                              tr(dark && AppEnv.cloudChat
-                                  ? 'app_name'
-                                  : 'demo_tag'),
+                              AppEnv.demo
+                                  ? tr('demo_tag')
+                                  : AppEnv.endpointLabel,
                               style: const TextStyle(
                                   fontSize: 10,
                                   fontWeight: FontWeight.w800,

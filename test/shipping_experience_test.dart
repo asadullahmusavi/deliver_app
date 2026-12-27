@@ -159,6 +159,13 @@ void main() {
       await navigate('nav_new_shipment');
       expect(find.text(tr('rating_value', params: {'n': '5'})), findsOneWidget);
       expect(api.ratings, AppEnv.demo ? isEmpty : equals([4, 5]));
+      if (!AppEnv.demo) {
+        await tester.pumpWidget(portal('same-account-restart'));
+        await tester.pumpAndSettle();
+        expect(find.text(tr('rating_value', params: {'n': '5'})), findsOneWidget);
+        // This fake backs the active account, just like the scoped API.
+        api.ratings.clear();
+      }
       await tester.pumpWidget(portal('another-account'));
       await tester.pumpAndSettle();
       expect(find.text(tr('rate_now')), findsOneWidget);

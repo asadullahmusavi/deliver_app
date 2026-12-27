@@ -18,6 +18,7 @@ import '../../shipments/domain/shipments_repository.dart';
 import '../../shipments/presentation/tracking_field.dart';
 import '../data/account_repository.dart';
 import 'inbox_controller.dart';
+import 'push_control.dart';
 
 class InboxScreen extends StatefulWidget {
   const InboxScreen(
@@ -135,12 +136,15 @@ class _InboxScreenState extends State<InboxScreen> {
               child: ListView.builder(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
-                itemCount: 1 + (alerts.isEmpty ? 1 : alerts.length),
+                itemCount: 1 + (alerts.isEmpty ? 1 : alerts.length) +
+                    (alerts.isNotEmpty && (model.hasMore || model.failed || model.busy) ? 1 : 0),
                 itemBuilder: (context, index) {
                   if (index == 0) return _accountSection();
+                  if (index <= alerts.length) return _alert(alerts[index - 1]);
                   if (model.busy) return const LinearProgressIndicator();
                   if (model.failed) {
-                    return RequestFeedback(widget.loc, retry: model.refresh);
+                    return RequestFeedback(widget.loc,
+                        retry: model.hasMore ? model.loadMore : model.refresh);
                   }
                   if (alerts.isEmpty) {
                     return Padding(
@@ -148,7 +152,8 @@ class _InboxScreenState extends State<InboxScreen> {
                         child: Text(tr('inbox_empty'),
                             textAlign: TextAlign.center));
                   }
-                  return _alert(alerts[index - 1]);
+                  return TextButton(
+                      onPressed: model.loadMore, child: Text(tr('load_more')));
                 },
               ),
             );
@@ -179,6 +184,7 @@ class _InboxScreenState extends State<InboxScreen> {
         );
     return Column(children: [
       _profile(),
+      PushControl(widget.loc, client, enabled: account.pushEnabled),
       if (AppEnv.phoneLogin) PhoneEnrollment(widget.loc, client, profile: account),
       if (account.canReview)
         action(Icons.fact_check_outlined, 'ops_queue',

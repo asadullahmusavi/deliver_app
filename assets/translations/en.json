@@ -636,5 +636,10 @@
   "dispatch_area_rate": "Area commission",
   "load_more": "Load more",
   "shipment_snapshot": "Showing the last saved results. Refresh to try again.",
-  "booking_unavailable": "This booking could not be displayed. Please contact support."
+  "booking_unavailable": "This booking could not be displayed. Please contact support.",
+  "push_title": "Android notifications",
+  "push_description": "Get a private alert when your inbox has a shipment update.",
+  "push_denied": "Allow notifications in Android settings, then try again.",
+  "push_retry": "Couldn’t sync alerts. Your inbox is still available.",
+  "push_offline": "Alerts are off on this phone. Reconnect to remove the server registration."
 }

@@ -1,7 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/location/location_fix.dart';
-import 'checkout_input.dart';
+import '../../../core/utils/local_digits.dart';
 
 /// A chosen location has a localized label and the same coordinates in both
 /// languages. The optional subtitle lets users recognize a cross-script match.
@@ -27,7 +27,7 @@ class Place {
       _candidates(value).any((place) => !inRegion(place.point));
 
   static List<Place> _candidates(String value) {
-    final text = CheckoutInput.decimal(value.trim()).replaceAll('،', ',');
+    final text = LocalDigits.decimal(value.trim()).replaceAll('،', ',');
     if (text.isEmpty || text.length > 8192) return const [];
     final uri = Uri.tryParse(text);
     var raw = text;

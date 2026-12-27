@@ -37,6 +37,8 @@ class ApiEndpoints {
   static const rewards = '/rewards';
   static const referrals = '/referrals';
   static const announcements = '/announcements';
+  static const devices = '/devices';
+  static const removeDevice = '/devices/remove';
   static const notifications = '/notifications';
   static String markRead(int id) => '$notifications/$id/read';
   static const chat = '/chat';

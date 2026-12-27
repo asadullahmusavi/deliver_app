@@ -1,11 +1,11 @@
 import 'package:flutter/services.dart';
 
+import 'local_digits.dart';
+
 /// Accept both Arabic digit sets from mobile keyboards. Keep the payload in
 /// ASCII and leave unsupported separators intact so validation rejects them.
 abstract final class OmanPhone {
-  // U+0660 and U+06F0 both begin on a multiple of 16.
-  static String digits(String text) => text.replaceAllMapped(
-      RegExp('[٠-٩۰-۹]'), (match) => (match[0]!.codeUnitAt(0) % 16).toString());
+  static String digits(String text) => LocalDigits.digits(text);
 
   static final _omanNumber = RegExp(r'^(?:(?:\+|00)?968)?([0-9]{8})$');
 

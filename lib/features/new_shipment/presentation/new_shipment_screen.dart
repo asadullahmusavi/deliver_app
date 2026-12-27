@@ -396,7 +396,9 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
       // Account recovery may finish after the customer changed the route.
       if (!mounted || (pendingBooking == null &&
           (pickup == null || movingOrigin || incompleteOrder >= 0 ||
-              draft.orders.any((o) => !selections.containsKey(o))))) return;
+              draft.orders.any((o) => !selections.containsKey(o))))) {
+        return;
+      }
       checkout = pendingBooking ??
           CashCheckout.forStops(client,
               recovery: account,
