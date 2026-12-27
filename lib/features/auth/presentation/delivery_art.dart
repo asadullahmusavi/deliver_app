@@ -40,29 +40,18 @@ class LoginBanner extends StatelessWidget {
                           start: compact ? 20 : 12,
                           end: compact ? 130 : 12,
                           bottom: compact ? 24 : 0),
-                      child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            const CustomPaint(
-                                size: Size(46, 48), painter: _Layers()),
-                            const SizedBox(width: 12),
-                            Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(loc.tr('sub_brand'),
-                                      style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 38,
-                                          fontWeight: FontWeight.w900,
-                                          height: 1.2)),
-                                  Text(loc.tr('app_name'),
-                                      style: const TextStyle(
-                                          color: Color(0xFFCDDDFF),
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w600)),
-                                ]),
-                          ])))),
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        margin: EdgeInsets.only(bottom: compact ? 4 : 30, top: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Image.asset('assets/brand/logo.png',
+                            height: 156,
+                            fit: BoxFit.contain,
+                            semanticLabel: loc.tr('sub_brand')),
+                      ))),
               PositionedDirectional(
                   top: compact ? 16 : 10,
                   end: 14,
@@ -87,31 +76,6 @@ class LoginBanner extends StatelessWidget {
           )),
     );
   }
-}
-
-class _Layers extends CustomPainter {
-  const _Layers();
-  @override
-  void paint(Canvas canvas, Size size) {
-    const colors = [PortalStyle.gold, Color(0xFF72ABFF), Colors.white];
-    for (int i = 0; i < 3; i++) {
-      final y = 20.0 - i * 10;
-      canvas.drawPath(
-          Path()
-            ..moveTo(1, y + 12)
-            ..lineTo(23, y)
-            ..lineTo(45, y + 12)
-            ..lineTo(23, y + 24)
-            ..close(),
-          Paint()
-            ..color = colors[i]
-            ..strokeJoin = StrokeJoin.round
-            ..style = PaintingStyle.fill);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Layers oldDelegate) => false;
 }
 
 class _FlightPath extends CustomPainter {

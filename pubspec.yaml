@@ -35,6 +35,7 @@ flutter:
       fonts:
         - asset: assets/fonts/Vazirmatn.ttf
   assets:
+    - assets/brand/
     - assets/fonts/OFL.txt
     - assets/translations/en.json
     - assets/translations/ar.json

@@ -62,7 +62,7 @@ class _DeliveryPortalAppState extends State<DeliveryPortalApp> {
           child: child!,
         ),
         debugShowCheckedModeBanner: false,
-        title: loc.tr('app_name'),
+        title: loc.tr('sub_brand'),
         locale: loc.locale,
         supportedLocales: const [Locale('en'), Locale('ar')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,

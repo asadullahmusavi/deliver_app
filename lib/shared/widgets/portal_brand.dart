@@ -14,18 +14,8 @@ class PortalWordmark extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.layers_rounded, color: PortalStyle.blue, size: 25),
+        Image.asset('assets/brand/mark.png', width: 38, height: 38),
         const SizedBox(width: 7),
-        Text(loc.tr('app_name'),
-            style: const TextStyle(
-                fontWeight: FontWeight.w900,
-                fontSize: 18,
-                color: PortalStyle.ink)),
-        Container(
-            width: 1,
-            height: 18,
-            margin: const EdgeInsets.symmetric(horizontal: 10),
-            color: PortalStyle.line),
         Text(loc.tr('sub_brand'),
             style: const TextStyle(
                 fontSize: 15,
