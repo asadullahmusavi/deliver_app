@@ -1,11 +1,14 @@
 import 'package:delivery_portal/core/localization/app_locale_controller.dart';
+import 'package:delivery_portal/core/network/api_client.dart';
 import 'package:delivery_portal/core/network/response_list.dart';
 import 'package:delivery_portal/core/theme/app_theme.dart';
 import 'package:delivery_portal/core/utils/load_state.dart';
+import 'package:delivery_portal/features/branches/data/branches_repository_impl.dart';
 import 'package:delivery_portal/features/new_shipment/domain/carrier_quote.dart';
 import 'package:delivery_portal/features/new_shipment/domain/order_draft.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/carrier_panel.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/demo_payment.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/new_shipment_screen.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/order_review.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/place_picker.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/planner_layout.dart';
@@ -17,10 +20,14 @@ import 'package:delivery_portal/features/shipments/domain/shipment_entity.dart';
 import 'package:delivery_portal/features/shipments/domain/shipments_repository.dart';
 import 'package:delivery_portal/features/shipments/presentation/shipments_controller.dart';
 import 'package:delivery_portal/features/shipments/presentation/shipments_screen.dart';
+import 'package:delivery_portal/shared/widgets/oman_route_map.dart';
 import 'package:delivery_portal/shell/floating_dock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+
+class _PreviewApi extends Fake implements ApiClient {}
 
 class _Repository implements ShipmentsRepository {
   @override
@@ -110,6 +117,7 @@ void main() {
   testWidgets('Order review rejects missing recipient information',
       (tester) async {
     final loc = AppLocaleController();
+    addTearDown(loc.dispose);
     await tester.runAsync(() => loc.load(const Locale('en')));
     await tester.pumpWidget(
         MaterialApp(home: OrderReview(loc, DemoBasket(), 'Bawshar')));
@@ -117,36 +125,73 @@ void main() {
     expect(find.byIcon(Icons.credit_card), findsNothing);
     expect(find.text(loc.tr('cod')), findsOneWidget);
     expect(find.text(loc.tr('credit')), findsOneWidget);
-    await tester.tap(find.textContaining('Complete order'));
+    await tester.tap(find.textContaining(loc.tr('finish_demo')));
     await tester.pumpAndSettle();
     expect(find.text('Required'), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Phone demo requires four digits before cash confirmation',
-      (tester) async {
-    final loc = AppLocaleController();
-    await tester.runAsync(() => loc.load(const Locale('en')));
-    await tester.pumpWidget(
-        MaterialApp(home: Scaffold(body: DemoPayment(loc, DemoBasket()))));
-    await tester.tap(find.text('Sign up with phone number'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).first, 'Sample');
-    await tester.enterText(find.byType(TextFormField).last, '90000000');
-    await tester.tap(find.text('Try demo code'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '123');
-    await tester.tap(find.text('Confirm'));
-    await tester.pumpAndSettle();
-    expect(find.text(loc.tr('cash')), findsNothing);
-    await tester.enterText(find.byType(TextField), '1234');
-    await tester.tap(find.text('Confirm'));
-    await tester.pumpAndSettle();
-    expect(find.text(loc.tr('cash')), findsOneWidget);
-    expect(find.byType(ChoiceChip), findsNothing);
-    expect(find.text('2.200 OMR'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  for (final code in ['en', 'ar']) {
+    testWidgets('Cash preview closes directly and confirms no booking in $code',
+        (tester) async {
+      final loc = AppLocaleController();
+      addTearDown(loc.dispose);
+      await tester.runAsync(() => loc.load(Locale(code)));
+      final api = _PreviewApi();
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize =
+          code == 'ar' ? const Size(390, 820) : const Size(1280, 840);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light(),
+        builder: (context, child) => Directionality(
+          textDirection: loc.textDirection,
+          child: MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+        ),
+        home: Scaffold(
+          body: NewShipmentScreen(
+            loc: loc,
+            client: api,
+            branches: BranchesRepositoryImpl(api, demo: true),
+            shipments: _Repository(),
+            openBranches: () {},
+            openAi: () {},
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      tester
+          .widget<OmanRouteMap>(find.byType(OmanRouteMap))
+          .onToChanged!(const LatLng(23.613, 58.484));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(loc.tr('review_confirm')));
+      await tester.pumpAndSettle();
+      expect(find.byType(DemoPayment), findsOneWidget);
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.text(loc.tr('simulation')), findsOneWidget);
+      expect(find.text("${loc.tr('finish_demo')} · 2.200 OMR"), findsOneWidget);
+      final fields = find.byType(TextFormField);
+      expect(fields, findsNWidgets(3));
+      await tester.enterText(fields.at(0), 'Saeed');
+      await tester.enterText(fields.at(1), '90000001');
+      await tester.enterText(fields.at(2), 'Books');
+      final donation = find.widgetWithText(SwitchListTile, loc.tr('donation'));
+      await tester.ensureVisible(donation);
+      await tester.pumpAndSettle();
+      await tester.tap(donation);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text("${loc.tr('finish_demo')} · 2.300 OMR"));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsNothing);
+      expect(find.byType(OrderReview), findsNothing);
+      expect(find.byType(NewShipmentScreen), findsOneWidget);
+      expect(find.text(loc.tr('demo_done')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('Compact Arabic navigation selects the shipments tab',
       (tester) async {

@@ -26,33 +26,53 @@ String _id(Object? value) {
   throw const FormatException('Invalid checkout identifier');
 }
 
+/// The planner only carries rate choices and map pins into live checkout.
+/// Each stop may have several parcels for the same recipient.
+class CheckoutStop {
+  const CheckoutStop(
+      {required this.rate,
+      required this.to,
+      required this.count,
+      required this.branch,
+      this.address = ''});
+  final CarrierQuote rate;
+  final LatLng to;
+  final String? branch;
+  final int count;
+  final String address;
+}
+
+typedef DeliveryOptions = ({String address, String? codAmount});
+typedef DeliveryContact = ({String name, String phone, String contents});
+typedef StopPrice = ({String shipping, String? goods});
+
 class CheckoutPrice {
   const CheckoutPrice._(
     this.id,
     this.total,
     this.pickupFee,
-    this.perParcel,
+    this.stops,
     this.donation,
-    this.goodsPerParcel,
     this.expiresAt,
     this.bookingEnabled,
     this.amountSupported,
   );
 
-  final String id, total, pickupFee, perParcel;
-  final String? donation, goodsPerParcel;
+  final String id, total, pickupFee;
+  final List<StopPrice> stops;
+  final String? donation;
   final DateTime expiresAt;
   final bool bookingEnabled, amountSupported;
 
-  factory CheckoutPrice._parse(_Json json, int count, DateTime started,
-      String? donation, String? goodsPerParcel) {
+  factory CheckoutPrice._parse(_Json json, List<CheckoutStop> stops,
+      DateTime started, String? donation, List<String?> goods) {
     final ttl = json['expires_in'];
     final lines = json['lines'];
     if (json['currency'] != 'OMR' ||
         ttl is! int ||
         ttl <= 0 ||
         lines is! List<dynamic> ||
-        lines.length != count ||
+        lines.length != stops.fold<int>(0, (sum, stop) => sum + stop.count) ||
         json['donation_omr'] != (donation ?? '0.000')) {
       throw const FormatException('Invalid checkout quote');
     }
@@ -62,28 +82,33 @@ class CheckoutPrice {
     // Only the one-time donation contributes to shipping. Goods are
     // collected separately from the recipient for each parcel.
     var sum = baisa(pickup) + (donation == null ? 0 : baisa(_amount(donation)));
-    String? unit;
-    for (var i = 0; i < lines.length; i++) {
-      final line = lines[i];
-      if (line is! _Json || line['client_order_id'] != 'parcel-$i') {
-        throw const FormatException('Mismatched parcel');
+    final prices = <StopPrice>[];
+    var parcel = 0;
+    for (final (index, stop) in stops.indexed) {
+      String? unit;
+      for (var i = 0; i < stop.count; i++) {
+        final line = lines[parcel];
+        if (line is! _Json || line['client_order_id'] != 'parcel-$parcel') {
+          throw const FormatException('Mismatched parcel');
+        }
+        unit ??= _amount(line['shipping_omr']);
+        if (line['shipping_omr'] != unit) {
+          throw const FormatException('Mismatched rates');
+        }
+        sum += baisa(unit);
+        parcel++;
       }
-      unit ??= _amount(line['shipping_omr']);
-      if (line['shipping_omr'] != unit) {
-        throw const FormatException('Mismatched rates');
-      }
-      sum += baisa(unit);
+      prices.add((shipping: unit!, goods: goods[index]));
     }
-    if (unit == null || sum != baisa(total)) {
+    if (sum != baisa(total)) {
       throw const FormatException('Mismatched checkout total');
     }
     return CheckoutPrice._(
       _id(json['quote_id']),
       total,
       pickup,
-      unit,
+      List.unmodifiable(prices),
       donation,
-      goodsPerParcel,
       started.add(Duration(seconds: ttl)),
       json['booking_enabled'] == true && json['amount_supported'] != false,
       json['amount_supported'] != false,
@@ -91,23 +116,33 @@ class CheckoutPrice {
   }
 }
 
-/// One quote covers parcels going together to one recipient. The caller owns
-/// this session for the duration of review, including any network retries.
+/// One server quote and retry key cover the entire pickup.
 class CashCheckout {
   CashCheckout(
-    this._client, {
-    required this.rate,
-    required this.from,
-    required this.to,
-    required this.branch,
-    required this.count,
-  });
+    ApiClient client, {
+    required CarrierQuote rate,
+    required LatLng from,
+    required LatLng to,
+    required String? branch,
+    required int count,
+  }) : this.forStops(client, from: from, stops: [
+          CheckoutStop(rate: rate, to: to, branch: branch, count: count)
+        ]);
+
+  CashCheckout.forStops(this._client,
+      {required this.from, required List<CheckoutStop> stops, this.pickup = ''})
+      : stops = List.unmodifiable(stops);
 
   final ApiClient _client;
-  final CarrierQuote rate;
-  final LatLng from, to;
-  final String? branch;
-  final int count;
+  final LatLng from;
+  final String pickup;
+  final List<CheckoutStop> stops;
+  int get count => stops.fold(0, (sum, stop) => sum + stop.count);
+  String? get donationOmr {
+    if (stops.isEmpty) return null;
+    final amount = stops.first.rate.donationOmr;
+    return stops.every((s) => s.rate.donationOmr == amount) ? amount : null;
+  }
 
   CheckoutPrice? _price;
   CheckoutPrice? get price => _price;
@@ -149,58 +184,79 @@ class CashCheckout {
   }
 
   Future<void> quote(String origin, String destination,
-      {bool donate = false, String? codAmount}) async {
-    final donation = donate ? rate.donationOmr : null;
-    final goods = codAmount == null ? null : normalizeGoods(codAmount);
-    if ((donate && donation == null) ||
-        (codAmount != null && (!rate.codEnabled || goods == null))) {
-      throw const FormatException('Unavailable checkout option');
-    }
+          {bool donate = false, String? codAmount}) =>
+      quoteStops(origin, [(address: destination, codAmount: codAmount)],
+          donate: donate);
+
+  Future<void> quoteStops(String origin, List<DeliveryOptions> options,
+      {bool donate = false}) async {
     if (submitted ||
-        !rate.canCheckout(pickup: branch != null) ||
         count < 1 ||
         count > 100 ||
-        from == to ||
         origin.trim().isEmpty ||
-        destination.trim().isEmpty) {
+        options.length != stops.length) {
       throw const FormatException('Invalid route');
     }
     _price = null;
+    final donation = donate ? donationOmr : null;
+    if (donate && donation == null) {
+      throw const FormatException('Unavailable donation');
+    }
     _origin = _stop(from, origin);
-    _orders = List.generate(
-      count,
-      (i) => <String, dynamic>{
-        'client_order_id': 'parcel-$i',
-        'destination': _stop(to, destination),
-        'delivery_method': branch == null ? 'home_delivery' : 'branch_pickup',
-        'branch_id': rate.branchId,
-        'carrier_id': rate.carrierId,
-        'service': rate.service,
-        'cod': goods != null,
-        'cod_amount_omr': goods,
-      },
-    );
+    _orders = [];
+    final goods = <String?>[];
+    for (final (i, stop) in stops.indexed) {
+      final rate = stop.rate;
+      final option = options[i];
+      if (stop.count < 1 ||
+          stop.count > 100 ||
+          from == stop.to ||
+          !rate.canCheckout(pickup: stop.branch != null) ||
+          option.address.trim().isEmpty) {
+        throw const FormatException('Invalid stop');
+      }
+      final amount =
+          option.codAmount == null ? null : normalizeGoods(option.codAmount!);
+      if (option.codAmount != null && (!rate.codEnabled || amount == null)) {
+        throw const FormatException('Unavailable checkout option');
+      }
+      goods.add(amount);
+      for (var j = 0; j < stop.count; j++) {
+        _orders.add({
+          'client_order_id': 'parcel-${_orders.length}',
+          'destination': _stop(stop.to, option.address),
+          'delivery_method':
+              stop.branch == null ? 'home_delivery' : 'branch_pickup',
+          'branch_id': rate.branchId,
+          'carrier_id': rate.carrierId,
+          'service': rate.service,
+          'cod': amount != null,
+          'cod_amount_omr': amount,
+        });
+      }
+    }
     final started = DateTime.now();
     final response = await _client.postJson(
       ApiEndpoints.checkoutQuotes,
       data: {'origin': _origin, 'orders': _orders, 'donation': donate},
     );
-    _price = CheckoutPrice._parse(response, count, started, donation, goods);
+    _price = CheckoutPrice._parse(response, stops, started, donation, goods);
   }
 
-  Future<void> book({
-    required String sender,
-    required String senderPhone,
-    required String recipient,
-    required String recipientPhone,
-    required String contents,
-  }) async {
+  Future<void> bookStops(List<DeliveryContact> contacts) async {
     final offer = _price;
     if (offer == null || !offer.bookingEnabled || _batchId != null) return;
     if (!submitted && !DateTime.now().isBefore(offer.expiresAt)) {
       edit();
       throw const AppException(message: 'Expired quote', statusCode: 409);
     }
+    if (contacts.length != stops.length) {
+      throw const FormatException('Missing contact');
+    }
+    final recipients = [
+      for (final (i, stop) in stops.indexed)
+        ...List.filled(stop.count, contacts[i])
+    ];
     // The server issues a unique UUID for each quote. Use that same ID on
     // retries and freeze the body until the server acknowledges the request.
     _submission ??= {
@@ -209,19 +265,15 @@ class CashCheckout {
       'payment_method': 'cash',
       'origin': _origin,
       'donation': offer.donation != null,
-      'sender': {
-        'name': sender.trim(),
-        'phone': CheckoutInput.phone(senderPhone)
-      },
       'orders': [
-        for (final order in _orders)
+        for (final (i, order) in _orders.indexed)
           {
             ...order,
             'recipient': {
-              'name': recipient.trim(),
-              'phone': CheckoutInput.phone(recipientPhone),
+              'name': recipients[i].name.trim(),
+              'phone': CheckoutInput.phone(recipients[i].phone),
             },
-            'contents': contents.trim(),
+            'contents': recipients[i].contents.trim(),
           },
       ],
     };

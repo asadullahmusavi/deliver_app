@@ -22,13 +22,8 @@ class OrderReview extends StatefulWidget {
 class _OrderReviewState extends State<OrderReview> {
   final form = GlobalKey<FormState>();
 
-  Future<void> complete() async {
-    if (!form.currentState!.validate()) return;
-    final done = await showDialog<bool>(
-      context: context,
-      builder: (_) => DemoPayment(widget.loc, widget.basket),
-    );
-    if (mounted && done == true) Navigator.pop(context, true);
+  void complete() {
+    if (form.currentState!.validate()) Navigator.pop(context, true);
   }
 
   Widget line(String label, int amount) => Padding(
@@ -94,20 +89,7 @@ class _OrderReviewState extends State<OrderReview> {
             value: basket.donation,
             onChanged: (v) => setState(() => basket.donation = v),
           )),
-      Card(
-          child: Column(children: [
-        ListTile(
-          leading: const Icon(Icons.payments_outlined),
-          title: Text(tr('cash')),
-          selected: true,
-          trailing: const Icon(Icons.check_circle_outline),
-        ),
-        ListTile(
-            enabled: false,
-            leading: const Icon(Icons.wallet_outlined),
-            title: Text(tr('credit')),
-            subtitle: Text(tr('unavailable'))),
-      ])),
+      DemoPayment(widget.loc),
     ]);
     // Keep one form and one scroll position for the whole order, even when
     // the summary fits alongside the recipient details in a desktop window.
@@ -158,7 +140,7 @@ class _OrderReviewState extends State<OrderReview> {
                             child: FilledButton(
                                 onPressed: complete,
                                 child: Text(
-                                    "${tr('complete')} · ${DemoBasket.amount(basket.total)}",
+                                    "${tr('finish_demo')} · ${DemoBasket.amount(basket.total)}",
                                     textAlign: TextAlign.center))),
                       ])),
                 )),

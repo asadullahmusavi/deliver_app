@@ -13,7 +13,7 @@ flutter test
 flutter run
 ```
 
-With no API_BASE_URL the app opens a prefilled demo login (test / test123). Demo access lasts only for the current session. It never creates an API token or contacts the login server. Try MSR-2612-4710. Shipments, branches and quotes use samples. Masar AI can connect to a Cloudflare Worker. New Shipment opens an interactive map. Choose a destination by name, paste coordinates or tap the map. Compare carriers, add orders and use sample recipient data to review. The simulated phone step accepts four digits, sends no SMS and never authenticates a live session. Recipient payment on delivery and donations are previews only. No account, tracking record, charge or shipment is created. Opening the route planner loads OpenStreetMap tiles and sends coordinates to the public OSRM router. Use sample locations for testing.
+With no API_BASE_URL the app opens a prefilled demo login (test / test123). Demo access lasts only for the current session. It never creates an API token or contacts the login server. Try MSR-2612-4710. Shipments, branches and quotes use samples. Masar AI can connect to a Cloudflare Worker. New Shipment opens an interactive map. Choose a destination by name, paste coordinates or tap the map. Compare carriers, add orders and use sample recipient data to review. Finish preview closes the review without asking for sender details or a verification code. Recipient payment on delivery and donations are previews only. No account, tracking record, charge or shipment is created. Opening the route planner loads OpenStreetMap tiles and sends coordinates to the public OSRM router. Use sample locations for testing.
 
 ### Check parcel tracking in Chrome
 
@@ -101,16 +101,16 @@ Authentication is scoped to the current session. A 401 closes the signed-in scre
 ### Review a shipment
 
 1. In New shipment, choose the pickup point and destination. The initial example pickup can be used to compare rates only.
-2. In Live rates, choose home delivery or a branch, set the number of parcels for one recipient, then select Compare rates and Review rate.
-3. Confirm both addresses and request a final price. The server controls available services, COD eligibility, the optional donation and the total in OMR. The goods amount is per parcel and stays separate from shipping.
-4. If Laravel has `MASAR_ACCEPT_BOOKING_REQUESTS=true`, the sender can explicitly submit a cash request for manual review. Open All shipments → Booking requests to recover past request IDs, refresh status and create a missing cash reference after leaving checkout. A cash collection reference can be requested separately and its status refreshed. A pending request does not dispatch a driver, issue a tracking number or confirm payment. Retry on the same screen after a connection failure to reuse the request ID.
+2. In Live rates, choose home delivery or a branch, set the number of parcels for one recipient, then select Compare rates and Select rate. To include another recipient, add an order and select a live rate for it.
+3. Select Review & confirm. Check the addresses from the map and request a final price for all parcels with a single pickup fee. The server controls available services, COD eligibility, the optional donation and the total in OMR. The goods amount is per parcel and stays separate from shipping.
+4. If Laravel has `MASAR_ACCEPT_BOOKING_REQUESTS=true`, enter each recipient’s name, phone and contents and submit a cash request. Laravel uses the signed-in account for the sender, even without a phone number. The receipt is the ID in `masar_booking_requests`. Staff approval creates one `sender_shipments` pickup and a `shipments` row per parcel. Open All shipments → Booking requests to recover past request IDs, refresh status and create a missing cash reference after leaving checkout. A cash collection reference can be requested separately and its status refreshed. A pending request does not dispatch a driver, issue a tracking number or confirm payment. Retry on the same screen after a connection failure to reuse the request ID.
 
-**Demo data** marks the sample carrier panel, example map pins, multi-recipient checkout, simulated payment, and charity total. The guide has its own temporary route. Explore sample shipments and View demo open separate lists that never affect account totals or live rate choices. The sample checkout cannot submit an application, booking or payment. Server errors stay visible with retry controls.
+**Demo data** marks the sample carrier panel, example map pins, preview checkout, and charity total. The guide has its own temporary route. Explore sample shipments and View demo open separate lists that never affect account totals or live rate choices. The sample checkout cannot submit an application, booking or payment. Server errors stay visible with retry controls.
 
 ### Optional configuration
 
 - Email registration uses `--dart-define=REGISTRATION_PATH=/register` when registration is enabled on the server.
-- Phone sign-in uses `--dart-define=MASAR_PHONE_LOGIN=true` only with an SMS provider configured in Laravel and verified phone bindings. Live phone sign-in requires a six-digit code. The four-digit simulation in sample checkout has no access to the account.
+- Phone sign-in uses `--dart-define=MASAR_PHONE_LOGIN=true` only with an SMS provider configured in Laravel and verified phone bindings. Live phone sign-in requires a six-digit code.
 - Add `--dart-define=MASAR_AI_URL=https://YOUR-WORKER.workers.dev` for direct voice and text chat, or set the Worker URL in Laravel and use `--dart-define=MASAR_API_CHAT=true` for the authenticated chat proxy. The direct Worker takes precedence. With neither option the live app requests drafts through Laravel.
 - Reward balances, referral bonuses and invite links come from the server. An unset policy can legitimately display zero points or a code without a share URL.
 

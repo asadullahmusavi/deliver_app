@@ -24,6 +24,7 @@ class _Client extends Fake implements ApiClient {
   bool enabled = true;
   String total = '3.500';
   String donation = '0.000';
+  List<String> shipping = ['1.500', '1.500'];
 
   @override
   Future<Map<String, dynamic>> postJson(String path, {Object? data}) async {
@@ -40,8 +41,8 @@ class _Client extends Fake implements ApiClient {
           'pickup_fee_omr': '0.500',
           'donation_omr': donation,
           'lines': [
-            for (var i = 0; i < 2; i++)
-              {'client_order_id': 'parcel-$i', 'shipping_omr': '1.500'},
+            for (final (i, amount) in shipping.indexed)
+              {'client_order_id': 'parcel-$i', 'shipping_omr': amount},
           ],
         },
       ApiEndpoints.shipments => {
@@ -91,13 +92,8 @@ CashCheckout _checkout(_Client client, {bool extras = false}) =>
         branch: 'Depot · Sur',
         count: 2);
 
-Future<void> _submit(CashCheckout model, [String sender = 'Sender']) =>
-    model.book(
-        sender: sender,
-        senderPhone: '90000000',
-        recipient: 'Recipient',
-        recipientPhone: '90000001',
-        contents: 'Books');
+Future<void> _submit(CashCheckout model, [String recipient = 'Recipient']) =>
+    model.bookStops([(name: recipient, phone: '90000001', contents: 'Books')]);
 
 void main() {
   test('Cash submission and collection retry the original requests', () async {
@@ -121,7 +117,8 @@ void main() {
     await _submit(model, 'Changed');
     expect(client.bodies[1], client.bodies[2]);
     expect(client.bodies.last['payment_method'], 'cash');
-    expect(client.bodies.last['sender']['name'], 'Sender');
+    expect(client.bodies.last.containsKey('sender'), isFalse);
+    expect(client.bodies.last['orders'][0]['recipient']['name'], 'Recipient');
     expect(
         client.bodies.last['orders'][1]['recipient']['phone'], '+96890000001');
     expect(model.batchId, _batch);
@@ -166,6 +163,55 @@ void main() {
       expect(client.calls, isNot(contains(ApiEndpoints.payments)));
     });
   }
+
+  test(
+      'A shared pickup saves every parcel with its own destination and recipient',
+      () async {
+    final client = _Client()
+      ..shipping = ['1.500', '1.500', '2.000']
+      ..total = '5.500';
+    final checkout =
+        CashCheckout.forStops(client, from: const LatLng(23.55, 58.41), stops: [
+      _checkout(client).stops.single,
+      const CheckoutStop(
+          rate: CarrierQuote('Courier B', 2.5, 6,
+              carrierId: 12, service: 'standard', codEnabled: true),
+          to: LatLng(23.61, 58.48),
+          count: 1,
+          branch: null),
+    ]);
+    await checkout.quoteStops('Muscat', [
+      (address: 'Sur', codAmount: null),
+      (address: 'Qurum', codAmount: '١٢٫٥'),
+    ]);
+    expect(checkout.price!.pickupFee, '0.500');
+    expect(checkout.price!.stops.last.shipping, '2.000');
+    expect(checkout.price!.total, '5.500');
+    expect(client.bodies.single['orders'][1].containsKey('recipient'), isFalse);
+    await checkout.bookStops([
+      (name: 'First', phone: '90000001', contents: 'Books'),
+      (name: 'Second', phone: '٩٠٠٠٠٠٠٢', contents: 'Cards'),
+    ]);
+    expect(client.calls, [ApiEndpoints.checkoutQuotes, ApiEndpoints.shipments]);
+    final orders = client.bodies.last['orders'] as List<dynamic>;
+    expect(orders, hasLength(3));
+    expect(orders.map((row) => row['carrier_id']), [14, 14, 12]);
+    expect(orders.map((row) => row['branch_id']), [5, 5, null]);
+    expect(orders.map((row) => row['recipient']['name']),
+        ['First', 'First', 'Second']);
+    expect(orders.map((row) => row['cod_amount_omr']), [null, null, '12.500']);
+    expect(orders.last['destination']['address'], 'Qurum');
+    expect(orders.last['recipient']['phone'], '+96890000002');
+    expect(client.bodies.last.containsKey('sender'), isFalse);
+    expect(checkout.batchId, _batch);
+  });
+
+  test('A single rate cannot change across identical parcels', () async {
+    final client = _Client()..shipping = ['1.400', '1.600'];
+    await expectLater(
+        _checkout(client).quote('Muscat', 'Sur'), throwsFormatException);
+    expect(client.calls, [ApiEndpoints.checkoutQuotes]);
+  });
 
   test('Unidentified carriers and inconsistent totals cannot be booked',
       () async {
@@ -250,7 +296,7 @@ void main() {
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(1), '٩٠٠٠٠٠٠١');
     await tester.enterText(fields.last, '۲٫۳۴۵۶');
-    final submit = find.textContaining(loc.tr('complete'));
+    final submit = find.textContaining(loc.tr('finish_demo'));
     await tester.tap(submit);
     await tester.pumpAndSettle();
     expect(find.text(loc.tr('invalid_amount')), findsOneWidget);
@@ -259,21 +305,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(basket.current.phone, '90000001');
     expect(basket.current.collection, '2.5');
-    await tester.tap(find.text(loc.tr('phone_signup')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('sender')), 'سليم');
-    await tester.enterText(find.byKey(const ValueKey('phone')), '۹۰۰۰۰۰۰۲');
-    await tester.tap(find.text(loc.tr('demo_code')));
-    await tester.pumpAndSettle();
-    expect(find.text('+968 90000002'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).last, '١٢٣٤');
-    await tester.tap(find.text(loc.tr('confirm')));
-    await tester.pumpAndSettle();
-    expect(
-        find.descendant(
-            of: find.byType(Dialog), matching: find.text(loc.tr('cash'))),
-        findsOneWidget);
-    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.byType(Dialog), findsNothing);
   });
 
   testWidgets('Optional fees are off until selected and equal the review',
@@ -312,8 +344,6 @@ void main() {
     expect(find.text('2 × 5.300 OMR'), findsOneWidget);
     expect(find.text('3.625 OMR'), findsOneWidget);
     for (final entry in {
-      'checkout_sender': 'سالم',
-      'checkout_sender_phone': '۹۰۰۰۰۰۰۰',
       'detail_recipient': 'سعيد',
       'checkout_recipient_phone': '٩٠٠٠٠٠٠١',
       'detail_contents': 'كتب',
@@ -328,7 +358,7 @@ void main() {
     await tester.tap(submit);
     await tester.pumpAndSettle();
     final payload = client.bodies.last;
-    expect(payload['sender']['phone'], '+96890000000');
+    expect(payload.containsKey('sender'), isFalse);
     expect(payload['orders'][0]['recipient']['phone'], '+96890000001');
     expect(payload['orders'][0]['cod_amount_omr'], '5.300');
   });
@@ -370,8 +400,9 @@ void main() {
         expect(find.byType(TextFormField), findsNothing);
         return;
       }
-      await fill('checkout_sender', 'Sender');
-      await fill('checkout_sender_phone', '90000000');
+      expect(find.byKey(const ValueKey('checkout_sender')), findsNothing);
+      expect(find.byKey(const ValueKey('checkout_sender_phone')), findsNothing);
+      expect(find.text(loc.tr('checkout_account')), findsOneWidget);
       await fill('detail_recipient', 'Recipient');
       await fill('checkout_recipient_phone', '90000001');
       await fill('detail_contents', 'Books');

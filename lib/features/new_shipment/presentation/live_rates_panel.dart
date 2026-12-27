@@ -23,6 +23,9 @@ class LiveRatesPanel extends StatefulWidget {
     required this.branches,
     required this.retryBranches,
     this.choosePickup,
+    this.selection,
+    this.onSelect,
+    this.onInvalidate,
     super.key,
   });
 
@@ -36,6 +39,11 @@ class LiveRatesPanel extends StatefulWidget {
   /// The default Bawshar pin is fine for comparisons, never for booking.
   final VoidCallback? choosePickup;
 
+  /// When embedded in a multi-stop review, pass the selection to the planner.
+  final CheckoutStop? selection;
+  final void Function(CarrierQuote rate, String? branch, int count)? onSelect;
+  final VoidCallback? onInvalidate;
+
   @override
   State<LiveRatesPanel> createState() => _LiveRatesPanelState();
 }
@@ -43,6 +51,15 @@ class LiveRatesPanel extends StatefulWidget {
 class _LiveRatesPanelState extends State<LiveRatesPanel> {
   late final model =
       NewShipmentController(widget.client, from: widget.from, to: widget.to);
+
+  @override
+  void initState() {
+    super.initState();
+    // Reopening a stop must show the same branch and count as the footer.
+    if (widget.selection case final stop?) {
+      model.change(count: stop.count, pickup: stop.branch);
+    }
+  }
 
   @override
   void dispose() {
@@ -62,7 +79,8 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
             color: PortalStyle.mist, borderRadius: BorderRadius.circular(18)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             const Icon(Icons.local_shipping_outlined,
                 color: PortalStyle.blue, size: 20),
@@ -95,8 +113,8 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
               ],
               onChanged: model.busy
                   ? null
-                  : (value) => model.change(
-                      count: model.orders, pickup: value == '' ? null : value),
+                  : (value) =>
+                      _change(model.orders, value == '' ? null : value),
             ),
           Row(children: [
             Expanded(child: Text(tr('quote_parcels'))),
@@ -108,12 +126,12 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
           if (sameStop)
             Text(tr('same_points'))
           else if (model.failed)
-            _retry(model.compare)
+            _retry(_compare)
           else
             FilledButton(
               onPressed: model.busy || branches.busy || branches.failed
                   ? null
-                  : model.compare,
+                  : _compare,
               child: Text(tr(model.busy ? 'loading' : 'compare')),
             ),
           if (model.data case final quotes?) ...[
@@ -144,6 +162,18 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
     );
   }
 
+  void _change(int count, String? branch) {
+    if (model.busy || (model.orders == count && model.branch == branch)) return;
+    widget.onInvalidate?.call();
+    model.change(count: count, pickup: branch);
+  }
+
+  Future<void> _compare() async {
+    if (model.busy) return;
+    widget.onInvalidate?.call();
+    await model.compare();
+  }
+
   Widget _step(int delta, String label) {
     final count = model.orders + delta;
     return IconButton(
@@ -151,7 +181,7 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
         onPressed:
             model.busy || count < 1 || count > NewShipmentController.maxOrders
                 ? null
-                : () => model.change(count: count, pickup: model.branch),
+                : () => _change(count, model.branch),
         icon: Icon(delta < 0
             ? Icons.remove_circle_outline
             : Icons.add_circle_outline));
@@ -169,6 +199,10 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
       quote.canCheckout(pickup: model.branch != null);
 
   void _checkout(CarrierQuote quote) {
+    if (widget.onSelect case final onSelect?) {
+      onSelect(quote, model.branch, model.orders);
+      return;
+    }
     final checkout = CashCheckout(
       widget.client,
       rate: quote,
@@ -187,7 +221,14 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
 
   Widget _quote(CarrierQuote quote) {
     final loc = widget.loc;
+    final selected = widget.selection?.rate == quote;
     return Card(
+      color: selected ? const Color(0xFFF1F6FF) : null,
+      shape: selected
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: PortalStyle.blue))
+          : null,
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -208,10 +249,14 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
                 AppFormatters.formatOmr(quote.priceOmr,
                     localeCode: loc.locale.languageCode),
                 style: const TextStyle(fontWeight: FontWeight.w800)),
-            if (_canCheckout(quote) && widget.choosePickup == null)
+            if (selected)
+              const Icon(Icons.check_circle, color: PortalStyle.blue)
+            else if (_canCheckout(quote) && widget.choosePickup == null)
               TextButton(
                 onPressed: model.busy ? null : () => _checkout(quote),
-                child: Text(loc.tr('checkout_select')),
+                child: Text(loc.tr(widget.onSelect == null
+                    ? 'checkout_select'
+                    : 'select_rate')),
               ),
           ],
         ),

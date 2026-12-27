@@ -1,6 +1,7 @@
 import 'package:delivery_portal/core/localization/app_locale_controller.dart';
 import 'package:delivery_portal/core/network/api_client.dart';
 import 'package:delivery_portal/core/network/api_endpoints.dart';
+import 'package:delivery_portal/core/network/live_scope.dart';
 import 'package:delivery_portal/core/theme/app_theme.dart';
 import 'package:delivery_portal/features/branches/data/branches_repository_impl.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/carrier_panel.dart';
@@ -20,14 +21,28 @@ import 'package:latlong2/latlong.dart';
 
 class _History extends Fake implements ShipmentsRepository {}
 
+const _quoteId = '88888888-4444-4444-8888-aaaaaaaaaaaa';
+const _batchId = '88888888-4444-4444-8888-bbbbbbbbbbbb';
+
 class _Api extends Fake implements ApiClient {
   final requests = <Map<String, dynamic>>[];
+  final posts = <String>[];
   bool fail = false;
   List<dynamic> rows = [];
 
   @override
   Future<Map<String, dynamic>> getJson(String path,
       {Map<String, dynamic>? queryParameters}) async {
+    if (path == ApiEndpoints.announcements) return {'items': []};
+    if (path == ApiEndpoints.rewards) {
+      return {
+        'points': 0,
+        'free_shipments': 0,
+        'points_per_shipment': 10,
+        'free_shipment_threshold': 100,
+        'referral_bonus': 30,
+      };
+    }
     expect(path, ApiEndpoints.branches);
     return {
       'branches': [
@@ -38,10 +53,31 @@ class _Api extends Fake implements ApiClient {
 
   @override
   Future<Map<String, dynamic>> postJson(String path, {Object? data}) async {
-    expect(path, ApiEndpoints.quotes);
+    posts.add(path);
     requests.add(data! as Map<String, dynamic>);
     if (fail) throw const FormatException();
-    return {'quotes': rows};
+    return switch (path) {
+      ApiEndpoints.quotes => {'quotes': rows},
+      ApiEndpoints.checkoutQuotes => {
+          'booking_enabled': true,
+          'quote_id': _quoteId,
+          'currency': 'OMR',
+          'expires_in': 600,
+          'total_omr': '3.600',
+          'pickup_fee_omr': '0.500',
+          'donation_omr': '0.000',
+          'lines': [
+            {'client_order_id': 'parcel-0', 'shipping_omr': '3.100'},
+          ],
+        },
+      ApiEndpoints.shipments => {
+          'batch_id': _batchId,
+          'total_omr': '3.600',
+          'status': 'pending_review',
+          'payment_status': 'pending',
+        },
+      _ => throw StateError('Unexpected POST $path'),
+    };
   }
 }
 
@@ -58,8 +94,7 @@ void main() {
         },
       ];
     final rates = NewShipmentController(api,
-        from: const LatLng(23.613, 58.484),
-        to: const LatLng(22.933, 57.533));
+        from: const LatLng(23.613, 58.484), to: const LatLng(22.933, 57.533));
     addTearDown(rates.dispose);
     rates.change(count: 3, pickup: 'Depot · Sur');
     rates.sort(true);
@@ -76,6 +111,120 @@ void main() {
     rates.change(count: 1, pickup: null);
     expect(rates.branch, isNull);
     expect(rates.data, isNull);
+  });
+
+  testWidgets('Signed-in map review books the selected live rate without OTP',
+      (tester) async {
+    final api = _Api()
+      ..rows = [
+        {
+          'carrier': 'Courier B',
+          'carrier_id': 9,
+          'service': 'standard',
+          'price_omr': '3.100',
+          'eta_hours': 16,
+        },
+      ];
+    final loc = AppLocaleController();
+    addTearDown(loc.dispose);
+    await tester.runAsync(() => loc.load(const Locale('en')));
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 840);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(LiveScope(
+      client: api,
+      child: MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: NewShipmentScreen(
+            loc: loc,
+            client: api,
+            branches: BranchesRepositoryImpl(api, demo: false),
+            shipments: _History(),
+            openBranches: () {},
+            openAi: () {},
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    Future<void> press(String key) async {
+      final button = find.text(loc.tr(key));
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    OmanRouteMap map() =>
+        tester.widget<OmanRouteMap>(find.byType(OmanRouteMap));
+    map().onFromChanged!(const LatLng(23.613, 58.484));
+    await tester.pumpAndSettle();
+    map().onToChanged!(const LatLng(22.933, 57.533));
+    await tester.pumpAndSettle();
+    await press('compare');
+    await press('select_rate');
+    expect(find.text(loc.tr('review_confirm')), findsOneWidget);
+    // Changing the delivery point must retire the old quote.
+    map().onToChanged!(const LatLng(22.935, 57.536));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.tr('review_confirm')), findsNothing);
+    await press('compare');
+    await press('select_rate');
+    await press('review_confirm');
+    expect(find.byType(OrderReview), findsNothing);
+    expect(find.textContaining('Courier B'), findsOneWidget);
+    expect(find.text(loc.tr('home_bawshar')), findsNothing);
+    expect(find.text(loc.tr('demo_tag')), findsNothing);
+    expect(find.text(loc.tr('simulation')), findsNothing);
+    await press('checkout_price');
+    expect(find.text('3.600 OMR'), findsOneWidget);
+    expect(find.byKey(const ValueKey('checkout_sender')), findsNothing);
+    expect(find.byKey(const ValueKey('checkout_sender_phone')), findsNothing);
+    for (final entry in {
+      'detail_recipient': 'Saeed',
+      'checkout_recipient_phone': '90000001',
+      'detail_contents': 'Books',
+    }.entries) {
+      final field = find.byKey(ValueKey(entry.key));
+      await tester.ensureVisible(field);
+      await tester.enterText(field, entry.value);
+      await tester.pump();
+    }
+    await press('checkout_submit');
+
+    expect(api.posts, [
+      ApiEndpoints.quotes,
+      ApiEndpoints.quotes,
+      ApiEndpoints.checkoutQuotes,
+      ApiEndpoints.shipments,
+    ]);
+    final booking = api.requests.last;
+    expect(booking['quote_id'], _quoteId);
+    expect(booking['payment_method'], 'cash');
+    expect(api.requests.any((body) => body.containsKey('sender')), isFalse);
+    expect(booking['origin'], {
+      'address': '23.61300, 58.48400',
+      'latitude': 23.613,
+      'longitude': 58.484,
+    });
+    final parcel = (booking['orders'] as List<dynamic>).single;
+    expect(parcel['carrier_id'], 9);
+    expect(parcel['service'], 'standard');
+    expect(parcel['destination'], {
+      'address': '22.93500, 57.53600',
+      'latitude': 22.935,
+      'longitude': 57.536,
+    });
+    expect(parcel['recipient'], {'name': 'Saeed', 'phone': '+96890000001'});
+    expect(parcel['contents'], 'Books');
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text(loc.tr('checkout_pending')), findsOneWidget);
+    expect(find.text(_batchId), findsOneWidget);
+    await press('close');
+    expect(find.text(loc.tr('review_confirm')), findsNothing);
+    expect(map().hasDestination, isFalse);
   });
 
   for (final language in ['en', 'ar']) {
@@ -123,7 +272,9 @@ void main() {
       }
 
       Future<void> choose(LatLng point) async {
-        tester.widget<OmanRouteMap>(find.byType(OmanRouteMap)).onToChanged!(point);
+        tester
+            .widget<OmanRouteMap>(find.byType(OmanRouteMap))
+            .onToChanged!(point);
         await tester.pumpAndSettle();
       }
 
@@ -170,7 +321,8 @@ void main() {
       // A price can be compared from the example pin, never submitted.
       expect(find.text(loc.tr('choose_live_pickup')), findsOneWidget);
       expect(find.text(loc.tr('checkout_select')), findsNothing);
-      tester.widget<OmanRouteMap>(find.byType(OmanRouteMap))
+      tester
+          .widget<OmanRouteMap>(find.byType(OmanRouteMap))
           .onFromChanged!(const LatLng(23.556, 58.405));
       await tester.pumpAndSettle();
       expect(find.text(loc.tr('checkout_select')), findsOneWidget);

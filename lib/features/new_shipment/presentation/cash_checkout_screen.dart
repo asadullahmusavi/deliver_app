@@ -27,7 +27,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   final _fields = <String, String>{};
   bool _busy = false;
   bool _donate = false;
-  bool _cod = false;
+  final _cod = <int>{};
   String? _error;
   CashCheckout get checkout => widget.checkout;
   String tr(String key) => widget.loc.tr(key);
@@ -45,7 +45,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
       _error = switch (e.statusCode) {
         409 when checkout.batchId == null => 'checkout_changed',
         409 => 'booking_changed',
-        403 when _cod => 'checkout_cod_forbidden',
+        403 when _cod.isNotEmpty => 'checkout_cod_forbidden',
         422 => 'checkout_invalid',
         503 => 'checkout_unavailable',
         _ => 'checkout_retry',
@@ -57,27 +57,48 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     }
   }
 
-  Future<void> _quote() => checkout.quote(
+  // Each stop keeps its own editable fields across quote changes.
+  String _key(String label, int i) => i == 0 ? label : '$label-$i';
+
+  @override
+  void initState() {
+    super.initState();
+    _fields['pickup_address'] = checkout.pickup;
+    for (final (i, stop) in checkout.stops.indexed) {
+      _fields[_key('checkout_destination', i)] = stop.address;
+    }
+  }
+
+  Future<void> _quote() => checkout.quoteStops(
         _fields['pickup_address']!,
-        _fields['checkout_destination']!,
+        [
+          for (var i = 0; i < checkout.stops.length; i++)
+            (
+              address: _fields[_key('checkout_destination', i)]!,
+              codAmount:
+                  _cod.contains(i) ? _fields[_key('checkout_goods', i)]! : null,
+            )
+        ],
         donate: _donate,
-        codAmount: _cod ? _fields['checkout_goods']! : null,
       );
 
-  Future<void> _book() => checkout.book(
-        sender: _fields['checkout_sender']!,
-        senderPhone: _fields['checkout_sender_phone']!,
-        recipient: _fields['detail_recipient']!,
-        recipientPhone: _fields['checkout_recipient_phone']!,
-        contents: _fields['detail_contents']!,
-      );
+  Future<void> _book() => checkout.bookStops([
+        for (var i = 0; i < checkout.stops.length; i++)
+          (
+            name: _fields[_key('detail_recipient', i)]!,
+            phone: _fields[_key('checkout_recipient_phone', i)]!,
+            contents: _fields[_key('detail_contents', i)]!,
+          ),
+      ]);
 
-  Widget _field(String label, {int limit = 64, bool phone = false}) {
+  Widget _field(String label,
+      {int index = 0, int limit = 64, bool phone = false}) {
+    final key = _key(label, index);
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: TextFormField(
-        key: ValueKey(label),
-        initialValue: _fields[label],
+        key: ValueKey(key),
+        initialValue: _fields[key],
         enabled: !_busy && !checkout.submitted,
         keyboardType: phone ? TextInputType.phone : TextInputType.text,
         textDirection: phone ? TextDirection.ltr : null,
@@ -93,7 +114,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
           if (value == null || value.trim().isEmpty) return tr('required');
           return phone && value.length != 8 ? tr('eight_digits') : null;
         },
-        onChanged: (value) => _fields[label] = value,
+        onChanged: (value) => _fields[key] = value,
       ),
     );
   }
@@ -121,8 +142,28 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
         ),
       );
 
+  Widget _stopHeader(int i) {
+    final stop = checkout.stops[i];
+    final rate = stop.rate;
+    return Padding(
+      padding: const EdgeInsets.only(top: 16, bottom: 4),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(
+          [
+            if (checkout.stops.length > 1) "${tr('order_prefix')} ${i + 1}",
+            rate.carrier,
+            tr('quote_${rate.service}')
+          ].join(' · '),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        Text(
+            "${stop.branch ?? tr('home_delivery')} · ${tr('quote_parcels')} ${stop.count}"),
+      ]),
+    );
+  }
+
   List<Widget> _options() => [
-        if (checkout.rate.donationOmr case final donation?)
+        if (checkout.donationOmr case final donation?)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _donate,
@@ -131,32 +172,43 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             title: Text("${tr('checkout_donation')} · $donation OMR"),
             subtitle: Text(tr('checkout_donation_hint')),
           ),
-        if (checkout.rate.codEnabled)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _cod,
-            onChanged: _busy ? null : (value) => setState(() => _cod = value),
-            title: Text(tr('cod')),
-            subtitle: Text(tr('checkout_goods_help')),
-          ),
-        if (_cod)
-          TextFormField(
-            key: const ValueKey('checkout_goods'),
-            enabled: !_busy,
-            initialValue: _fields['checkout_goods'],
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            textDirection: TextDirection.ltr,
-            decoration: InputDecoration(
-              labelText: tr('checkout_goods'),
-              suffixText: 'OMR',
-              errorMaxLines: 3,
+        for (final (i, stop) in checkout.stops.indexed) ...[
+          const Divider(height: 20),
+          _stopHeader(i),
+          _field('checkout_destination', index: i, limit: 255),
+          Text(NewShipmentController.coordinates(stop.to),
+              textDirection: TextDirection.ltr),
+          if (stop.rate.codEnabled)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _cod.contains(i),
+              onChanged: _busy
+                  ? null
+                  : (value) =>
+                      setState(() => value ? _cod.add(i) : _cod.remove(i)),
+              title: Text(tr('cod')),
+              subtitle: Text(tr('checkout_goods_help')),
             ),
-            validator: (value) =>
-                CashCheckout.normalizeGoods(value ?? '') == null
-                    ? tr('checkout_cod_invalid')
-                    : null,
-            onChanged: (value) => _fields['checkout_goods'] = value,
-          ),
+          if (_cod.contains(i))
+            TextFormField(
+              key: ValueKey(_key('checkout_goods', i)),
+              enabled: !_busy,
+              initialValue: _fields[_key('checkout_goods', i)],
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              textDirection: TextDirection.ltr,
+              decoration: InputDecoration(
+                labelText: tr('checkout_goods'),
+                suffixText: 'OMR',
+                errorMaxLines: 3,
+              ),
+              validator: (value) =>
+                  CashCheckout.normalizeGoods(value ?? '') == null
+                      ? tr('checkout_cod_invalid')
+                      : null,
+              onChanged: (value) => _fields[_key('checkout_goods', i)] = value,
+            ),
+        ],
       ];
 
   Widget _summary(CheckoutPrice price) => Card(
@@ -166,21 +218,24 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
           child: Column(
             children: [
               _line(tr('pickup_address'), _fields['pickup_address']!),
-              _line(
-                  tr('checkout_destination'), _fields['checkout_destination']!),
+              for (final (i, stop) in checkout.stops.indexed) ...[
+                const Divider(),
+                _stopHeader(i),
+                _line(tr('checkout_destination'),
+                    _fields[_key('checkout_destination', i)]!),
+                _line(tr('shipping'),
+                    '${stop.count} × ${price.stops[i].shipping} OMR'),
+                if (price.stops[i].goods case final goods?) ...[
+                  _line(tr('checkout_goods'), '${stop.count} × $goods OMR'),
+                  Text(tr('checkout_goods_help')),
+                ],
+              ],
               const Divider(),
-              _line(
-                  tr('shipping'), '${checkout.count} × ${price.perParcel} OMR'),
               _line(tr('pickup_fee'), '${price.pickupFee} OMR'),
               if (price.donation case final donation?)
                 _line(tr('checkout_donation'), '$donation OMR'),
               const Divider(),
               _line(tr('total'), '${price.total} OMR'),
-              if (price.goodsPerParcel case final goods?) ...[
-                const Divider(),
-                _line(tr('checkout_goods'), '${checkout.count} × $goods OMR'),
-                Text(tr('checkout_goods_help')),
-              ],
             ],
           ),
         ),
@@ -205,11 +260,18 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
               ? 'checkout_disabled'
               : 'checkout_precision'))
         else ...[
-          _field('checkout_sender'),
-          _field('checkout_sender_phone', phone: true),
-          _field('detail_recipient'),
-          _field('checkout_recipient_phone', phone: true),
-          _field('detail_contents', limit: 500),
+          Text(tr('checkout_account')),
+          for (var i = 0; i < checkout.stops.length; i++) ...[
+            if (checkout.stops.length > 1)
+              Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Text(
+                      "${tr('order_prefix')} ${i + 1} · ${_fields[_key('checkout_destination', i)]}",
+                      style: Theme.of(context).textTheme.titleMedium)),
+            _field('detail_recipient', index: i),
+            _field('checkout_recipient_phone', index: i, phone: true),
+            _field('detail_contents', index: i, limit: 500),
+          ],
           const SizedBox(height: 16),
           Text(tr('checkout_terms')),
           const SizedBox(height: 12),
@@ -263,7 +325,6 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final rate = checkout.rate;
     final price = checkout.price;
     final coordinates = NewShipmentController.coordinates;
     return PopScope(
@@ -284,26 +345,13 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        '${rate.carrier} · ${tr('quote_${rate.service}')}',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      Text(checkout.branch ?? tr('home_delivery')),
-                      _line(tr('quote_parcels'), '${checkout.count}'),
                       if (price == null) ...[
                         Text(tr('checkout_route')),
                         _field('pickup_address', limit: 255),
-                        Text(
-                          coordinates(checkout.from),
-                          textDirection: TextDirection.ltr,
-                        ),
-                        _field('checkout_destination', limit: 255),
-                        Text(
-                          coordinates(checkout.to),
-                          textDirection: TextDirection.ltr,
-                        ),
-                        const SizedBox(height: 16),
+                        Text(coordinates(checkout.from),
+                            textDirection: TextDirection.ltr),
                         ..._options(),
+                        const SizedBox(height: 16),
                         _button('checkout_price', _quote),
                       ] else ...[
                         _summary(price),
