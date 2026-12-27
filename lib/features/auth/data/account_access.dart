@@ -1,3 +1,4 @@
+import '../../../core/config/env.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
@@ -18,11 +19,12 @@ class AccountAccess {
       return (
         registration: data['registration'] == true,
         recovery: data['recovery'] == true,
-        sms: data['sms'] != false,
+        sms: AppEnv.hosted ? data['sms'] == true : data['sms'] != false,
       );
     } on AppException catch (error) {
-      // Older servers predate the capability endpoint. Keep their configured
-      // signup route working without advertising password recovery.
+      // A missing hosted route cannot confirm signup or SMS support. Keep
+      // the legacy fallback only for explicitly configured older servers.
+      if (AppEnv.hosted) rethrow;
       if (error.statusCode == 404 || error.statusCode == 405) {
         return (registration: true, recovery: false, sms: true);
       }
