@@ -52,6 +52,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      await press('shipment_tools');
       await press('guide_start');
       expect(find.text(tr('tour_location_title')), findsOneWidget);
       await press('guide_next');

@@ -32,6 +32,8 @@ class LiveRatesPanel extends StatefulWidget {
     required this.branches,
     required this.retryBranches,
     this.choosePickup,
+    this.initialCount = 1,
+    this.onCountChanged,
     this.selection,
     this.onSelect,
     this.onInvalidate,
@@ -49,6 +51,10 @@ class LiveRatesPanel extends StatefulWidget {
   /// The default Bawshar pin is fine for comparisons, never for booking.
   final VoidCallback? choosePickup;
 
+  /// Parcel counts belong to the draft even before a courier is selected.
+  final int initialCount;
+  final ValueChanged<int>? onCountChanged;
+
   /// When embedded in a multi-stop review, pass the selection to the planner.
   final RateSelection? selection;
   final ValueChanged<RateSelection>? onSelect;
@@ -62,6 +68,7 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
   late final model =
       NewShipmentController(widget.client, from: widget.from, to: widget.to);
   final _resultTarget = GlobalKey();
+  bool _choiceChanged = false;
   bool get _automatic => widget.onSelect != null && widget.choosePickup == null;
 
   @override
@@ -71,8 +78,38 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
       model.change(count: selection.stop.count, pickup: selection.stop.branch);
       model.data = List.of(selection.options);
       model.sort(selection.fastest);
-    } else if (_automatic) {
-      model.scheduleComparison();
+    } else {
+      model.change(count: widget.initialCount, pickup: null);
+      if (_automatic) model.scheduleComparison();
+    }
+    model.addListener(_reconcileSelection);
+  }
+
+  // Successful refreshes replace the quote objects. Keep the customer's
+  // choice only if the same bookable service still has the same terms.
+  void _reconcileSelection() {
+    final old = widget.selection?.stop.rate;
+    final quotes = model.data;
+    if (!_automatic || old == null || quotes == null || quotes.contains(old)) {
+      return;
+    }
+    final fresh = quotes
+        .where((rate) =>
+            _canCheckout(rate) &&
+            rate.carrierId == old.carrierId &&
+            rate.service == old.service &&
+            rate.branchId == old.branchId)
+        .singleOrNull;
+    if (fresh != null &&
+        fresh.priceBaisa == old.priceBaisa &&
+        fresh.pickupBaisa == old.pickupBaisa &&
+        fresh.hours == old.hours &&
+        fresh.codEnabled == old.codEnabled &&
+        fresh.donationOmr == old.donationOmr) {
+      _checkout(fresh);
+    } else {
+      _choiceChanged = true;
+      widget.onInvalidate?.call();
     }
   }
 
@@ -148,17 +185,13 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
             if (_automatic && !sameStop)
               IconButton(
                 tooltip: tr('refresh_rates'),
-                onPressed: model.busy || model.scheduled ? null : _compare,
+                onPressed: model.busy || model.scheduled ? null : model.compare,
                 icon: const Icon(Icons.refresh_rounded, size: 21),
               ),
           ]),
           const SizedBox(height: 10),
           if (needsPickup)
-            FilledButton.icon(
-              onPressed: widget.choosePickup,
-              icon: const Icon(Icons.pin_drop_outlined, size: 20),
-              label: Text(tr('rates_pickup')),
-            )
+            Text(tr('rates_pickup'))
           else if (sameStop)
             Text(tr('same_points'), key: _resultTarget)
           else ...[
@@ -190,12 +223,15 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
                   semanticsLabel: tr('loading_rates'),
                   borderRadius: BorderRadius.circular(8))
             else if (model.failed)
-              _retry(_compare, key: _resultTarget)
-            else ...[
-              if (!_automatic)
-                FilledButton(onPressed: _compare, child: Text(tr('compare'))),
-              if (model.data case final quotes?) ..._results(quotes),
-            ],
+              _retry(model.compare,
+                  key: model.data == null ? _resultTarget : null,
+                  message: model.data == null
+                      ? 'request_failed'
+                      : 'rates_refresh_failed')
+            else if (!_automatic)
+              FilledButton(
+                  onPressed: model.compare, child: Text(tr('compare'))),
+            if (model.data case final quotes?) ..._results(quotes),
           ],
         ]),
       ),
@@ -263,7 +299,16 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
                         fontSize: 13),
                     label: Text(tr(fastest ? 'fastest' : 'cheapest')),
                     selected: model.fastest == fastest,
-                    onSelected: (_) => model.sort(fastest),
+                    onSelected: (_) {
+                      model.sort(fastest);
+                      if (widget.selection case final choice?) {
+                        widget.onSelect?.call((
+                          stop: choice.stop,
+                          options: choice.options,
+                          fastest: fastest,
+                        ));
+                      }
+                    },
                   ),
               ]),
         if (hasRates && widget.choosePickup != null)
@@ -273,7 +318,9 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
             label: Text(tr('choose_live_pickup')),
           ),
         if (!hasRates)
-          Text(tr('preview_only'), style: const TextStyle(fontSize: 12)),
+          Text(tr('preview_only'), style: const TextStyle(fontSize: 12))
+        else if (_choiceChanged && widget.selection == null)
+          Semantics(liveRegion: true, child: Text(tr('rates_choice_changed'))),
         RateOptions(
           loc: widget.loc,
           quotes: quotes,
@@ -288,14 +335,11 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
 
   void _change(int count, String? branch) {
     if (model.orders == count && model.branch == branch) return;
+    _choiceChanged = false;
+    if (model.orders != count) widget.onCountChanged?.call(count);
     widget.onInvalidate?.call();
     model.change(count: count, pickup: branch);
     if (_automatic) model.scheduleComparison();
-  }
-
-  void _compare() {
-    widget.onInvalidate?.call();
-    model.compare();
   }
 
   Widget _step(int delta) {
@@ -311,8 +355,12 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
     );
   }
 
-  Widget _retry(VoidCallback retry, {Key? key}) => Column(key: key, children: [
-        Text(widget.loc.tr('request_failed'), textAlign: TextAlign.center),
+  Widget _retry(VoidCallback retry,
+          {Key? key, String message = 'request_failed'}) =>
+      Column(key: key, children: [
+        Semantics(
+            liveRegion: true,
+            child: Text(widget.loc.tr(message), textAlign: TextAlign.center)),
         TextButton.icon(
             onPressed: retry,
             icon: const Icon(Icons.refresh),
@@ -332,26 +380,26 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
         widget.selection?.stop.rate == quote) {
       return;
     }
+    final stop = CheckoutStop(
+        rate: quote,
+        branch: model.branch,
+        count: model.orders,
+        to: widget.to,
+        address: widget.address);
     if (widget.onSelect case final onSelect?) {
+      _choiceChanged = false;
       onSelect((
-        stop: CheckoutStop(
-            rate: quote,
-            branch: model.branch,
-            count: model.orders,
-            to: widget.to,
-            address: widget.address),
+        stop: stop,
         options: List.unmodifiable(quotes),
         fastest: model.fastest,
       ));
       return;
     }
-    final checkout = CashCheckout(
+    final checkout = CashCheckout.forStops(
       widget.client,
-      rate: quote,
       from: widget.from,
-      to: widget.to,
-      branch: model.branch,
-      count: model.orders,
+      pickup: NewShipmentController.coordinates(widget.from),
+      stops: [stop],
     );
     Navigator.push<void>(
       context,

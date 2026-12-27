@@ -6,6 +6,7 @@ import 'package:delivery_portal/core/network/api_client.dart';
 import 'package:delivery_portal/core/network/api_endpoints.dart';
 import 'package:delivery_portal/features/new_shipment/data/cash_checkout.dart';
 import 'package:delivery_portal/features/new_shipment/domain/carrier_quote.dart';
+import 'package:delivery_portal/features/new_shipment/domain/checkout_draft.dart';
 import 'package:delivery_portal/features/new_shipment/domain/order_draft.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/cash_checkout_screen.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/order_review.dart';
@@ -124,14 +125,14 @@ CashCheckout _mapped(_Client client,
 }
 
 Future<AppLocaleController> _openReview(WidgetTester tester, CashCheckout model,
-    {String language = 'en'}) async {
+    {String language = 'en', List<RecipientDraft>? recipients}) async {
   final loc = AppLocaleController();
   addTearDown(loc.dispose);
   await tester.runAsync(() => loc.load(Locale(language)));
   await tester.pumpWidget(MaterialApp(
       home: Directionality(
           textDirection: loc.textDirection,
-          child: CashCheckoutScreen(loc, model))));
+          child: CashCheckoutScreen(loc, model, recipients: recipients))));
   return loc;
 }
 
@@ -410,7 +411,10 @@ void main() {
       final loc = await _openReview(tester, model);
       await _tap(tester, find.text(loc.tr('checkout_price')));
       expect(client.calls, isEmpty);
-      expect(find.byKey(const ValueKey('pickup_address')), findsOneWidget);
+      final pickupField = model.pickup.trim().isEmpty
+          ? 'pickup_address'
+          : 'pickup_address_details';
+      expect(find.byKey(ValueKey(pickupField)), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     }
   });
@@ -476,7 +480,9 @@ void main() {
     }
     await _enter(tester, 'detail_recipient', 'سالم');
     await _tap(tester, find.text(loc.tr('back_edit')));
-    await _enter(tester, 'checkout_destination', 'صور');
+    expect(find.byKey(const ValueKey('checkout_destination')), findsNothing);
+    expect(find.text('Sur'), findsOneWidget);
+    await _enter(tester, 'checkout_destination_details', 'مبنى ٥');
     final options = find.byType(SwitchListTile);
     await _tap(tester, options.first);
     await _tap(tester, options.last);
@@ -490,11 +496,31 @@ void main() {
         [ApiEndpoints.checkoutQuotes, ApiEndpoints.checkoutQuotes]);
     expect(client.bodies.last['donation'], isTrue);
     expect(client.bodies.last['orders'][0]['cod_amount_omr'], '5.300');
-    expect(client.bodies.last['orders'][0]['destination']['address'], 'صور');
+    expect(client.bodies.last['orders'][0]['destination']['address'],
+        'Sur, مبنى ٥');
     expect(find.text('3.625 OMR'), findsOneWidget);
     expect(find.text('سالم'), findsOneWidget);
     expect(find.text(loc.tr('checkout_submit')), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('A new rate cannot silently remove requested cash collection',
+      (tester) async {
+    final client = _Client();
+    final recipient = RecipientDraft()
+      ..cod = true
+      ..goods = '5.000';
+    final loc =
+        await _openReview(tester, _mapped(client), recipients: [recipient]);
+    await tester.pumpAndSettle();
+    expect(client.calls, isEmpty);
+    expect(find.text(loc.tr('checkout_cod_forbidden')), findsOneWidget);
+    await _tap(tester, find.text(loc.tr('checkout_price')));
+    expect(client.calls, isEmpty);
+    await _tap(tester, find.byType(SwitchListTile));
+    await _tap(tester, find.text(loc.tr('checkout_price')));
+    expect(client.bodies.single['orders'][0]['cod'], isFalse);
+    expect(recipient.goods, '5.000');
   });
 
   testWidgets('Optional fees are off until selected and equal the review',

@@ -10,13 +10,22 @@ import '../../../core/theme/portal_style.dart';
 import '../../shipments/presentation/booking_history_screen.dart';
 import '../data/cash_checkout.dart';
 import '../domain/booking_estimate.dart';
+import '../domain/checkout_draft.dart';
 import '../domain/checkout_input.dart';
 import 'booking_labels.dart';
+import 'checkout_action_bar.dart';
 import 'new_shipment_controller.dart';
 
 /// Separate route and form state keep the practice basket out of live requests.
 class CashCheckoutScreen extends StatefulWidget {
-  const CashCheckoutScreen(this.loc, this.checkout, {super.key});
+  const CashCheckoutScreen(this.loc, this.checkout,
+      {this.pickupDraft, this.recipients, this.onChangePoint, super.key});
+
+  final PickupDraft? pickupDraft;
+  final List<RecipientDraft>? recipients;
+
+  /// A null index edits pickup. Other indices select the corresponding stop.
+  final ValueChanged<int?>? onChangePoint;
 
   final AppLocaleController loc;
   final CashCheckout checkout;
@@ -29,10 +38,16 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   static const _addressLimit = 255;
   final _form = GlobalKey<FormState>();
   final _errorKey = GlobalKey();
-  final _fields = <String, String>{};
+  late final _pickup = widget.pickupDraft ?? PickupDraft();
+  late final _recipients = widget.recipients ??
+      List.generate(checkout.stops.length, (_) => RecipientDraft());
   bool _busy = false;
-  bool _donate = false;
-  final _cod = <int>{};
+  bool get _donate =>
+      _pickup.donationOmr != null &&
+      _pickup.donationOmr == checkout.donationOmr;
+  bool _cod(int i) => _recipients[i].cod;
+  bool get _unsupportedCod => checkout.stops.indexed
+      .any((entry) => _cod(entry.$1) && !entry.$2.rate.codEnabled);
   String? _error;
   CashCheckout get checkout => widget.checkout;
   String tr(String key) => widget.loc.tr(key);
@@ -66,7 +81,8 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
       _error = switch (e.statusCode) {
         409 when checkout.batchId == null => 'checkout_changed',
         409 => 'booking_changed',
-        403 when _cod.isNotEmpty => 'checkout_cod_forbidden',
+        403 when List.generate(_recipients.length, _cod).contains(true) =>
+          'checkout_cod_forbidden',
         422 => 'checkout_invalid',
         503 => 'checkout_unavailable',
         _ => retry,
@@ -92,70 +108,175 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   @override
   void initState() {
     super.initState();
-    _fields['pickup_address'] = checkout.pickup;
-    for (final (i, stop) in checkout.stops.indexed) {
-      _fields[_key('checkout_destination', i)] = stop.address;
+    if (checkout.submitted && checkout.batchId == null) {
+      _error = 'checkout_retry';
+      return;
     }
-    // Only the initial map selection may request a price automatically.
-    // Edits and retries require a fresh review before booking.
+    // Only auto-price a fully mapped route. Reopening an unfinished form
+    // must never submit a booking or skip invalid options.
     if (checkout.price == null &&
-        !checkout.submitted &&
         checkout.stops.isNotEmpty &&
-        _fields.values.every((address) =>
-            address.trim().isNotEmpty &&
-            address.runes.length <= _addressLimit)) {
+        !_unsupportedCod &&
+        _validAddress(_pickupAddress) &&
+        checkout.stops.indexed.every((entry) =>
+            _validAddress(_destination(entry.$1)) &&
+            (!_cod(entry.$1) ||
+                CashCheckout.normalizeGoods(_recipients[entry.$1].goods) !=
+                    null))) {
       _busy = true;
       unawaited(_request(_quote));
     }
   }
 
+  bool _validAddress(String address) =>
+      address.trim().isNotEmpty && address.runes.length <= _addressLimit;
+
+  // Only the map can change a pinned address. Unit and building information
+  // can supplement that pin, but never replace it with a different city.
+  String _address(String pin, String details) {
+    if (!_validAddress(pin)) {
+      return details.trim().isEmpty ? pin.trim() : details.trim();
+    }
+    return [pin.trim(), if (details.trim().isNotEmpty) details.trim()]
+        .join(', ');
+  }
+
+  String get _pickupAddress => _address(checkout.pickup, _pickup.details);
+  String _destination(int i) =>
+      _address(checkout.stops[i].address, _recipients[i].details);
+
   Future<void> _quote() => checkout.quoteStops(
-        _fields['pickup_address']!,
+        _pickupAddress,
         [
           for (var i = 0; i < checkout.stops.length; i++)
             (
-              address: _fields[_key('checkout_destination', i)]!,
-              codAmount:
-                  _cod.contains(i) ? _fields[_key('checkout_goods', i)]! : null,
+              address: _destination(i),
+              codAmount: _cod(i) ? _recipients[i].goods : null
             )
         ],
         donate: _donate,
       );
 
+  Future<void> _refreshPrice() async {
+    if (_busy || checkout.submitted) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _busy = true;
+      _error = null;
+      checkout.edit();
+    });
+    await _request(_quote);
+  }
+
   Future<void> _book() => checkout.bookStops([
-        for (var i = 0; i < checkout.stops.length; i++)
+        for (final recipient in _recipients)
           (
-            name: _fields[_key('detail_recipient', i)]!,
-            phone: _fields[_key('checkout_recipient_phone', i)]!,
-            contents: _fields[_key('detail_contents', i)]!,
+            name: recipient.name,
+            phone: recipient.phone,
+            contents: recipient.contents
           ),
       ]);
 
-  Widget _field(String label,
-      {int index = 0, int limit = 64, bool phone = false}) {
-    final key = _key(label, index);
+  Widget _location([int? index]) {
+    final pin = index == null ? checkout.pickup : checkout.stops[index].address;
+    final point = index == null ? checkout.from : checkout.stops[index].to;
+    final details =
+        index == null ? _pickup.details : _recipients[index].details;
+    final label = index == null ? 'pickup_address' : 'checkout_destination';
+    final mapped = _validAddress(pin);
+    final key = _key(label, index ?? 0);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (mapped) ...[
+        Text(tr(label), style: Theme.of(context).textTheme.labelLarge),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.location_on_outlined),
+          title: Text(pin),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(NewShipmentController.coordinates(point),
+                  textDirection: TextDirection.ltr),
+              if (widget.onChangePoint != null)
+                Text(tr('change_pin'),
+                    style: const TextStyle(
+                        color: PortalStyle.blue, fontWeight: FontWeight.w600)),
+            ],
+          ),
+          trailing: widget.onChangePoint == null
+              ? null
+              : const Icon(Icons.edit_location_alt_outlined),
+          enabled: !_busy,
+          onTap: widget.onChangePoint == null
+              ? null
+              : () {
+                  widget.onChangePoint!(index);
+                  Navigator.pop(context);
+                },
+        ),
+      ],
+      TextFormField(
+        key: ValueKey(mapped ? '${key}_details' : key),
+        enabled: !_busy,
+        initialValue: mapped
+            ? details
+            : details.isEmpty
+                ? pin
+                : details,
+        decoration: InputDecoration(
+          labelText: tr(mapped ? 'address_details' : label),
+          errorMaxLines: 2,
+        ),
+        validator: (value) {
+          if (!mapped && (value ?? '').trim().isEmpty) return tr('required');
+          return _validAddress(_address(mapped ? pin : '', value ?? ''))
+              ? null
+              : tr('checkout_invalid');
+        },
+        onChanged: (value) {
+          if (index == null) {
+            _pickup.details = value;
+          } else {
+            _recipients[index].details = value;
+          }
+        },
+      ),
+      if (!mapped)
+        Text(NewShipmentController.coordinates(point),
+            textDirection: TextDirection.ltr),
+    ]);
+  }
+
+  Widget _field(
+      String label, int index, String value, ValueChanged<String> change,
+      {int limit = 64, bool phone = false, bool last = false}) {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: TextFormField(
-        key: ValueKey(key),
-        initialValue: _fields[key],
+        key: ValueKey(_key(label, index)),
+        initialValue: value,
         enabled: !_busy && !checkout.submitted,
         keyboardType: phone ? TextInputType.phone : TextInputType.text,
         textDirection: phone ? TextDirection.ltr : null,
+        textInputAction: last ? TextInputAction.done : TextInputAction.next,
         decoration: InputDecoration(
           labelText: tr(label),
           prefixText: phone ? '+968 ' : null,
         ),
         inputFormatters: [
-          if (phone) FilteringTextInputFormatter.allow(CheckoutInput.digit),
-          LengthLimitingTextInputFormatter(phone ? 8 : limit),
+          if (phone)
+            CheckoutInput.phoneFormatter
+          else
+            LengthLimitingTextInputFormatter(limit),
         ],
         validator: (value) {
           if (value == null || value.trim().isEmpty) return tr('required');
-          if (value.runes.length > limit) return tr('checkout_invalid');
-          return phone && value.length != 8 ? tr('eight_digits') : null;
+          if (phone) {
+            return CheckoutInput.validPhone(value) ? null : tr('eight_digits');
+          }
+          return value.runes.length > limit ? tr('checkout_invalid') : null;
         },
-        onChanged: (value) => _fields[key] = value,
+        onChanged: change,
       ),
     );
   }
@@ -208,33 +329,34 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _donate,
-            onChanged:
-                _busy ? null : (value) => setState(() => _donate = value),
+            onChanged: _busy
+                ? null
+                : (value) => setState(
+                    () => _pickup.donationOmr = value ? donation : null),
             title: Text("${tr('checkout_donation')} · $donation OMR"),
             subtitle: Text(tr('checkout_donation_hint')),
           ),
         for (final (i, stop) in checkout.stops.indexed) ...[
           const Divider(height: 20),
           _stopHeader(i),
-          _field('checkout_destination', index: i, limit: _addressLimit),
-          Text(NewShipmentController.coordinates(stop.to),
-              textDirection: TextDirection.ltr),
-          if (stop.rate.codEnabled)
+          _location(i),
+          if (stop.rate.codEnabled || _cod(i))
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              value: _cod.contains(i),
+              value: _cod(i),
               onChanged: _busy
                   ? null
-                  : (value) =>
-                      setState(() => value ? _cod.add(i) : _cod.remove(i)),
+                  : (value) => setState(() => _recipients[i].cod = value),
               title: Text(tr('cod')),
-              subtitle: Text(tr('checkout_goods_help')),
+              subtitle: Text(tr(stop.rate.codEnabled
+                  ? 'checkout_goods_help'
+                  : 'checkout_cod_forbidden')),
             ),
-          if (_cod.contains(i))
+          if (_cod(i) && stop.rate.codEnabled)
             TextFormField(
               key: ValueKey(_key('checkout_goods', i)),
               enabled: !_busy,
-              initialValue: _fields[_key('checkout_goods', i)],
+              initialValue: _recipients[i].goods,
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
               textDirection: TextDirection.ltr,
@@ -247,7 +369,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                   CashCheckout.normalizeGoods(value ?? '') == null
                       ? tr('checkout_cod_invalid')
                       : null,
-              onChanged: (value) => _fields[_key('checkout_goods', i)] = value,
+              onChanged: (value) => _recipients[i].goods = value,
             ),
         ],
       ];
@@ -266,12 +388,11 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              _line(tr('pickup_address'), _fields['pickup_address']!),
+              _line(tr('pickup_address'), _pickupAddress),
               for (final (i, stop) in checkout.stops.indexed) ...[
                 const Divider(),
                 _stopHeader(i),
-                _line(tr('checkout_destination'),
-                    _fields[_key('checkout_destination', i)]!),
+                _line(tr('checkout_destination'), _destination(i)),
                 _line(tr('shipping'),
                     '${stop.count} × ${price.stops[i].shipping} OMR'),
                 if (price.stops[i].goods case final goods?) ...[
@@ -336,11 +457,16 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
               Padding(
                   padding: const EdgeInsets.only(top: 16),
                   child: Text(
-                      "${tr('order_prefix')} ${i + 1} · ${_fields[_key('checkout_destination', i)]}",
+                      "${tr('order_prefix')} ${i + 1} · ${_destination(i)}",
                       style: Theme.of(context).textTheme.titleMedium)),
-            _field('detail_recipient', index: i),
-            _field('checkout_recipient_phone', index: i, phone: true),
-            _field('detail_contents', index: i, limit: 500),
+            _field('detail_recipient', i, _recipients[i].name,
+                (v) => _recipients[i].name = v),
+            _field('checkout_recipient_phone', i, _recipients[i].phone,
+                (v) => _recipients[i].phone = v,
+                phone: true),
+            _field('detail_contents', i, _recipients[i].contents,
+                (v) => _recipients[i].contents = v,
+                limit: 500, last: i == checkout.stops.length - 1),
           ],
           const SizedBox(height: 16),
           Text(tr('checkout_terms')),
@@ -399,7 +525,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             ? 'retry'
             : 'checkout_submit';
     return FilledButton(
-      onPressed: _busy || price?.bookingEnabled == false
+      onPressed: _busy || _unsupportedCod || price?.bookingEnabled == false
           ? null
           : () => _run(price == null ? _quote : _book),
       style: FilledButton.styleFrom(
@@ -416,35 +542,24 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   @override
   Widget build(BuildContext context) {
     final price = checkout.price;
-    final coordinates = NewShipmentController.coordinates;
+    final insets = MediaQuery.viewInsetsOf(context);
     final action = _primaryAction(price);
-    final pinned = action != null &&
-        MediaQuery.sizeOf(context).height >= 360 &&
-        MediaQuery.viewInsetsOf(context).bottom == 0;
+    final compact = insets.bottom > 0 &&
+        MediaQuery.sizeOf(context).height - insets.bottom < 200;
     return PopScope(
-      // A pending price lookup can be left safely. Preserve in-flight bookings.
       canPop: !_busy || price == null,
       child: Scaffold(
-        appBar: AppBar(title: Text(tr('review'))),
+        appBar: compact ? null : AppBar(title: Text(tr('review'))),
         backgroundColor: PortalStyle.mist,
-        bottomNavigationBar: !pinned
+        bottomNavigationBar: action == null
             ? null
-            : Material(
-                color: Colors.white,
-                child: SafeArea(
-                  top: false,
-                  child: Center(
-                    heightFactor: 1,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 580),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
-                        child: action,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+            : CheckoutActionBar(
+                loc: widget.loc,
+                price: price,
+                submitted: checkout.submitted,
+                busy: _busy,
+                onExpireRefresh: _refreshPrice,
+                action: action),
         body: SafeArea(
           child: Align(
             alignment: Alignment.topCenter,
@@ -468,9 +583,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                         ),
                       ] else if (price == null) ...[
                         Text(tr('checkout_route')),
-                        _field('pickup_address', limit: _addressLimit),
-                        Text(coordinates(checkout.from),
-                            textDirection: TextDirection.ltr),
+                        _location(),
                         ..._options(),
                       ] else ...[
                         if (!checkout.submitted) _editOptions(),
@@ -479,10 +592,6 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                           ..._receipt(batch)
                         else
                           ..._review(price),
-                      ],
-                      if (!pinned && action != null) ...[
-                        const SizedBox(height: 16),
-                        action,
                       ],
                       if (_busy && price != null)
                         const LinearProgressIndicator(),

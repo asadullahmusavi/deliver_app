@@ -59,16 +59,16 @@ async function check() {
       await expectApi('notifications', () => click(button(en.login)));
       await button(en.nav_all_shipments).waitFor();
       assert(api.calls.includes('OPTIONS /api/v1/masar/login'), 'Missing CORS preflight');
-      const choosePlace = async name => {
-        await click(button(en.review_confirm));
+      const choosePlace = async (action, name) => {
+        assert.equal(await button(en.review_confirm).count(), 0);
+        await click(button(action));
         const place = button(name).or(page.getByLabel(name, { exact: true }))
           .or(page.getByText(name, { exact: true })).first();
         await place.scrollIntoViewIfNeeded();
         await click(place);
-        await button(en.review_confirm).waitFor();
       };
-      await choosePlace('Nizwa');
-      await expectApi('shipments/quotes', () => choosePlace('Al Qurum, Bawshar'));
+      await choosePlace(en.set_destination, 'Nizwa');
+      await expectApi('shipments/quotes', () => choosePlace(en.set_pickup, 'Al Qurum, Bawshar'));
       const rate = page.getByRole('radio', { name: /Coast Express/ });
       await rate.scrollIntoViewIfNeeded();
       await click(rate);

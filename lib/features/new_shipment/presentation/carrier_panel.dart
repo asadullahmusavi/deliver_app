@@ -99,6 +99,7 @@ class ReviewBar extends StatelessWidget {
       actionKey: actionKey,
       preview: preview,
       hint: valid ? null : loc.tr(sameStop ? 'same_points' : 'set_destination'),
+      actionLabel: valid ? null : loc.tr('set_destination'),
       totalBaisa: basket.total,
       pickupBaisa: DemoBasket.pickupFee,
       points: count * 10,

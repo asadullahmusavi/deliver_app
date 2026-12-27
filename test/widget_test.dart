@@ -238,7 +238,7 @@ void main() {
                   expanded: false,
                   onExpand: (_) {},
                   footer: ReviewBar(loc, basket, false, () {}),
-                  content: (_, __) => SingleChildScrollView(
+                  content: (_) => SingleChildScrollView(
                       child: Padding(
                     padding: const EdgeInsets.all(16),
                     child: Column(children: [

@@ -11,6 +11,7 @@ class ReviewFooter extends StatelessWidget {
     required this.onReview,
     required this.count,
     this.actionKey,
+    this.actionLabel,
     this.hint,
     this.totalBaisa,
     this.pickupBaisa,
@@ -21,7 +22,7 @@ class ReviewFooter extends StatelessWidget {
   final AppLocaleController loc;
   final VoidCallback? onReview;
   final Key? actionKey;
-  final String? hint;
+  final String? hint, actionLabel;
   final int count;
   final int? totalBaisa, pickupBaisa, points;
   final bool preview;
@@ -90,7 +91,8 @@ class ReviewFooter extends StatelessWidget {
         shadowColor: const Color(0x660F1F47),
         elevation: 4,
       ),
-      child: Text(tr(preview ? 'preview_review' : 'review_confirm'),
+      child: Text(
+          actionLabel ?? tr(preview ? 'preview_review' : 'review_confirm'),
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           textAlign: TextAlign.center),
     );
@@ -100,6 +102,9 @@ class ReviewFooter extends StatelessWidget {
           border: Border(top: BorderSide(color: PortalStyle.line))),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       child: LayoutBuilder(builder: (context, constraints) {
+        if (hint != null && actionLabel == hint) {
+          return SizedBox(width: double.infinity, child: button);
+        }
         final width = constraints.maxWidth;
         if (width < 284 || MediaQuery.textScalerOf(context).scale(16) > 21) {
           return Column(

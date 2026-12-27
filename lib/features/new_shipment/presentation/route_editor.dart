@@ -17,6 +17,7 @@ class RouteEditor extends StatelessWidget {
       required this.add,
       required this.remove,
       required this.choose,
+      this.onUndo,
       this.stopsKey,
       this.addKey,
       super.key});
@@ -29,6 +30,7 @@ class RouteEditor extends StatelessWidget {
   final ValueChanged<bool> pick;
   final VoidCallback onMap;
   final VoidCallback add;
+  final VoidCallback? onUndo;
   final ValueChanged<int> remove;
   final ValueChanged<int> choose;
 
@@ -122,6 +124,12 @@ class RouteEditor extends StatelessWidget {
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
                 tapTargetSize: MaterialTapTargetSize.shrinkWrap)),
+        if (onUndo != null)
+          TextButton.icon(
+            onPressed: onUndo,
+            icon: const Icon(Icons.undo_rounded, size: 18),
+            label: Text(tr('undo_remove_order')),
+          ),
       ]),
     ]);
   }

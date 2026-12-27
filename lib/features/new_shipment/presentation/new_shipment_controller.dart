@@ -73,7 +73,9 @@ class NewShipmentController extends ChangeNotifier {
     _debounce?.cancel();
     final pending = _pending;
     if (pending != null) return pending;
-    data = null;
+    // Only an input change invalidates prices. A same-route refresh replaces
+    // the previous cards once a complete, valid response has arrived.
+    if (data?.isEmpty == true) data = null;
     failed = false;
     final request = _pending = _fetch(_revision);
     notifyListeners();

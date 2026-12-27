@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
@@ -189,13 +188,11 @@ class _Recipient extends StatelessWidget {
           initialValue: order.phone,
           keyboardType: TextInputType.phone,
           textDirection: TextDirection.ltr,
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(CheckoutInput.digit),
-            LengthLimitingTextInputFormatter(8)
-          ],
+          inputFormatters: [CheckoutInput.phoneFormatter],
           decoration:
               InputDecoration(labelText: tr('phone'), prefixText: '+968 '),
-          validator: (value) => value?.length == 8 ? null : tr('eight_digits'),
+          validator: (value) =>
+              CheckoutInput.validPhone(value ?? '') ? null : tr('eight_digits'),
           onChanged: (value) => order.phone = CheckoutInput.digits(value),
         ),
         const SizedBox(height: 12),

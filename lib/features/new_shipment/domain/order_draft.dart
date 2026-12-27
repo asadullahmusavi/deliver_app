@@ -1,9 +1,13 @@
 import 'package:latlong2/latlong.dart';
 import 'carrier_quote.dart';
+import 'checkout_draft.dart';
 
 class OrderDraft {
   LatLng? destination;
   String address = '';
+  // A pin change invalidates its quotes, not the recipient's parcel count.
+  int parcelCount = 1;
+  final liveRecipient = RecipientDraft();
   String recipient = '';
   String phone = '';
   String contents = '';
@@ -13,12 +17,12 @@ class OrderDraft {
   String carrier = 'Daleeli';
 
   List<CarrierQuote> get options => [
-    if (pickup) const CarrierQuote('Genakom VIP', 4.5, 4),
-    CarrierQuote('Daleeli', pickup ? 1.6 : 1.7, 48),
-    CarrierQuote('Masar', pickup ? 1.7 : 1.8, 12),
-    CarrierQuote('Wasalli', pickup ? 1.9 : 2.1, 24),
-    CarrierQuote('Asyad', pickup ? 2.0 : 2.3, 24),
-  ];
+        if (pickup) const CarrierQuote('Genakom VIP', 4.5, 4),
+        CarrierQuote('Daleeli', pickup ? 1.6 : 1.7, 48),
+        CarrierQuote('Masar', pickup ? 1.7 : 1.8, 12),
+        CarrierQuote('Wasalli', pickup ? 1.9 : 2.1, 24),
+        CarrierQuote('Asyad', pickup ? 2.0 : 2.3, 24),
+      ];
 
   CarrierQuote get quote => options.firstWhere((q) => q.carrier == carrier);
   int get baisa => (quote.priceOmr * 1000).round();

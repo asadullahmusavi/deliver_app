@@ -13,9 +13,11 @@ import '../../branches/data/branches_repository_impl.dart';
 import '../../engagement/presentation/merchant_signup.dart';
 import '../../engagement/presentation/shipment_actions.dart';
 import '../../shipments/domain/shipments_repository.dart';
+import '../../shipments/presentation/booking_history_screen.dart';
 import '../../shipments/presentation/tracking_field.dart';
 import '../data/cash_checkout.dart';
 import '../domain/booking_estimate.dart';
+import '../domain/checkout_draft.dart';
 import '../domain/order_draft.dart';
 import 'carrier_panel.dart';
 import 'cash_checkout_screen.dart';
@@ -53,6 +55,11 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   // Live quotes share the map stops only. Cash checkout has its own
   // recipient, payment and server-issued price, separate from the preview.
   var draft = DemoBasket();
+  var pickupDraft = PickupDraft();
+  CashCheckout? pendingBooking;
+  bool reviewing = false;
+  final removed =
+      <({int index, OrderDraft order, RateSelection? choice, LatLng origin})>[];
   final selections = <OrderDraft, RateSelection>{};
   final branches = LoadState<List<String>>();
   OmanRouteResult? route;
@@ -69,6 +76,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   DemoBasket? example;
   DemoBasket get basket => example ?? draft;
   bool guideVisible = true;
+  bool? toolsExpanded;
 
   Future<void> startTour() async {
     if (example != null) return;
@@ -140,12 +148,21 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
       }
       final label = name ?? NewShipmentController.coordinates(point);
       if (movingOrigin) {
-        if (origin != point) selections.clear();
+        if (origin != point) {
+          selections.clear();
+          pickupDraft.details = '';
+        }
         origin = point;
         pickup = label;
         movingOrigin = false;
       } else {
-        selections.remove(basket.current);
+        if (basket.current.destination != point) {
+          basket.current.liveRecipient.details = '';
+        }
+        if (basket.current.destination != point ||
+            basket.current.address != label) {
+          selections.remove(basket.current);
+        }
         basket.current.destination = point;
         basket.current.address = label;
       }
@@ -195,24 +212,82 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     if (mounted) setState(() {});
   }
 
-  Future<void> reviewBooking(ApiClient client) async {
-    final checkout = CashCheckout.forStops(client,
-        from: origin,
-        pickup: pickup!,
-        stops: [for (final order in draft.orders) selections[order]!.stop]);
-    await Navigator.push<void>(
-        context,
-        MaterialPageRoute(
-          builder: (_) => CashCheckoutScreen(widget.loc, checkout),
-        ));
-    if (!mounted || checkout.batchId == null) return;
+  void removeOrder(int i) {
+    if (basket.orders.length < 2) return;
     setState(() {
-      selections.clear();
-      draft = DemoBasket();
-      resetRoute();
-      expanded = false;
-      movingOrigin = false;
+      final order = basket.orders[i];
+      removed.add((
+        index: i,
+        order: order,
+        choice: selections.remove(order),
+        origin: origin
+      ));
+      final previous = basket.current;
+      basket.remove(i);
+      if (previous != basket.current) resetRoute();
     });
+  }
+
+  void undoRemoval() {
+    if (removed.isEmpty) return;
+    setState(() {
+      final last = removed.removeLast();
+      basket.orders.insert(last.index, last.order);
+      basket.active = last.index;
+      if (last.origin == origin && last.choice != null) {
+        selections[last.order] = last.choice!;
+      }
+      movingOrigin = false;
+      resetRoute();
+    });
+  }
+
+  Future<void> reviewBooking(ApiClient client) async {
+    if (reviewing) return;
+    reviewing = true;
+    // A timeout may hide a successful booking. Resume the very same quote,
+    // immutable request body and retry ID, even after Back or a tab switch.
+    final checkout = pendingBooking ??
+        CashCheckout.forStops(client,
+            from: origin,
+            pickup: pickup!,
+            stops: [for (final order in draft.orders) selections[order]!.stop]);
+    int? editPoint;
+    try {
+      await Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+            builder: (_) => CashCheckoutScreen(widget.loc, checkout,
+                pickupDraft: pickupDraft,
+                recipients: [
+                  for (final order in draft.orders) order.liveRecipient
+                ],
+                onChangePoint: (index) => editPoint = index ?? -1),
+          ));
+    } finally {
+      reviewing = false;
+    }
+    if (!mounted) return;
+    setState(() {
+      pendingBooking =
+          checkout.submitted && checkout.batchId == null ? checkout : null;
+      if (checkout.batchId != null) {
+        selections.clear();
+        removed.clear();
+        draft = DemoBasket();
+        pickupDraft = PickupDraft();
+        resetRoute();
+        expanded = false;
+        movingOrigin = false;
+      }
+    });
+    if (editPoint case final index?) {
+      if (index >= 0 && index != draft.active) {
+        resetRoute();
+        draft.active = index;
+      }
+      edit(index < 0);
+    }
   }
 
   // Keep the action visible and lead the customer to the first missing detail.
@@ -253,26 +328,37 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
 
   Widget bookingFooter(ApiClient client) {
     final tr = widget.loc.tr;
+    if (pendingBooking != null) {
+      return ReviewFooter(
+        loc: widget.loc,
+        count: pendingBooking!.count,
+        hint: tr('checkout_unconfirmed'),
+        actionLabel: tr('resume_checkout'),
+        onReview: () => reviewBooking(client),
+      );
+    }
     final missingRate =
         draft.orders.indexWhere((order) => !selections.containsKey(order));
     final count = selections.values
         .fold<int>(0, (sum, choice) => sum + choice.stop.count);
     final incomplete = incompleteOrder;
-    String? hint;
+    String? hint, label;
     final VoidCallback? action;
     if (incomplete >= 0) {
       hint = tr(draft.orders[incomplete].destination == null
           ? 'set_destination'
           : 'same_points');
+      label = tr('set_destination');
       action = chooseDestination;
     } else if (pickup == null || movingOrigin) {
-      hint = tr('set_pickup');
+      label = hint = tr('set_pickup');
       action = choosePickup;
     } else if (missingRate >= 0) {
-      hint = tr('choose_rate_for', params: {'n': '${missingRate + 1}'});
+      label = hint = tr('choose_rate_for', params: {'n': '${missingRate + 1}'});
       action = () => showRates(missingRate);
     } else if (count > NewShipmentController.maxOrders) {
       hint = tr('checkout_limit');
+      label = tr('parcel_limit');
       action = null;
     } else {
       action = () => reviewBooking(client);
@@ -285,6 +371,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
         loc: widget.loc,
         count: count,
         hint: hint,
+        actionLabel: label,
         points: estimate?.points,
         totalBaisa: estimate?.totalBaisa,
         pickupBaisa: estimate?.pickupBaisa,
@@ -372,6 +459,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     final client = live ? LiveScope.maybeOf(context) : null;
     final pickupName = (touring ? null : pickup) ??
         tr(client == null ? 'home_bawshar' : 'set_pickup');
+    final pending = client != null && pendingBooking != null;
     final footer = client != null
         ? bookingFooter(client)
         : ReviewBar(widget.loc, basket,
@@ -380,166 +468,210 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
             actionKey: targets[ShippingStep.review],
             onMissingStop: chooseDestination);
     return PlannerLayout(
-      promo: !touring && point == null && !movingOrigin
-          ? PlannerAnnouncements(widget.loc, openAnnouncement)
-          : null,
       expanded: expanded,
       onExpand: (value) => setState(() => expanded = value),
       footer: footer,
-      map: (insets) => Stack(fit: StackFit.expand, children: [
-        OmanRouteMap(
-          insets: insets,
-          fromPoint: from,
-          toPoint: point ?? from,
-          hasDestination: point != null,
-          selectionMode: movingOrigin ? 'from' : 'to',
-          selectedPinId: movingOrigin ? 'from' : 'to',
-          fromLabel: tr('from_label'),
-          toLabel: '${basket.active + 1}',
-          onSelectionModeChanged: (mode) =>
-              setState(() => movingOrigin = mode == 'from'),
-          onFromChanged: (value) {
-            movingOrigin = true;
-            setPoint(value);
-          },
-          onToChanged: destination,
-          branches: point != null && order.pickup
-              ? demoPins(point, order.carrier)
-              : const [],
-          onSelectBranch: (name) => setState(() => order.carrier = name),
-          onRouteComputed:
-              live ? (value) => setState(() => route = value) : null,
-        ),
-        if (live && point != null && order.pickup)
-          PositionedDirectional(
-              top: PortalStyle.header + 8,
-              start: 16,
-              child: IgnorePointer(child: PreviewBadge(widget.loc))),
-      ]),
-      content: (inlineFooter, inlinePromo) => SingleChildScrollView(
+      map: (insets) => AbsorbPointer(
+          absorbing: pending,
+          child: Stack(fit: StackFit.expand, children: [
+            OmanRouteMap(
+              insets: insets,
+              fromPoint: from,
+              toPoint: point ?? from,
+              hasDestination: point != null,
+              selectionMode: movingOrigin ? 'from' : 'to',
+              selectedPinId: movingOrigin ? 'from' : 'to',
+              fromLabel: tr('from_label'),
+              toLabel: '${basket.active + 1}',
+              onSelectionModeChanged: (mode) =>
+                  setState(() => movingOrigin = mode == 'from'),
+              onFromChanged: (value) {
+                movingOrigin = true;
+                setPoint(value);
+              },
+              onToChanged: destination,
+              branches: point != null && order.pickup
+                  ? demoPins(point, order.carrier)
+                  : const [],
+              onSelectBranch: (name) => setState(() => order.carrier = name),
+              onRouteComputed:
+                  live ? (value) => setState(() => route = value) : null,
+            ),
+            if (live && point != null && order.pickup)
+              PositionedDirectional(
+                  top: PortalStyle.header + 8,
+                  start: 16,
+                  child: IgnorePointer(child: PreviewBadge(widget.loc))),
+          ])),
+      content: (inlineFooter) => SingleChildScrollView(
         controller: panel,
         padding:
             EdgeInsets.fromLTRB(18, wide ? 18 : 0, 18, inlineFooter ? 110 : 20),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (inlinePromo != null) ...[inlinePromo, const SizedBox(height: 12)],
-          if (wide) ...[
-            _DonationBanner(widget.loc),
-            const SizedBox(height: 16),
-            TrackingField(repository: widget.shipments, loc: widget.loc),
-            const Divider(height: 28),
-          ],
-          Row(children: [
-            Expanded(
-                child: Text(tr('nav_new_shipment'),
-                    style: const TextStyle(
-                        fontSize: 21,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -.4))),
-            IconButton(
-                tooltip: tr('guide_title'),
-                icon: const Icon(Icons.help_outline_rounded,
-                    color: PortalStyle.blue),
-                onPressed: startTour),
-            if (!wide)
-              TextButton.icon(
-                  onPressed: () => setState(() => expanded = !expanded),
-                  icon: Icon(expanded ? Icons.map_outlined : Icons.expand_less,
-                      size: 18),
-                  label: Text(tr(expanded ? 'from_map' : 'expand'))),
-          ]),
-          SizedBox(height: wide ? 12 : 6),
-          RouteEditor(
-            stopsKey: targets[ShippingStep.location],
-            addKey: targets[ShippingStep.multiple],
-            loc: widget.loc,
-            pickup: pickupName,
-            basket: basket,
-            originSelected: movingOrigin,
-            edit: edit,
-            pick: pick,
-            onMap: () => edit(movingOrigin),
-            add: () {
-              resetRoute();
-              basket.add();
-              edit(false);
-            },
-            remove: (i) => setState(() {
-              final previous = basket.current;
-              selections.remove(basket.orders[i]);
-              basket.remove(i);
-              if (previous != basket.current) resetRoute();
-            }),
-            choose: (i) {
-              if (basket.active != i) resetRoute();
-              basket.active = i;
-              edit(false);
-            },
-          ),
-          if (inlineFooter) footer,
-          if (point != null) ...[
-            SizedBox(key: offers, height: 12),
-            if (live)
-              LiveRatesPanel(
-                // Discard pending results together with the old route.
-                key: ratesKey,
-                loc: widget.loc,
-                client: widget.client,
-                from: from,
-                to: point,
-                address: order.address,
-                route: route,
-                branches: branches,
-                retryBranches: loadBranches,
-                choosePickup: pickup == null ? choosePickup : null,
-                selection: selections[order],
-                onSelect: client == null
-                    ? null
-                    : (choice) => setState(() => selections[order] = choice),
-                onInvalidate: client == null
-                    ? null
-                    : () {
-                        if (selections.containsKey(order)) {
-                          setState(() => selections.remove(order));
-                        }
-                      },
-              ),
-            if (client == null)
-              sampleCarriers(order, live)
-            else
+          if (pending) ...[
+            const SizedBox(height: 12),
+            Text(tr('checkout_retry'),
+                style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            for (final stop in pendingBooking!.stops)
+              Text('${stop.address} · ${stop.rate.carrier} × ${stop.count}'),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => BookingHistoryScreen(
+                          client: client, loc: widget.loc))),
+              icon: const Icon(Icons.receipt_long_outlined),
+              label: Text(tr('booking_history')),
+            ),
+            if (inlineFooter) footer,
+          ] else ...[
+            Row(children: [
+              Expanded(
+                  child: Text(tr('nav_new_shipment'),
+                      style: const TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -.4))),
+              IconButton(
+                  tooltip: tr('guide_title'),
+                  icon: const Icon(Icons.help_outline_rounded,
+                      color: PortalStyle.blue),
+                  onPressed: startTour),
+              if (!wide &&
+                  (MediaQuery.sizeOf(context).width < 360 ||
+                      MediaQuery.textScalerOf(context).scale(16) > 20))
+                IconButton(
+                    onPressed: () => setState(() => expanded = !expanded),
+                    tooltip: tr(expanded ? 'from_map' : 'expand'),
+                    icon:
+                        Icon(expanded ? Icons.map_outlined : Icons.expand_less))
+              else if (!wide)
+                TextButton.icon(
+                    onPressed: () => setState(() => expanded = !expanded),
+                    icon: Icon(
+                        expanded ? Icons.map_outlined : Icons.expand_less,
+                        size: 18),
+                    label: Text(tr(expanded ? 'from_map' : 'expand'))),
+            ]),
+            SizedBox(height: wide ? 12 : 6),
+            RouteEditor(
+              stopsKey: targets[ShippingStep.location],
+              addKey: targets[ShippingStep.multiple],
+              loc: widget.loc,
+              pickup: pickupName,
+              basket: basket,
+              originSelected: movingOrigin,
+              edit: edit,
+              pick: pick,
+              onMap: () => edit(movingOrigin),
+              add: () {
+                resetRoute();
+                basket.add();
+                edit(false);
+              },
+              remove: removeOrder,
+              onUndo: !touring && removed.isNotEmpty ? undoRemoval : null,
+              choose: (i) {
+                if (basket.active != i) resetRoute();
+                basket.active = i;
+                edit(false);
+              },
+            ),
+            if (inlineFooter) footer,
+            if (point != null) ...[
+              SizedBox(key: offers, height: 12),
+              if (live)
+                LiveRatesPanel(
+                  // Discard pending results together with the old route.
+                  key: ratesKey,
+                  loc: widget.loc,
+                  client: widget.client,
+                  from: from,
+                  to: point,
+                  address: order.address,
+                  initialCount: order.parcelCount,
+                  onCountChanged: (value) => order.parcelCount = value,
+                  route: route,
+                  branches: branches,
+                  retryBranches: loadBranches,
+                  choosePickup: pickup == null ? choosePickup : null,
+                  selection: selections[order],
+                  onSelect: client == null
+                      ? null
+                      : (choice) {
+                          if (order.destination != choice.stop.to ||
+                              from != origin ||
+                              !draft.orders.contains(order) ||
+                              order.parcelCount != choice.stop.count) {
+                            return;
+                          }
+                          setState(() => selections[order] = choice);
+                        },
+                  onInvalidate: client == null
+                      ? null
+                      : () {
+                          if (selections.containsKey(order)) {
+                            setState(() => selections.remove(order));
+                          }
+                        },
+                ),
+              if (client == null)
+                sampleCarriers(order, live)
+              else
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(tr('preview_review'),
+                      style: const TextStyle(
+                          fontSize: 14, fontWeight: FontWeight.w600)),
+                  leading: PreviewBadge(widget.loc, compact: true),
+                  children: [
+                    sampleCarriers(order, true),
+                    TextButton(
+                      onPressed: basket.ready &&
+                              !basket.orders.any((o) => o.destination == from)
+                          ? review
+                          : null,
+                      child: Text(tr('preview_review')),
+                    ),
+                  ],
+                ),
+            ],
+            if (!touring)
               ExpansionTile(
+                key: const ValueKey('planner-tools'),
+                initiallyExpanded: toolsExpanded ?? false,
+                onExpansionChanged: (value) =>
+                    setState(() => toolsExpanded = value),
+                // Load secondary tools on first use and keep typed tracking IDs.
+                maintainState: toolsExpanded != null,
                 tilePadding: EdgeInsets.zero,
-                title: Text(tr('preview_review'),
+                leading: const Icon(Icons.more_horiz_rounded),
+                title: Text(tr('shipment_tools'),
                     style: const TextStyle(
                         fontSize: 14, fontWeight: FontWeight.w600)),
-                leading: PreviewBadge(widget.loc, compact: true),
                 children: [
-                  sampleCarriers(order, true),
-                  TextButton(
-                    onPressed: basket.ready &&
-                            !basket.orders.any((o) => o.destination == from)
-                        ? review
-                        : null,
-                    child: Text(tr('preview_review')),
-                  ),
+                  TrackingField(repository: widget.shipments, loc: widget.loc),
+                  RewardsCard(widget.loc,
+                      key: const ValueKey('planner-rewards')),
+                  if (guideVisible)
+                    ShippingGuide(widget.loc,
+                        start: startTour,
+                        dismiss: () => setState(() => guideVisible = false)),
+                  ShipmentActions(widget.loc, ratingOnly: true),
+                  const SizedBox(height: 12),
+                  if (point == null && !movingOrigin)
+                    PlannerAnnouncements(widget.loc, openAnnouncement),
+                  const SizedBox(height: 12),
+                  _DonationBanner(widget.loc),
+                  const SizedBox(height: 8),
                 ],
               ),
+            const SizedBox(height: 8),
+            Text(tr('map_help'),
+                style: const TextStyle(fontSize: 12, color: PortalStyle.muted)),
           ],
-          if (!wide) ...[
-            const SizedBox(height: 18),
-            TrackingField(repository: widget.shipments, loc: widget.loc),
-          ],
-          RewardsCard(widget.loc, key: const ValueKey('planner-rewards')),
-          if (guideVisible)
-            ShippingGuide(widget.loc,
-                start: startTour,
-                dismiss: () => setState(() => guideVisible = false)),
-          ShipmentActions(widget.loc, ratingOnly: true),
-          const SizedBox(height: 12),
-          if (!wide) _DonationBanner(widget.loc),
-          const SizedBox(height: 8),
-          Text(tr('map_help'),
-              style: const TextStyle(fontSize: 12, color: PortalStyle.muted)),
         ]),
       ),
     );

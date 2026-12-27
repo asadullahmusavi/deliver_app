@@ -10,13 +10,11 @@ class PlannerLayout extends StatelessWidget {
       required this.content,
       required this.expanded,
       required this.onExpand,
-      this.promo,
       this.footer,
       super.key});
   final Widget Function(EdgeInsets insets) map;
-  final Widget Function(bool inlineFooter, Widget? inlinePromo) content;
+  final Widget Function(bool inlineFooter) content;
   final Widget? footer;
-  final Widget? promo;
   final bool expanded;
   final ValueChanged<bool> onExpand;
 
@@ -42,15 +40,11 @@ class PlannerLayout extends StatelessWidget {
                   : (h * .38).clamp(175.0, 420.0).toDouble();
       final sheetTop = top.clamp(0.0, (h - 110).clamp(0.0, h)).toDouble();
       // Keep the pin and zoom controls usable on short screens and at large type sizes.
-      final overlay = promo != null &&
-          !keyboard &&
-          MediaQuery.textScalerOf(context).scale(14) <= 16 &&
-          (wide ? h > 530 : !expanded && sheetTop >= 318);
       final mapInsets = wide
           ? EdgeInsetsDirectional.fromSTEB(
-                  0, overlay ? 166 : 58, panelWidth + 36, h > 530 ? 88 : 12)
+                  0, 58, panelWidth + 36, h > 530 ? 88 : 12)
               .resolve(Directionality.of(context))
-          : EdgeInsets.only(top: overlay ? 146 : 46);
+          : const EdgeInsets.only(top: 46);
       // When the keyboard or a short landscape viewport leaves too little room,
       // keep all controls reachable through one scrollable area.
       // At larger text sizes the review summary and button stack vertically.
@@ -65,14 +59,6 @@ class PlannerLayout extends StatelessWidget {
             right: 0,
             height: wide ? h : (h * .38).clamp(220.0, 420.0).toDouble() + 18,
             child: map(mapInsets)),
-        if (overlay)
-          PositionedDirectional(
-              start: wide ? 20 : 12,
-              top: constraints.maxWidth < 600 ? 66 : 80,
-              width: (constraints.maxWidth - (wide ? panelWidth + 60 : 24))
-                  .clamp(0.0, 560.0)
-                  .toDouble(),
-              child: promo!),
         PositionedDirectional(
           key: const ValueKey('planner-sheet'),
           top: sheetTop,
@@ -121,9 +107,7 @@ class PlannerLayout extends StatelessWidget {
                                           borderRadius:
                                               BorderRadius.circular(4))))),
                     ),
-                  Expanded(
-                      child: content(
-                          !fixedFooter, overlay || keyboard ? null : promo)),
+                  Expanded(child: content(!fixedFooter)),
                   if (fixedFooter && footer != null) footer!,
                   if (!wide && fixedFooter) SizedBox(height: dock),
                 ])),
