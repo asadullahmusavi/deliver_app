@@ -397,6 +397,9 @@ void main() {
       expect(find.text('3.500 OMR'), findsOneWidget);
       if (!enabled) {
         expect(find.text(loc.tr('checkout_disabled')), findsOneWidget);
+        final submit =
+            find.widgetWithText(FilledButton, loc.tr('checkout_submit'));
+        expect(tester.widget<FilledButton>(submit).onPressed, isNull);
         expect(find.byType(TextFormField), findsNothing);
         return;
       }

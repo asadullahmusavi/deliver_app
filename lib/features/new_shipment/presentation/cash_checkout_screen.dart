@@ -24,6 +24,7 @@ class CashCheckoutScreen extends StatefulWidget {
 
 class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   final _form = GlobalKey<FormState>();
+  final _errorKey = GlobalKey();
   final _fields = <String, String>{};
   bool _busy = false;
   bool _donate = false;
@@ -33,7 +34,17 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   String tr(String key) => widget.loc.tr(key);
 
   Future<void> _run(Future<void> Function() task) async {
-    if (_busy || !_form.currentState!.validate()) return;
+    if (_busy) return;
+    final invalid = _form.currentState!.validateGranularly();
+    if (invalid.isNotEmpty) {
+      // A fixed submit button can be far from the first incomplete recipient.
+      final first = invalid.first;
+      await WidgetsBinding.instance.endOfFrame;
+      if (first.mounted) {
+        await Scrollable.ensureVisible(first.context, alignment: .25);
+      }
+      return;
+    }
     FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
@@ -53,7 +64,15 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     } on Exception {
       _error = 'checkout_retry';
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        if (_error != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            final target = _errorKey.currentContext;
+            if (target != null) Scrollable.ensureVisible(target);
+          });
+        }
+      }
     }
   }
 
@@ -274,8 +293,6 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
           ],
           const SizedBox(height: 16),
           Text(tr('checkout_terms')),
-          const SizedBox(height: 12),
-          _button(checkout.submitted ? 'retry' : 'checkout_submit', _book),
         ],
       ];
 
@@ -323,15 +340,59 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
         ),
       ];
 
+  Widget? _primaryAction(CheckoutPrice? price) {
+    if (checkout.batchId != null) return null;
+    final label = price == null
+        ? 'checkout_price'
+        : checkout.submitted
+            ? 'retry'
+            : 'checkout_submit';
+    return FilledButton(
+      onPressed: _busy || price?.bookingEnabled == false
+          ? null
+          : () => _run(price == null ? _quote : _book),
+      style: FilledButton.styleFrom(
+        backgroundColor: PortalStyle.ink,
+        minimumSize: const Size(double.infinity, 54),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+      ),
+      child: Text(tr(label),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final price = checkout.price;
     final coordinates = NewShipmentController.coordinates;
+    final action = _primaryAction(price);
+    final pinned = action != null &&
+        MediaQuery.sizeOf(context).height >= 360 &&
+        MediaQuery.viewInsetsOf(context).bottom == 0;
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
         appBar: AppBar(title: Text(tr('review'))),
         backgroundColor: PortalStyle.mist,
+        bottomNavigationBar: !pinned
+            ? null
+            : Material(
+                color: Colors.white,
+                child: SafeArea(
+                  top: false,
+                  child: Center(
+                    heightFactor: 1,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 580),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
+                        child: action,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
         body: SafeArea(
           child: Align(
             alignment: Alignment.topCenter,
@@ -351,8 +412,6 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                         Text(coordinates(checkout.from),
                             textDirection: TextDirection.ltr),
                         ..._options(),
-                        const SizedBox(height: 16),
-                        _button('checkout_price', _quote),
                       ] else ...[
                         _summary(price),
                         if (checkout.batchId case final batch?)
@@ -360,9 +419,14 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                         else
                           ..._review(price),
                       ],
+                      if (!pinned && action != null) ...[
+                        const SizedBox(height: 16),
+                        action,
+                      ],
                       if (_busy) const LinearProgressIndicator(),
                       if (_error case final error?)
                         Semantics(
+                          key: _errorKey,
                           liveRegion: true,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 12),

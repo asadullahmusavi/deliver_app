@@ -10,6 +10,7 @@ import 'package:delivery_portal/features/new_shipment/presentation/new_shipment_
 import 'package:delivery_portal/features/new_shipment/presentation/new_shipment_screen.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/order_review.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/shipment_announcements.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/review_footer.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/shipping_guide.dart';
 import 'package:delivery_portal/features/shipments/domain/shipments_repository.dart';
 import 'package:delivery_portal/features/shipments/presentation/tracking_field.dart';
@@ -121,7 +122,9 @@ void main() {
           'carrier': 'Courier B',
           'carrier_id': 9,
           'service': 'standard',
-          'price_omr': '3.100',
+          'price_omr': '3.600',
+          'pickup_fee_omr': '0.500',
+          'points_per_shipment': 10,
           'eta_hours': 16,
         },
       ];
@@ -159,17 +162,33 @@ void main() {
 
     OmanRouteMap map() =>
         tester.widget<OmanRouteMap>(find.byType(OmanRouteMap));
-    map().onFromChanged!(const LatLng(23.613, 58.484));
+    final review = find.text(loc.tr('review_confirm'));
+    expect(review.hitTestable(), findsOneWidget);
+    await press('review_confirm');
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.text('Nizwa'));
     await tester.pumpAndSettle();
-    map().onToChanged!(const LatLng(22.933, 57.533));
+    expect(review.hitTestable(), findsOneWidget);
+    expect(find.text(loc.tr('set_pickup')), findsOneWidget);
+    await press('review_confirm');
+    await tester.tap(find.text('Al Qurum, Bawshar'));
     await tester.pumpAndSettle();
-    await press('compare');
+    expect(api.posts, isEmpty);
+    await press('review_confirm');
+    expect(find.text(loc.tr('select_rate')).hitTestable(), findsOneWidget);
     await press('select_rate');
-    expect(find.text(loc.tr('review_confirm')), findsOneWidget);
+    expect(review.hitTestable(), findsOneWidget);
+    final footer = find.byType(ReviewFooter);
+    expect(find.descendant(of: footer, matching: find.text('3.600 OMR')),
+        findsOneWidget);
+    expect(find.text('1 shipment · +10 points'), findsOneWidget);
+    expect(find.text('incl. pickup fee 0.500'), findsOneWidget);
     // Changing the delivery point must retire the old quote.
     map().onToChanged!(const LatLng(22.935, 57.536));
     await tester.pumpAndSettle();
-    expect(find.text(loc.tr('review_confirm')), findsNothing);
+    expect(review.hitTestable(), findsOneWidget);
+    expect(find.descendant(of: footer, matching: find.textContaining('OMR')),
+        findsNothing);
     await press('compare');
     await press('select_rate');
     await press('review_confirm');
@@ -180,6 +199,10 @@ void main() {
     expect(find.text(loc.tr('simulation')), findsNothing);
     await press('checkout_price');
     expect(find.text('3.600 OMR'), findsOneWidget);
+    expect(find.text('Complete order').hitTestable(), findsOneWidget);
+    await press('checkout_submit');
+    expect(api.posts, isNot(contains(ApiEndpoints.shipments)));
+    expect(find.text(loc.tr('required')).hitTestable(), findsWidgets);
     expect(find.byKey(const ValueKey('checkout_sender')), findsNothing);
     expect(find.byKey(const ValueKey('checkout_sender_phone')), findsNothing);
     for (final entry in {
@@ -205,7 +228,7 @@ void main() {
     expect(booking['payment_method'], 'cash');
     expect(api.requests.any((body) => body.containsKey('sender')), isFalse);
     expect(booking['origin'], {
-      'address': '23.61300, 58.48400',
+      'address': 'Al Qurum, Bawshar',
       'latitude': 23.613,
       'longitude': 58.484,
     });
@@ -223,7 +246,7 @@ void main() {
     expect(find.text(loc.tr('checkout_pending')), findsOneWidget);
     expect(find.text(_batchId), findsOneWidget);
     await press('close');
-    expect(find.text(loc.tr('review_confirm')), findsNothing);
+    expect(review.hitTestable(), findsOneWidget);
     expect(map().hasDestination, isFalse);
   });
 

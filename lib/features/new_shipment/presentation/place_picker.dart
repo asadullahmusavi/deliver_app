@@ -21,7 +21,8 @@ class Place {
 }
 
 class PlacePicker extends StatefulWidget {
-  const PlacePicker(this.loc, this.link, {super.key});
+  const PlacePicker(this.loc, this.link, {this.title, super.key});
+  final String? title;
   final AppLocaleController loc;
   final bool link;
 
@@ -52,7 +53,8 @@ class _PlacePickerState extends State<PlacePicker> {
             .where((p) => p.name.toLowerCase().contains(query.toLowerCase()));
     return AlertDialog(
       scrollable: true,
-      title: Text(tr(widget.link ? 'location_link' : 'search_by_name')),
+      title: Text(
+          widget.title ?? tr(widget.link ? 'location_link' : 'search_by_name')),
       content: SizedBox(
           width: 380,
           child: Column(mainAxisSize: MainAxisSize.min, children: [

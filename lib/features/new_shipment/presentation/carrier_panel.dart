@@ -5,6 +5,7 @@ import '../../../core/theme/carrier_color.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../../shared/widgets/preview_badge.dart';
 import '../domain/order_draft.dart';
+import 'review_footer.dart';
 
 class CarrierPanel extends StatelessWidget {
   const CarrierPanel(this.loc, this.order, this.changeMethod, this.select,
@@ -26,8 +27,10 @@ class CarrierPanel extends StatelessWidget {
       const SizedBox(height: 18),
       Row(children: [
         Expanded(
-            child: Text(tr(preview ? 'preview_checkout' : 'delivery_options_title'),
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+            child: Text(
+                tr(preview ? 'preview_checkout' : 'delivery_options_title'),
+                style: const TextStyle(
+                    fontSize: 16, fontWeight: FontWeight.w800))),
         if (preview) PreviewBadge(loc),
       ]),
       if (preview)
@@ -134,49 +137,29 @@ class CarrierPanel extends StatelessWidget {
 
 class ReviewBar extends StatelessWidget {
   const ReviewBar(this.loc, this.basket, this.sameStop, this.review,
-      {this.preview = false, this.actionKey, super.key});
+      {this.preview = false, this.actionKey, this.onMissingStop, super.key});
   final bool preview;
   final Key? actionKey;
   final AppLocaleController loc;
   final DemoBasket basket;
   final bool sameStop;
   final VoidCallback review;
+  final VoidCallback? onMissingStop;
 
   @override
   Widget build(BuildContext context) {
     final valid = basket.ready && !sameStop;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-      decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: PortalStyle.line))),
-      child: Row(children: [
-        Expanded(
-            child: valid
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                        Text(DemoBasket.amount(basket.total),
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w900, fontSize: 18)),
-                        Text(loc.tr(preview ? 'demo_badge' : 'incl_pickup_fee'),
-                            style: const TextStyle(
-                                fontSize: 12, color: PortalStyle.muted)),
-                      ])
-                : Text(loc.tr(sameStop ? 'same_points' : 'missing_stop'),
-                    style: const TextStyle(fontSize: 12))),
-        const SizedBox(width: 8),
-        Flexible(
-            child: FilledButton(
-                key: actionKey,
-                onPressed: valid ? review : null,
-                style: FilledButton.styleFrom(
-                    backgroundColor: PortalStyle.ink,
-                    padding: const EdgeInsets.symmetric(horizontal: 14)),
-                child: Text(loc.tr(preview ? 'preview_review' : 'review_confirm'),
-                    textAlign: TextAlign.center))),
-      ]),
+    final count = basket.orders.length;
+    return ReviewFooter(
+      loc: loc,
+      count: count,
+      actionKey: actionKey,
+      preview: preview,
+      hint: valid ? null : loc.tr(sameStop ? 'same_points' : 'set_destination'),
+      totalBaisa: basket.total,
+      pickupBaisa: DemoBasket.pickupFee,
+      points: count * 10,
+      onReview: valid ? review : onMissingStop,
     );
   }
 }

@@ -5,6 +5,9 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../domain/carrier_quote.dart';
 import '../domain/checkout_input.dart';
+import '../domain/checkout_stop.dart';
+
+export '../domain/checkout_stop.dart';
 
 typedef _Json = Map<String, dynamic>;
 
@@ -24,22 +27,6 @@ String _id(Object? value) {
     return value;
   }
   throw const FormatException('Invalid checkout identifier');
-}
-
-/// The planner only carries rate choices and map pins into live checkout.
-/// Each stop may have several parcels for the same recipient.
-class CheckoutStop {
-  const CheckoutStop(
-      {required this.rate,
-      required this.to,
-      required this.count,
-      required this.branch,
-      this.address = ''});
-  final CarrierQuote rate;
-  final LatLng to;
-  final String? branch;
-  final int count;
-  final String address;
 }
 
 typedef DeliveryOptions = ({String address, String? codAmount});

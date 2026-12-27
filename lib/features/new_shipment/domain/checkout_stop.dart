@@ -1,0 +1,19 @@
+import 'package:latlong2/latlong.dart';
+
+import 'carrier_quote.dart';
+
+/// The planner only carries rate choices and map pins into live checkout.
+/// Each stop may have several parcels for the same recipient.
+class CheckoutStop {
+  const CheckoutStop(
+      {required this.rate,
+      required this.to,
+      required this.count,
+      required this.branch,
+      this.address = ''});
+  final CarrierQuote rate;
+  final LatLng to;
+  final String? branch;
+  final int count;
+  final String address;
+}

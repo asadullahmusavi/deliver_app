@@ -45,12 +45,35 @@ class LiveRatesPanel extends StatefulWidget {
   final VoidCallback? onInvalidate;
 
   @override
-  State<LiveRatesPanel> createState() => _LiveRatesPanelState();
+  LiveRatesPanelState createState() => LiveRatesPanelState();
 }
 
-class _LiveRatesPanelState extends State<LiveRatesPanel> {
+class LiveRatesPanelState extends State<LiveRatesPanel> {
   late final model =
       NewShipmentController(widget.client, from: widget.from, to: widget.to);
+  final _resultTarget = GlobalKey();
+  Future<void>? _comparison;
+
+  /// The footer can reveal rates without choosing a courier for the user.
+  Future<void> revealRates() async {
+    if (!mounted) return;
+    if (widget.from != widget.to && model.data == null && !model.failed) {
+      await _compare();
+      if (!mounted) return;
+    }
+    // The parent may have called us from a post-frame callback.
+    WidgetsBinding.instance.ensureVisualUpdate();
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final target = _resultTarget.currentContext;
+    if (target == null || !target.mounted) return;
+    await Scrollable.ensureVisible(target,
+        alignment: 0.25,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic);
+  }
 
   @override
   void initState() {
@@ -94,10 +117,9 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
             Text('${tr(route.isEstimated ? 'estimate' : 'road')} · '
                 '${route.distanceKm.toStringAsFixed(1)} ${tr('km')}'),
           const SizedBox(height: 12),
+          if (branches.failed) _retry(widget.retryBranches),
           if (branches.busy)
             const LinearProgressIndicator()
-          else if (branches.failed)
-            _retry(widget.retryBranches)
           else
             DropdownButtonFormField<String>(
               isExpanded: true,
@@ -105,7 +127,10 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
               decoration: InputDecoration(labelText: tr('delivery_method')),
               items: [
                 DropdownMenuItem(value: '', child: Text(tr('home_delivery'))),
-                for (final name in branches.data?.toSet() ?? <String>{})
+                for (final name in <String>{
+                  ...?branches.data,
+                  if (model.branch case final branch?) branch,
+                })
                   DropdownMenuItem(
                       value: name,
                       child: Text('${tr('branch_pickup')} · $name',
@@ -124,42 +149,53 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
             _step(1, 'add_order'),
           ]),
           if (sameStop)
-            Text(tr('same_points'))
+            Text(tr('same_points'), key: _resultTarget)
           else if (model.failed)
-            _retry(_compare)
+            _retry(_compare, key: _resultTarget)
           else
             FilledButton(
-              onPressed: model.busy || branches.busy || branches.failed
-                  ? null
-                  : _compare,
+              onPressed: model.busy ? null : _compare,
               child: Text(tr(model.busy ? 'loading' : 'compare')),
             ),
-          if (model.data case final quotes?) ...[
-            const SizedBox(height: 8),
-            if (quotes.isEmpty)
-              Text(tr('no_live_rates'), style: const TextStyle(fontSize: 13))
-            else ...[
-              Wrap(spacing: 8, children: [
-                for (final fastest in [false, true])
-                  ChoiceChip(
-                      label: Text(tr(fastest ? 'fastest' : 'cheapest')),
-                      selected: model.fastest == fastest,
-                      onSelected: (_) => model.sort(fastest)),
-              ]),
-              if (quotes.any(_canCheckout) && widget.choosePickup != null)
-                OutlinedButton.icon(
-                  onPressed: widget.choosePickup,
-                  icon: const Icon(Icons.pin_drop_outlined),
-                  label: Text(tr('choose_live_pickup')),
-                ),
-              for (final quote in quotes) _quote(quote),
-              if (!quotes.any(_canCheckout))
-                Text(tr('preview_only'), style: const TextStyle(fontSize: 12)),
-            ],
-          ],
+          if (model.data case final quotes?) ..._results(quotes),
         ]),
       ),
     );
+  }
+
+  List<Widget> _results(List<CarrierQuote> quotes) {
+    final tr = widget.loc.tr;
+    final first = quotes.where(_canCheckout).firstOrNull;
+    return [
+      const SizedBox(height: 8),
+      if (quotes.isEmpty)
+        Text(tr('no_live_rates'),
+            key: _resultTarget, style: const TextStyle(fontSize: 13))
+      else ...[
+        Wrap(spacing: 8, children: [
+          for (final fastest in [false, true])
+            ChoiceChip(
+                label: Text(tr(fastest ? 'fastest' : 'cheapest')),
+                selected: model.fastest == fastest,
+                onSelected: (_) => model.sort(fastest)),
+        ]),
+        if (first != null && widget.choosePickup != null)
+          OutlinedButton.icon(
+            key: _resultTarget,
+            onPressed: widget.choosePickup,
+            icon: const Icon(Icons.pin_drop_outlined),
+            label: Text(tr('choose_live_pickup')),
+          ),
+        for (final quote in quotes)
+          _quote(quote,
+              key: quote == first && widget.choosePickup == null
+                  ? _resultTarget
+                  : null),
+        if (first == null)
+          Text(tr('preview_only'),
+              key: _resultTarget, style: const TextStyle(fontSize: 12)),
+      ],
+    ];
   }
 
   void _change(int count, String? branch) {
@@ -168,10 +204,11 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
     model.change(count: count, pickup: branch);
   }
 
-  Future<void> _compare() async {
-    if (model.busy) return;
+  Future<void> _compare() {
+    final pending = _comparison;
+    if (pending != null) return pending;
     widget.onInvalidate?.call();
-    await model.compare();
+    return _comparison = model.compare().whenComplete(() => _comparison = null);
   }
 
   Widget _step(int delta, String label) {
@@ -187,7 +224,7 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
             : Icons.add_circle_outline));
   }
 
-  Widget _retry(VoidCallback retry) => Column(children: [
+  Widget _retry(VoidCallback retry, {Key? key}) => Column(key: key, children: [
         Text(widget.loc.tr('request_failed'), textAlign: TextAlign.center),
         TextButton.icon(
             onPressed: retry,
@@ -199,6 +236,11 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
       quote.canCheckout(pickup: model.branch != null);
 
   void _checkout(CarrierQuote quote) {
+    if (widget.choosePickup != null ||
+        model.data?.contains(quote) != true ||
+        !_canCheckout(quote)) {
+      return;
+    }
     if (widget.onSelect case final onSelect?) {
       onSelect(quote, model.branch, model.orders);
       return;
@@ -219,10 +261,11 @@ class _LiveRatesPanelState extends State<LiveRatesPanel> {
     );
   }
 
-  Widget _quote(CarrierQuote quote) {
+  Widget _quote(CarrierQuote quote, {Key? key}) {
     final loc = widget.loc;
     final selected = widget.selection?.rate == quote;
     return Card(
+      key: key,
       color: selected ? const Color(0xFFF1F6FF) : null,
       shape: selected
           ? RoundedRectangleBorder(

@@ -53,7 +53,11 @@ class PlannerLayout extends StatelessWidget {
           : EdgeInsets.only(top: overlay ? 146 : 46);
       // When the keyboard or a short landscape viewport leaves too little room,
       // keep all controls reachable through one scrollable area.
-      final fixedFooter = !keyboard && h - sheetTop - (wide ? 0 : dock) > 212;
+      // At larger text sizes the review summary and button stack vertically.
+      final textSize = MediaQuery.textScalerOf(context).scale(16);
+      final footerSpace = textSize > 21 ? 148 + 8 * textSize : 212;
+      final fixedFooter =
+          !keyboard && h - sheetTop - (wide ? 0 : dock) > footerSpace;
       return Stack(children: [
         Positioned(
             top: 0,
