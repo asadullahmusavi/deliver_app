@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../../core/localization/app_locale_controller.dart';
 import '../../core/network/live_scope.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/portal_style.dart';
 import '../../features/engagement/presentation/account_rewards.dart';
 import 'preview_badge.dart';
 
@@ -12,16 +11,13 @@ class PortalWordmark extends StatelessWidget {
   final AppLocaleController loc;
 
   @override
-  Widget build(BuildContext context) =>
-      Row(mainAxisSize: MainAxisSize.min, children: [
-        Image.asset('assets/brand/mark.png', width: 38, height: 38),
-        const SizedBox(width: 7),
-        Text(loc.tr('sub_brand'),
-            style: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-                color: PortalStyle.ink)),
-      ]);
+  Widget build(BuildContext context) => Image.asset(
+        'assets/brand/logo.png',
+        width: 100,
+        height: 50,
+        fit: BoxFit.contain,
+        semanticLabel: loc.tr('sub_brand'),
+      );
 }
 
 class MasarOrb extends StatelessWidget {
