@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
-import '../../../core/theme/carrier_color.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../../shared/widgets/preview_badge.dart';
 import '../domain/order_draft.dart';
+import 'rate_card.dart';
 import 'review_footer.dart';
 
 class CarrierPanel extends StatelessWidget {
@@ -21,8 +21,6 @@ class CarrierPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final tr = loc.tr;
     final options = order.options;
-    final cheapest = options.reduce((a, b) => a.priceOmr < b.priceOmr ? a : b);
-    final fastest = options.reduce((a, b) => a.hours < b.hours ? a : b);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SizedBox(height: 18),
       Row(children: [
@@ -69,68 +67,13 @@ class CarrierPanel extends StatelessWidget {
             )),
         ]),
       ),
-      for (final option in options)
-        Padding(
-            padding: const EdgeInsets.only(top: 10),
-            child: Material(
-              key: option.carrier == order.carrier ? selectedKey : null,
-              color: option.carrier == order.carrier
-                  ? const Color(0xFFF1F6FF)
-                  : Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(17),
-                  side: BorderSide(
-                      color: option.carrier == order.carrier
-                          ? PortalStyle.blue
-                          : PortalStyle.line)),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                  onTap: () => select(option.carrier),
-                  child: Padding(
-                    padding: const EdgeInsets.all(13),
-                    child: Row(children: [
-                      Container(
-                          width: 39,
-                          height: 39,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(13),
-                              color: carrierColor(option.carrier)),
-                          child: Text(option.carrier[0],
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 18))),
-                      const SizedBox(width: 10),
-                      Expanded(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                            Text(option.carrier,
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w800)),
-                            Text(
-                                [
-                                  "${option.hours} ${tr('hours')}",
-                                  if (option == cheapest) tr('cheapest'),
-                                  if (option == fastest) tr('fastest')
-                                ].join(' · '),
-                                style: const TextStyle(
-                                    color: PortalStyle.muted, fontSize: 12)),
-                          ])),
-                      Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(option.priceOmr.toStringAsFixed(3),
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w900, fontSize: 17)),
-                            const Text('OMR',
-                                style: TextStyle(
-                                    fontSize: 11, color: PortalStyle.muted)),
-                          ]),
-                    ]),
-                  )),
-            )),
+      RateOptions(
+        loc: loc,
+        quotes: options,
+        selected: options.firstWhere((q) => q.carrier == order.carrier),
+        selectedKey: selectedKey,
+        onSelected: (quote) => select(quote.carrier),
+      ),
     ]);
   }
 }

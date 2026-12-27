@@ -4,13 +4,21 @@ import 'package:latlong2/latlong.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/portal_style.dart';
-import '../../../core/utils/formatters.dart';
 import '../../../core/utils/load_state.dart';
 import '../../../shared/widgets/oman_route_map.dart';
 import '../data/cash_checkout.dart';
 import '../domain/carrier_quote.dart';
 import 'cash_checkout_screen.dart';
 import 'new_shipment_controller.dart';
+import 'rate_card.dart';
+
+/// Keep the alternatives when switching recipients. Only the selected stop
+/// goes to checkout, where the server checks the price again.
+typedef RateSelection = ({
+  CheckoutStop stop,
+  List<CarrierQuote> options,
+  bool fastest
+});
 
 /// Only an identified server rate can start checkout for this route.
 class LiveRatesPanel extends StatefulWidget {
@@ -20,6 +28,7 @@ class LiveRatesPanel extends StatefulWidget {
     required this.from,
     required this.to,
     required this.route,
+    required this.address,
     required this.branches,
     required this.retryBranches,
     this.choosePickup,
@@ -32,6 +41,7 @@ class LiveRatesPanel extends StatefulWidget {
   final AppLocaleController loc;
   final ApiClient client;
   final LatLng from, to;
+  final String address;
   final OmanRouteResult? route;
   final LoadState<List<String>> branches;
   final VoidCallback retryBranches;
@@ -40,8 +50,8 @@ class LiveRatesPanel extends StatefulWidget {
   final VoidCallback? choosePickup;
 
   /// When embedded in a multi-stop review, pass the selection to the planner.
-  final CheckoutStop? selection;
-  final void Function(CarrierQuote rate, String? branch, int count)? onSelect;
+  final RateSelection? selection;
+  final ValueChanged<RateSelection>? onSelect;
   final VoidCallback? onInvalidate;
 
   @override
@@ -52,35 +62,27 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
   late final model =
       NewShipmentController(widget.client, from: widget.from, to: widget.to);
   final _resultTarget = GlobalKey();
-  Future<void>? _comparison;
-
-  /// The footer can reveal rates without choosing a courier for the user.
-  Future<void> revealRates() async {
-    if (!mounted) return;
-    if (widget.from != widget.to && model.data == null && !model.failed) {
-      await _compare();
-      if (!mounted) return;
-    }
-    // The parent may have called us from a post-frame callback.
-    WidgetsBinding.instance.ensureVisualUpdate();
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
-    final target = _resultTarget.currentContext;
-    if (target == null || !target.mounted) return;
-    await Scrollable.ensureVisible(target,
-        alignment: 0.25,
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 260),
-        curve: Curves.easeOutCubic);
-  }
+  bool get _automatic => widget.onSelect != null && widget.choosePickup == null;
 
   @override
   void initState() {
     super.initState();
-    // Reopening a stop must show the same branch and count as the footer.
-    if (widget.selection case final stop?) {
-      model.change(count: stop.count, pickup: stop.branch);
+    if (widget.selection case final selection?) {
+      model.change(count: selection.stop.count, pickup: selection.stop.branch);
+      model.data = List.of(selection.options);
+      model.sort(selection.fastest);
+    } else if (_automatic) {
+      model.scheduleComparison();
+    }
+  }
+
+  @override
+  void didUpdateWidget(LiveRatesPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // An explicit pickup can be at exactly the same coordinates as the example.
+    if (_automatic &&
+        (oldWidget.choosePickup != null || oldWidget.onSelect == null)) {
+      model.scheduleComparison();
     }
   }
 
@@ -90,138 +92,223 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
     super.dispose();
   }
 
+  /// Review joins any pending query and leaves the choice to the customer.
+  Future<void> revealRates() async {
+    if (!_automatic || widget.selection != null) return;
+    if (model.data == null && !model.failed) {
+      await model.compare();
+      if (!mounted) return;
+    }
+    WidgetsBinding.instance.ensureVisualUpdate();
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final target = _resultTarget.currentContext;
+    if (target == null || !target.mounted) return;
+    await Scrollable.ensureVisible(target,
+        alignment: .15,
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic);
+  }
+
   @override
   Widget build(BuildContext context) {
     final tr = widget.loc.tr;
     final route = widget.route;
     final branches = widget.branches;
     final sameStop = widget.from == widget.to;
+    final needsPickup = widget.onSelect != null && widget.choosePickup != null;
     return ListenableBuilder(
       listenable: Listenable.merge([model, branches]),
       builder: (context, _) => Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
         decoration: BoxDecoration(
             color: PortalStyle.mist, borderRadius: BorderRadius.circular(18)),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             const Icon(Icons.local_shipping_outlined,
-                color: PortalStyle.blue, size: 20),
+                color: PortalStyle.blue, size: 21),
             const SizedBox(width: 8),
             Expanded(
-                child: Text(tr('live_rates'),
-                    style: const TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.w800))),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                  Text(tr('live_rates'),
+                      style: const TextStyle(
+                          fontSize: 17, fontWeight: FontWeight.w800)),
+                  if (route != null && !sameStop && !needsPickup)
+                    Text(
+                        '${tr(route.isEstimated ? 'estimate' : 'road')} · '
+                        '${route.distanceKm.toStringAsFixed(1)} ${tr('km')}',
+                        style: const TextStyle(
+                            fontSize: 12, color: PortalStyle.muted)),
+                ])),
+            if (_automatic && !sameStop)
+              IconButton(
+                tooltip: tr('refresh_rates'),
+                onPressed: model.busy || model.scheduled ? null : _compare,
+                icon: const Icon(Icons.refresh_rounded, size: 21),
+              ),
           ]),
-          if (route != null && !sameStop)
-            Text('${tr(route.isEstimated ? 'estimate' : 'road')} · '
-                '${route.distanceKm.toStringAsFixed(1)} ${tr('km')}'),
-          const SizedBox(height: 12),
-          if (branches.failed) _retry(widget.retryBranches),
-          if (branches.busy)
-            const LinearProgressIndicator()
-          else
-            DropdownButtonFormField<String>(
-              isExpanded: true,
-              initialValue: model.branch ?? '',
-              decoration: InputDecoration(labelText: tr('delivery_method')),
-              items: [
-                DropdownMenuItem(value: '', child: Text(tr('home_delivery'))),
-                for (final name in <String>{
-                  ...?branches.data,
-                  if (model.branch case final branch?) branch,
-                })
-                  DropdownMenuItem(
-                      value: name,
-                      child: Text('${tr('branch_pickup')} · $name',
-                          overflow: TextOverflow.ellipsis)),
-              ],
-              onChanged: model.busy
-                  ? null
-                  : (value) =>
-                      _change(model.orders, value == '' ? null : value),
-            ),
-          Row(children: [
-            Expanded(child: Text(tr('quote_parcels'))),
-            _step(-1, 'remove_order'),
-            Text('${model.orders}',
-                style: Theme.of(context).textTheme.titleMedium),
-            _step(1, 'add_order'),
-          ]),
-          if (sameStop)
+          const SizedBox(height: 10),
+          if (needsPickup)
+            FilledButton.icon(
+              onPressed: widget.choosePickup,
+              icon: const Icon(Icons.pin_drop_outlined, size: 20),
+              label: Text(tr('rates_pickup')),
+            )
+          else if (sameStop)
             Text(tr('same_points'), key: _resultTarget)
-          else if (model.failed)
-            _retry(_compare, key: _resultTarget)
-          else
-            FilledButton(
-              onPressed: model.busy ? null : _compare,
-              child: Text(tr(model.busy ? 'loading' : 'compare')),
-            ),
-          if (model.data case final quotes?) ..._results(quotes),
+          else ...[
+            if (branches.failed) _retry(widget.retryBranches),
+            if (branches.busy)
+              const LinearProgressIndicator()
+            else
+              _method(branches.data ?? const []),
+            const SizedBox(height: 6),
+            Row(children: [
+              Expanded(
+                  child: Text(tr('quote_parcels'),
+                      style: const TextStyle(fontWeight: FontWeight.w600))),
+              Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(14),
+                child: Row(children: [
+                  _step(-1),
+                  Text('${model.orders}',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 16)),
+                  _step(1),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 6),
+            if (model.busy || model.scheduled)
+              LinearProgressIndicator(
+                  semanticsLabel: tr('loading_rates'),
+                  borderRadius: BorderRadius.circular(8))
+            else if (model.failed)
+              _retry(_compare, key: _resultTarget)
+            else ...[
+              if (!_automatic)
+                FilledButton(onPressed: _compare, child: Text(tr('compare'))),
+              if (model.data case final quotes?) ..._results(quotes),
+            ],
+          ],
         ]),
       ),
     );
   }
 
+  Widget _method(List<String> branches) {
+    final tr = widget.loc.tr;
+    return DropdownButtonFormField<String>(
+      isExpanded: true,
+      initialValue: model.branch ?? '',
+      decoration: InputDecoration(
+        labelText: tr('delivery_method'),
+        prefixIcon: Icon(
+            model.branch == null
+                ? Icons.home_outlined
+                : Icons.storefront_outlined,
+            size: 20),
+      ),
+      items: [
+        DropdownMenuItem(
+            value: '',
+            child: Text(tr('home_delivery'), overflow: TextOverflow.ellipsis)),
+        for (final name in <String>{
+          ...branches,
+          if (model.branch case final branch?) branch
+        })
+          DropdownMenuItem(
+              value: name,
+              child: Text('${tr('branch_pickup')} · $name',
+                  overflow: TextOverflow.ellipsis)),
+      ],
+      onChanged: (value) => _change(model.orders, value == '' ? null : value),
+    );
+  }
+
   List<Widget> _results(List<CarrierQuote> quotes) {
     final tr = widget.loc.tr;
-    final first = quotes.where(_canCheckout).firstOrNull;
+    final hasRates = quotes.any(_canCheckout);
     return [
-      const SizedBox(height: 8),
+      SizedBox(key: _resultTarget, height: 2),
       if (quotes.isEmpty)
-        Text(tr('no_live_rates'),
-            key: _resultTarget, style: const TextStyle(fontSize: 13))
+        Text(tr('no_live_rates'), style: const TextStyle(fontSize: 13))
       else ...[
-        Wrap(spacing: 8, children: [
-          for (final fastest in [false, true])
-            ChoiceChip(
-                label: Text(tr(fastest ? 'fastest' : 'cheapest')),
-                selected: model.fastest == fastest,
-                onSelected: (_) => model.sort(fastest)),
-        ]),
-        if (first != null && widget.choosePickup != null)
+        if (quotes.length > 1)
+          Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(tr('sort_rates'),
+                    style: const TextStyle(
+                        color: PortalStyle.muted, fontSize: 13)),
+                for (final fastest in [false, true])
+                  ChoiceChip(
+                    showCheckmark: false,
+                    selectedColor: PortalStyle.ink,
+                    backgroundColor: Colors.white,
+                    side: BorderSide.none,
+                    shape: const StadiumBorder(),
+                    labelStyle: TextStyle(
+                        color: model.fastest == fastest
+                            ? Colors.white
+                            : PortalStyle.ink,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13),
+                    label: Text(tr(fastest ? 'fastest' : 'cheapest')),
+                    selected: model.fastest == fastest,
+                    onSelected: (_) => model.sort(fastest),
+                  ),
+              ]),
+        if (hasRates && widget.choosePickup != null)
           OutlinedButton.icon(
-            key: _resultTarget,
             onPressed: widget.choosePickup,
             icon: const Icon(Icons.pin_drop_outlined),
             label: Text(tr('choose_live_pickup')),
           ),
-        for (final quote in quotes)
-          _quote(quote,
-              key: quote == first && widget.choosePickup == null
-                  ? _resultTarget
-                  : null),
-        if (first == null)
-          Text(tr('preview_only'),
-              key: _resultTarget, style: const TextStyle(fontSize: 12)),
+        if (!hasRates)
+          Text(tr('preview_only'), style: const TextStyle(fontSize: 12)),
+        RateOptions(
+          loc: widget.loc,
+          quotes: quotes,
+          selected: widget.selection?.stop.rate,
+          available: (quote) =>
+              widget.choosePickup == null && _canCheckout(quote),
+          onSelected: _checkout,
+        ),
       ],
     ];
   }
 
   void _change(int count, String? branch) {
-    if (model.busy || (model.orders == count && model.branch == branch)) return;
+    if (model.orders == count && model.branch == branch) return;
     widget.onInvalidate?.call();
     model.change(count: count, pickup: branch);
+    if (_automatic) model.scheduleComparison();
   }
 
-  Future<void> _compare() {
-    final pending = _comparison;
-    if (pending != null) return pending;
+  void _compare() {
     widget.onInvalidate?.call();
-    return _comparison = model.compare().whenComplete(() => _comparison = null);
+    model.compare();
   }
 
-  Widget _step(int delta, String label) {
+  Widget _step(int delta) {
     final count = model.orders + delta;
     return IconButton(
-        tooltip: widget.loc.tr(label),
-        onPressed:
-            model.busy || count < 1 || count > NewShipmentController.maxOrders
-                ? null
-                : () => _change(count, model.branch),
-        icon: Icon(delta < 0
-            ? Icons.remove_circle_outline
-            : Icons.add_circle_outline));
+      tooltip: widget.loc.tr(delta < 0 ? 'remove_parcel' : 'add_parcel'),
+      onPressed: count < 1 || count > NewShipmentController.maxOrders
+          ? null
+          : () => _change(count, model.branch),
+      icon:
+          Icon(delta < 0 ? Icons.remove_rounded : Icons.add_rounded, size: 20),
+      color: PortalStyle.blue,
+    );
   }
 
   Widget _retry(VoidCallback retry, {Key? key}) => Column(key: key, children: [
@@ -233,16 +320,29 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
       ]);
 
   bool _canCheckout(CarrierQuote quote) =>
+      quote.priceBaisa != null &&
       quote.canCheckout(pickup: model.branch != null);
 
   void _checkout(CarrierQuote quote) {
+    final quotes = model.data;
     if (widget.choosePickup != null ||
-        model.data?.contains(quote) != true ||
-        !_canCheckout(quote)) {
+        quotes == null ||
+        !quotes.contains(quote) ||
+        !_canCheckout(quote) ||
+        widget.selection?.stop.rate == quote) {
       return;
     }
     if (widget.onSelect case final onSelect?) {
-      onSelect(quote, model.branch, model.orders);
+      onSelect((
+        stop: CheckoutStop(
+            rate: quote,
+            branch: model.branch,
+            count: model.orders,
+            to: widget.to,
+            address: widget.address),
+        options: List.unmodifiable(quotes),
+        fastest: model.fastest,
+      ));
       return;
     }
     final checkout = CashCheckout(
@@ -256,54 +356,7 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
     Navigator.push<void>(
       context,
       MaterialPageRoute(
-        builder: (_) => CashCheckoutScreen(widget.loc, checkout),
-      ),
-    );
-  }
-
-  Widget _quote(CarrierQuote quote, {Key? key}) {
-    final loc = widget.loc;
-    final selected = widget.selection?.rate == quote;
-    return Card(
-      key: key,
-      color: selected ? const Color(0xFFF1F6FF) : null,
-      shape: selected
-          ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: PortalStyle.blue))
-          : null,
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 10,
-          children: [
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(quote.carrier,
-                  style: const TextStyle(fontWeight: FontWeight.w800)),
-              Text([
-                if (quote.service != null) loc.tr('quote_${quote.service}'),
-                '${quote.hours} ${loc.tr('hours')}',
-              ].join(' · ')),
-            ]),
-            Text(
-                AppFormatters.formatOmr(quote.priceOmr,
-                    localeCode: loc.locale.languageCode),
-                style: const TextStyle(fontWeight: FontWeight.w800)),
-            if (selected)
-              const Icon(Icons.check_circle, color: PortalStyle.blue)
-            else if (_canCheckout(quote) && widget.choosePickup == null)
-              TextButton(
-                onPressed: model.busy ? null : () => _checkout(quote),
-                child: Text(loc.tr(widget.onSelect == null
-                    ? 'checkout_select'
-                    : 'select_rate')),
-              ),
-          ],
-        ),
-      ),
+          builder: (_) => CashCheckoutScreen(widget.loc, checkout)),
     );
   }
 }

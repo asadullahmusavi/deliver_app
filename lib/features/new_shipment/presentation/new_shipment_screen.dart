@@ -53,7 +53,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   // Live quotes share the map stops only. Cash checkout has its own
   // recipient, payment and server-issued price, separate from the preview.
   var draft = DemoBasket();
-  final selections = <OrderDraft, CheckoutStop>{};
+  final selections = <OrderDraft, RateSelection>{};
   final branches = LoadState<List<String>>();
   OmanRouteResult? route;
 
@@ -130,6 +130,10 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   }
 
   void setPoint(LatLng point, [String? name]) {
+    final showRatesAfterPickup = movingOrigin &&
+        basket.current.destination != null &&
+        !widget.branches.demo &&
+        LiveScope.maybeOf(context) != null;
     setState(() {
       if (point != (movingOrigin ? origin : basket.current.destination)) {
         resetRoute();
@@ -146,6 +150,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
         basket.current.address = label;
       }
     });
+    if (showRatesAfterPickup) reveal();
   }
 
   void edit(bool originSelected) {
@@ -156,7 +161,6 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     if (panel.hasClients) panel.jumpTo(0);
   }
 
-  // Only advance after a destination has been chosen, never after moving pickup.
   void destination(LatLng value, [String? label]) {
     movingOrigin = false;
     setPoint(value, label);
@@ -195,7 +199,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     final checkout = CashCheckout.forStops(client,
         from: origin,
         pickup: pickup!,
-        stops: [for (final order in draft.orders) selections[order]!]);
+        stops: [for (final order in draft.orders) selections[order]!.stop]);
     await Navigator.push<void>(
         context,
         MaterialPageRoute(
@@ -251,8 +255,8 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     final tr = widget.loc.tr;
     final missingRate =
         draft.orders.indexWhere((order) => !selections.containsKey(order));
-    final count =
-        selections.values.fold<int>(0, (sum, stop) => sum + stop.count);
+    final count = selections.values
+        .fold<int>(0, (sum, choice) => sum + choice.stop.count);
     final incomplete = incompleteOrder;
     String? hint;
     final VoidCallback? action;
@@ -273,8 +277,10 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     } else {
       action = () => reviewBooking(client);
     }
-    final estimate =
-        hint == null ? BookingEstimate.fromStops(selections.values) : null;
+    final estimate = hint == null
+        ? BookingEstimate.fromStops(
+            selections.values.map((choice) => choice.stop))
+        : null;
     return ReviewFooter(
         loc: widget.loc,
         count: count,
@@ -284,6 +290,19 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
         pickupBaisa: estimate?.pickupBaisa,
         onReview: action);
   }
+
+  Widget sampleCarriers(OrderDraft order, bool live) => CarrierPanel(
+      widget.loc,
+      order,
+      (branch) => setState(() {
+            order.pickup = branch;
+            if (!branch && order.carrier == 'Genakom VIP') {
+              order.carrier = 'Daleeli';
+            }
+          }),
+      (carrier) => setState(() => order.carrier = carrier),
+      preview: live,
+      selectedKey: targets[ShippingStep.courier]);
 
   void openAnnouncement(Announcement item) {
     final loc = widget.loc;
@@ -350,8 +369,9 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     final touring = example != null;
     final live = !widget.branches.demo && !touring;
     final from = touring ? const LatLng(23.556, 58.405) : origin;
-    final pickupName = (touring ? null : pickup) ?? tr('home_bawshar');
     final client = live ? LiveScope.maybeOf(context) : null;
+    final pickupName = (touring ? null : pickup) ??
+        tr(client == null ? 'home_bawshar' : 'set_pickup');
     final footer = client != null
         ? bookingFooter(client)
         : ReviewBar(widget.loc, basket,
@@ -467,6 +487,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 client: widget.client,
                 from: from,
                 to: point,
+                address: order.address,
                 route: route,
                 branches: branches,
                 retryBranches: loadBranches,
@@ -474,14 +495,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 selection: selections[order],
                 onSelect: client == null
                     ? null
-                    : (rate, branch, count) {
-                        setState(() => selections[order] = CheckoutStop(
-                            rate: rate,
-                            branch: branch,
-                            count: count,
-                            to: point,
-                            address: order.address));
-                      },
+                    : (choice) => setState(() => selections[order] = choice),
                 onInvalidate: client == null
                     ? null
                     : () {
@@ -490,26 +504,26 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                         }
                       },
               ),
-            if (client != null) const Divider(height: 24),
-            CarrierPanel(
-                widget.loc,
-                order,
-                (branch) => setState(() {
-                      order.pickup = branch;
-                      if (!branch && order.carrier == 'Genakom VIP') {
-                        order.carrier = 'Daleeli';
-                      }
-                    }),
-                (carrier) => setState(() => order.carrier = carrier),
-                preview: live,
-                selectedKey: targets[ShippingStep.courier]),
-            if (client != null)
-              TextButton(
-                  onPressed: basket.ready &&
-                          !basket.orders.any((o) => o.destination == from)
-                      ? review
-                      : null,
-                  child: Text(tr('preview_review'))),
+            if (client == null)
+              sampleCarriers(order, live)
+            else
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text(tr('preview_review'),
+                    style: const TextStyle(
+                        fontSize: 14, fontWeight: FontWeight.w600)),
+                leading: PreviewBadge(widget.loc, compact: true),
+                children: [
+                  sampleCarriers(order, true),
+                  TextButton(
+                    onPressed: basket.ready &&
+                            !basket.orders.any((o) => o.destination == from)
+                        ? review
+                        : null,
+                    child: Text(tr('preview_review')),
+                  ),
+                ],
+              ),
           ],
           if (!wide) ...[
             const SizedBox(height: 18),

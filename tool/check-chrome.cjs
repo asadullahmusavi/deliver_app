@@ -59,6 +59,24 @@ async function check() {
       await expectApi('notifications', () => click(button(en.login)));
       await button(en.nav_all_shipments).waitFor();
       assert(api.calls.includes('OPTIONS /api/v1/masar/login'), 'Missing CORS preflight');
+      const choosePlace = async name => {
+        await click(button(en.review_confirm));
+        const place = button(name).or(page.getByLabel(name, { exact: true }))
+          .or(page.getByText(name, { exact: true })).first();
+        await place.scrollIntoViewIfNeeded();
+        await click(place);
+        await button(en.review_confirm).waitFor();
+      };
+      await choosePlace('Nizwa');
+      await expectApi('shipments/quotes', () => choosePlace('Al Qurum, Bawshar'));
+      const rate = page.getByRole('radio', { name: /Coast Express/ });
+      await rate.scrollIntoViewIfNeeded();
+      await click(rate);
+      await page.getByRole('radio', { name: /Coast Express/, checked: true }).waitFor();
+      await expectApi('checkout/quotes', () => click(button(en.review_confirm)));
+      await button(en.checkout_submit).waitFor();
+      assert(!api.calls.includes('POST /api/v1/masar/shipments'));
+      console.log('Verified rate selection and price review without making a booking.');
       await expectApi('notifications', loadApp);
       await button(en.nav_all_shipments).waitFor();
       assert.equal(api.calls.filter(call => call === 'POST /api/v1/masar/login').length, 1);

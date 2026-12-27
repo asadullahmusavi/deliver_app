@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:delivery_portal/core/error/app_exception.dart';
 import 'package:delivery_portal/core/localization/app_locale_controller.dart';
 import 'package:delivery_portal/core/network/api_client.dart';
@@ -19,6 +21,8 @@ class _Client extends Fake implements ApiClient {
   final calls = <String>[];
   final bodies = <Map<String, dynamic>>[];
   String? fail;
+  int? failureCode;
+  Completer<void>? quoteGate;
   String bookingStatus = 'pending_review';
   String paymentStatus = 'pending';
   bool enabled = true;
@@ -30,7 +34,12 @@ class _Client extends Fake implements ApiClient {
   Future<Map<String, dynamic>> postJson(String path, {Object? data}) async {
     calls.add(path);
     bodies.add(data! as Map<String, dynamic>);
-    if (fail == path) throw const AppException(message: 'Timeout');
+    if (path == ApiEndpoints.checkoutQuotes && quoteGate != null) {
+      await quoteGate!.future;
+    }
+    if (fail == path) {
+      throw AppException(message: 'Failed', statusCode: failureCode);
+    }
     return switch (path) {
       ApiEndpoints.checkoutQuotes => {
           'booking_enabled': enabled,
@@ -94,6 +103,51 @@ CashCheckout _checkout(_Client client, {bool extras = false}) =>
 
 Future<void> _submit(CashCheckout model, [String recipient = 'Recipient']) =>
     model.bookStops([(name: recipient, phone: '90000001', contents: 'Books')]);
+
+CashCheckout _mapped(_Client client,
+    {String pickup = 'Muscat',
+    String destination = 'Sur',
+    bool extras = false}) {
+  final route = _checkout(client, extras: extras);
+  final stop = route.stops.single;
+  return CashCheckout.forStops(client,
+      from: route.from,
+      pickup: pickup,
+      stops: [
+        CheckoutStop(
+            rate: stop.rate,
+            to: stop.to,
+            count: stop.count,
+            branch: stop.branch,
+            address: destination),
+      ]);
+}
+
+Future<AppLocaleController> _openReview(WidgetTester tester, CashCheckout model,
+    {String language = 'en'}) async {
+  final loc = AppLocaleController();
+  addTearDown(loc.dispose);
+  await tester.runAsync(() => loc.load(Locale(language)));
+  await tester.pumpWidget(MaterialApp(
+      home: Directionality(
+          textDirection: loc.textDirection,
+          child: CashCheckoutScreen(loc, model))));
+  return loc;
+}
+
+Future<void> _tap(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _enter(WidgetTester tester, String label, String value) async {
+  final field = find.byKey(ValueKey(label));
+  await tester.ensureVisible(field);
+  await tester.enterText(field, value);
+  await tester.pump();
+}
 
 void main() {
   test('Cash submission and collection retry the original requests', () async {
@@ -308,6 +362,141 @@ void main() {
     expect(find.byType(Dialog), findsNothing);
   });
 
+  testWidgets(
+      'A mapped route prices once across rebuilds and waits for explicit booking',
+      (tester) async {
+    final client = _Client()..quoteGate = Completer<void>();
+    final loc = await _openReview(tester, _mapped(client));
+    expect(find.text(loc.tr('checkout_pricing')), findsOneWidget);
+    expect(find.text(loc.tr('checkout_price')), findsNothing);
+    expect(find.text(loc.tr('checkout_submit')), findsNothing);
+    addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(700, 800);
+    await tester.pump();
+    expect(client.calls, [ApiEndpoints.checkoutQuotes]);
+    client.quoteGate!.complete();
+    await tester.pumpAndSettle();
+    expect(client.bodies.single['origin']['address'], 'Muscat');
+    expect(client.bodies.single['orders'][0]['destination']['address'], 'Sur');
+    expect(find.text('3.500 OMR'), findsOneWidget);
+    expect(find.text(loc.tr('checkout_terms')), findsOneWidget);
+    expect(find.text(loc.tr('checkout_price')), findsNothing);
+    await _tap(tester, find.text(loc.tr('checkout_submit')));
+    expect(client.calls, [ApiEndpoints.checkoutQuotes]);
+    expect(find.text(loc.tr('required')), findsNWidgets(3));
+    await _enter(tester, 'detail_recipient', 'Recipient');
+    await _enter(tester, 'checkout_recipient_phone', '90000001');
+    await _enter(tester, 'detail_contents', 'Books');
+    await _tap(tester, find.text(loc.tr('checkout_submit')));
+    expect(client.calls, [ApiEndpoints.checkoutQuotes, ApiEndpoints.shipments]);
+    expect(client.bodies.last.containsKey('sender'), isFalse);
+    expect(find.text(loc.tr('checkout_pending')), findsOneWidget);
+  });
+
+  testWidgets(
+      'Incomplete or oversized map addresses stay editable without a request',
+      (tester) async {
+    final client = _Client();
+    final first = _mapped(client);
+    for (final model in [
+      _mapped(client, pickup: '   '),
+      _mapped(client, destination: ''),
+      _mapped(client, destination: 'x' * 256),
+      CashCheckout.forStops(client,
+          from: first.from,
+          pickup: first.pickup,
+          stops: [...first.stops, ..._checkout(client).stops]),
+    ]) {
+      final loc = await _openReview(tester, model);
+      await _tap(tester, find.text(loc.tr('checkout_price')));
+      expect(client.calls, isEmpty);
+      expect(find.byKey(const ValueKey('pickup_address')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
+  testWidgets(
+      'An automatic quote error and an expired quote both require manual repricing',
+      (tester) async {
+    final client = _Client()..fail = ApiEndpoints.checkoutQuotes;
+    final loc = await _openReview(tester, _mapped(client));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.tr('checkout_quote_retry')), findsOneWidget);
+    expect(find.text('Muscat'), findsOneWidget);
+    expect(client.calls, [ApiEndpoints.checkoutQuotes]);
+    client.fail = null;
+    await _tap(tester, find.text(loc.tr('checkout_price')));
+    expect(find.text(loc.tr('checkout_quote_retry')), findsNothing);
+    await _enter(tester, 'detail_recipient', 'Salim');
+    await _enter(tester, 'checkout_recipient_phone', '90000001');
+    await _enter(tester, 'detail_contents', 'Books');
+    client
+      ..fail = ApiEndpoints.shipments
+      ..failureCode = 409;
+    await _tap(tester, find.text(loc.tr('checkout_submit')));
+    expect(find.text(loc.tr('checkout_changed')), findsOneWidget);
+    expect(find.text(loc.tr('checkout_submit')), findsNothing);
+    client.fail = null;
+    await _tap(tester, find.text(loc.tr('checkout_price')));
+    expect(find.text('Salim'), findsOneWidget);
+    expect(find.text('90000001'), findsOneWidget);
+    expect(find.text('Books'), findsOneWidget);
+    expect(client.calls, [
+      ApiEndpoints.checkoutQuotes,
+      ApiEndpoints.checkoutQuotes,
+      ApiEndpoints.shipments,
+      ApiEndpoints.checkoutQuotes,
+    ]);
+  });
+
+  testWidgets(
+      'Compact Arabic review exposes optional extras and keeps edits on repricing',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final client = _Client();
+    final loc = await _openReview(tester, _mapped(client, extras: true),
+        language: 'ar');
+    await tester.pumpAndSettle();
+    expect(client.bodies.single['donation'], isFalse);
+    expect(client.bodies.single['orders'][0]['cod'], isFalse);
+    expect(find.text(loc.tr('back_edit')).hitTestable(), findsOneWidget);
+    final edit = find.byType(ListTile);
+    for (final label in [
+      'pickup_address',
+      'checkout_destination',
+      'cod',
+      'checkout_donation'
+    ]) {
+      expect(
+          find.descendant(
+              of: edit, matching: find.textContaining(loc.tr(label))),
+          findsOneWidget);
+    }
+    await _enter(tester, 'detail_recipient', 'سالم');
+    await _tap(tester, find.text(loc.tr('back_edit')));
+    await _enter(tester, 'checkout_destination', 'صور');
+    final options = find.byType(SwitchListTile);
+    await _tap(tester, options.first);
+    await _tap(tester, options.last);
+    await _enter(tester, 'checkout_goods', '٥٫٣');
+    expect(client.calls, [ApiEndpoints.checkoutQuotes]);
+    client
+      ..donation = '0.125'
+      ..total = '3.625';
+    await _tap(tester, find.text(loc.tr('checkout_price')));
+    expect(client.calls,
+        [ApiEndpoints.checkoutQuotes, ApiEndpoints.checkoutQuotes]);
+    expect(client.bodies.last['donation'], isTrue);
+    expect(client.bodies.last['orders'][0]['cod_amount_omr'], '5.300');
+    expect(client.bodies.last['orders'][0]['destination']['address'], 'صور');
+    expect(find.text('3.625 OMR'), findsOneWidget);
+    expect(find.text('سالم'), findsOneWidget);
+    expect(find.text(loc.tr('checkout_submit')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Optional fees are off until selected and equal the review',
       (tester) async {
     final client = _Client()
@@ -366,33 +555,13 @@ void main() {
   for (final enabled in [false, true]) {
     testWidgets('Review requests only when enabled ($enabled)', (tester) async {
       final client = _Client()..enabled = enabled;
-      final loc = AppLocaleController();
-      addTearDown(loc.dispose);
-      await tester.runAsync(() => loc.load(Locale(enabled ? 'en' : 'ar')));
-      await tester.pumpWidget(MaterialApp(
-          home: Directionality(
-              textDirection: loc.textDirection,
-              child: CashCheckoutScreen(loc, _checkout(client)))));
-
-      Future<void> press(String label) async {
-        final button = find.text(loc.tr(label));
-        await tester.ensureVisible(button);
-        await tester.pumpAndSettle();
-        await tester.tap(button);
-        await tester.pumpAndSettle();
-      }
-
-      Future<void> fill(String label, String value) async {
-        final field = find.byKey(ValueKey(label));
-        await tester.ensureVisible(field);
-        await tester.enterText(field, value);
-        await tester.pump();
-      }
+      final loc = await _openReview(tester, _checkout(client),
+          language: enabled ? 'en' : 'ar');
 
       expect(client.calls, isEmpty);
-      await fill('pickup_address', 'Muscat');
-      await fill('checkout_destination', 'Sur');
-      await press('checkout_price');
+      await _enter(tester, 'pickup_address', 'Muscat');
+      await _enter(tester, 'checkout_destination', 'Sur');
+      await _tap(tester, find.text(loc.tr('checkout_price')));
       expect(client.calls, [ApiEndpoints.checkoutQuotes]);
       expect(find.text('3.500 OMR'), findsOneWidget);
       if (!enabled) {
@@ -406,15 +575,15 @@ void main() {
       expect(find.byKey(const ValueKey('checkout_sender')), findsNothing);
       expect(find.byKey(const ValueKey('checkout_sender_phone')), findsNothing);
       expect(find.text(loc.tr('checkout_account')), findsOneWidget);
-      await fill('detail_recipient', 'Recipient');
-      await fill('checkout_recipient_phone', '90000001');
-      await fill('detail_contents', 'Books');
-      await press('checkout_submit');
+      await _enter(tester, 'detail_recipient', 'Recipient');
+      await _enter(tester, 'checkout_recipient_phone', '90000001');
+      await _enter(tester, 'detail_contents', 'Books');
+      await _tap(tester, find.text(loc.tr('checkout_submit')));
       expect(client.calls.last, ApiEndpoints.shipments);
       expect(find.text(loc.tr('checkout_pending')), findsOneWidget);
-      await press('checkout_collection');
+      await _tap(tester, find.text(loc.tr('checkout_collection')));
       expect(client.calls.last, ApiEndpoints.payments);
-      await press('checkout_status');
+      await _tap(tester, find.text(loc.tr('checkout_status')));
       expect(client.calls.last, ApiEndpoints.paymentStatus(_payment));
     });
   }

@@ -11,6 +11,7 @@ import 'package:delivery_portal/features/new_shipment/presentation/new_shipment_
 import 'package:delivery_portal/features/new_shipment/presentation/order_review.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/shipment_announcements.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/review_footer.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/rate_card.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/shipping_guide.dart';
 import 'package:delivery_portal/features/shipments/domain/shipments_repository.dart';
 import 'package:delivery_portal/features/shipments/presentation/tracking_field.dart';
@@ -119,6 +120,14 @@ void main() {
     final api = _Api()
       ..rows = [
         {
+          'carrier': 'Courier A',
+          'carrier_id': 8,
+          'service': 'vip',
+          'price_omr': '4.000',
+          'pickup_fee_omr': '0.500',
+          'eta_hours': 8,
+        },
+        {
           'carrier': 'Courier B',
           'carrier_id': 9,
           'service': 'standard',
@@ -169,14 +178,47 @@ void main() {
     await tester.tap(find.text('Nizwa'));
     await tester.pumpAndSettle();
     expect(review.hitTestable(), findsOneWidget);
-    expect(find.text(loc.tr('set_pickup')), findsOneWidget);
+    expect(find.text(loc.tr('rates_pickup')), findsOneWidget);
+    expect(api.posts, isEmpty);
     await press('review_confirm');
     await tester.tap(find.text('Al Qurum, Bawshar'));
     await tester.pumpAndSettle();
-    expect(api.posts, isEmpty);
-    await press('review_confirm');
-    expect(find.text(loc.tr('select_rate')).hitTestable(), findsOneWidget);
-    await press('select_rate');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(api.posts, [ApiEndpoints.quotes]);
+    expect(find.text(loc.tr('compare')), findsNothing);
+    expect(find.byType(CarrierPanel), findsNothing);
+    expect(find.text('Courier B').hitTestable(), findsOneWidget);
+    Iterable<RateCard> cards() =>
+        tester.widgetList<RateCard>(find.byType(RateCard));
+    RateCard selected() => cards().singleWhere((card) => card.selected);
+    expect(cards().first.cheapest, isTrue);
+    expect(cards().last.fastest, isTrue);
+    expect(cards().any((card) => card.selected), isFalse);
+    await tester.tap(find.text('Courier B'));
+    await tester.pumpAndSettle();
+    expect(selected().quote.carrierId, 9);
+    await tester.tap(find.widgetWithText(ChoiceChip, loc.tr('fastest')));
+    await tester.pumpAndSettle();
+    expect(cards().first.quote.carrierId, 8);
+    expect(selected().quote.carrierId, 9);
+    await tester.tap(find.text('Courier A'));
+    await tester.pumpAndSettle();
+    expect(selected().quote.carrierId, 8);
+    expect(api.posts, [ApiEndpoints.quotes]);
+    final plus = find.byTooltip(loc.tr('add_parcel'));
+    await tester.tap(plus);
+    await tester.pump();
+    expect(cards(), isEmpty);
+    expect(find.text('4.000 OMR'), findsNothing);
+    await tester.tap(find.byTooltip(loc.tr('remove_parcel')));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(api.posts, [ApiEndpoints.quotes, ApiEndpoints.quotes]);
+    expect(api.requests.last['orders'], 1);
+    expect(cards().any((card) => card.selected), isFalse);
+    await tester.tap(find.text('Courier B'));
+    await tester.pumpAndSettle();
     expect(review.hitTestable(), findsOneWidget);
     final footer = find.byType(ReviewFooter);
     expect(find.descendant(of: footer, matching: find.text('3.600 OMR')),
@@ -184,20 +226,25 @@ void main() {
     expect(find.text('1 shipment · +10 points'), findsOneWidget);
     expect(find.text('incl. pickup fee 0.500'), findsOneWidget);
     // Changing the delivery point must retire the old quote.
+    api.rows.last['price_omr'] = '3.500';
     map().onToChanged!(const LatLng(22.935, 57.536));
     await tester.pumpAndSettle();
     expect(review.hitTestable(), findsOneWidget);
     expect(find.descendant(of: footer, matching: find.textContaining('OMR')),
         findsNothing);
-    await press('compare');
-    await press('select_rate');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(api.posts, List.filled(3, ApiEndpoints.quotes));
+    await tester.tap(find.text('3.500 OMR'));
+    await tester.pumpAndSettle();
     await press('review_confirm');
     expect(find.byType(OrderReview), findsNothing);
     expect(find.textContaining('Courier B'), findsOneWidget);
     expect(find.text(loc.tr('home_bawshar')), findsNothing);
     expect(find.text(loc.tr('demo_tag')), findsNothing);
     expect(find.text(loc.tr('simulation')), findsNothing);
-    await press('checkout_price');
+    expect(api.posts.last, ApiEndpoints.checkoutQuotes);
+    expect(find.text(loc.tr('rate_total_changed')), findsOneWidget);
     expect(find.text('3.600 OMR'), findsOneWidget);
     expect(find.text('Complete order').hitTestable(), findsOneWidget);
     await press('checkout_submit');
@@ -218,6 +265,7 @@ void main() {
     await press('checkout_submit');
 
     expect(api.posts, [
+      ApiEndpoints.quotes,
       ApiEndpoints.quotes,
       ApiEndpoints.quotes,
       ApiEndpoints.checkoutQuotes,
@@ -343,12 +391,18 @@ void main() {
 
       // A price can be compared from the example pin, never submitted.
       expect(find.text(loc.tr('choose_live_pickup')), findsOneWidget);
-      expect(find.text(loc.tr('checkout_select')), findsNothing);
+      Iterable<RateCard> liveCards() =>
+          tester.widgetList<RateCard>(find.descendant(
+              of: find.byType(LiveRatesPanel),
+              matching: find.byType(RateCard)));
+      expect(liveCards().every((card) => card.onTap == null), isTrue);
       tester
           .widget<OmanRouteMap>(find.byType(OmanRouteMap))
           .onFromChanged!(const LatLng(23.556, 58.405));
       await tester.pumpAndSettle();
-      expect(find.text(loc.tr('checkout_select')), findsOneWidget);
+      expect(
+          liveCards().where((card) => card.onTap != null).single.quote.carrier,
+          'Courier B');
       await choose(const LatLng(22.933, 57.533));
       expect(find.text('Courier A'), findsNothing);
       await press('preview_review');

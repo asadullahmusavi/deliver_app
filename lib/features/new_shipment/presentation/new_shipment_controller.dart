@@ -1,14 +1,16 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/response_list.dart';
-import '../../../core/utils/load_state.dart';
 import '../domain/carrier_quote.dart';
 
 /// One query compares parcels travelling between the same two stops.
 /// Sample recipients and checkout prices never enter this request.
-class NewShipmentController extends LoadState<List<CarrierQuote>> {
+class NewShipmentController extends ChangeNotifier {
   NewShipmentController(this._client, {required this.from, required this.to});
 
   static const maxOrders = 100;
@@ -17,37 +19,107 @@ class NewShipmentController extends LoadState<List<CarrierQuote>> {
   int orders = 1;
   String? branch;
   bool fastest = false;
+  List<CarrierQuote>? data;
+  bool failed = false;
+
+  Timer? _debounce;
+  Future<void>? _pending;
+  int _revision = 0;
+  bool _disposed = false;
+  bool get scheduled => _debounce?.isActive ?? false;
+  bool get busy => _pending != null;
 
   static String coordinates(LatLng point) =>
       '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
 
   void change({required int count, required String? pickup}) {
-    if (busy || count < 1 || count > maxOrders) return;
+    if (_disposed || count < 1 || count > maxOrders) return;
+    if (count == orders && pickup == branch) return;
+    _invalidate();
     orders = count;
     branch = pickup;
-    data = null;
-    failed = false;
     notifyListeners();
   }
 
   void sort(bool byTime) {
+    if (_disposed || fastest == byTime) return;
     fastest = byTime;
-    data?.sort(fastest ? CarrierQuote.byTime : CarrierQuote.byPrice);
+    _sortRates();
     notifyListeners();
   }
 
-  Future<void> compare() => run(() async {
-        final json = await _client.postJson(ApiEndpoints.quotes, data: {
-          'from': coordinates(from),
-          'to': coordinates(to),
-          'branch': branch,
-          'branch_pickup': branch != null,
-          'orders': orders,
-          'sort': fastest ? 'fastest' : 'cheapest',
-        });
-        final quotes = responseList(json, 'quotes')
-            .map(CarrierQuote.fromJson)
-            .toList();
-        return quotes..sort(fastest ? CarrierQuote.byTime : CarrierQuote.byPrice);
-      });
+  void _sortRates() {
+    final quotes = data;
+    if (quotes == null) return;
+    mergeSort(quotes, compare: (a, b) {
+      final price = CarrierQuote.byPrice(a, b);
+      final eta = a.hours.compareTo(b.hours);
+      if (fastest && eta != 0) return eta;
+      if (price != 0) return price;
+      return eta != 0 ? eta : a.carrier.compareTo(b.carrier);
+    });
+  }
+
+  void scheduleComparison() {
+    if (_disposed || busy || from == to) return;
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 260), compare);
+    failed = false;
+    notifyListeners();
+  }
+
+  Future<void> compare() {
+    if (_disposed || from == to) return Future.value();
+    _debounce?.cancel();
+    final pending = _pending;
+    if (pending != null) return pending;
+    data = null;
+    failed = false;
+    final request = _pending = _fetch(_revision);
+    notifyListeners();
+    return request;
+  }
+
+  Future<void> _fetch(int revision) async {
+    final payload = {
+      'from': coordinates(from),
+      'to': coordinates(to),
+      'branch': branch,
+      'branch_pickup': branch != null,
+      'orders': orders,
+      'sort': fastest ? 'fastest' : 'cheapest',
+    };
+    try {
+      final json = await Future.sync(
+          () => _client.postJson(ApiEndpoints.quotes, data: payload));
+      if (revision != _revision) return;
+      data = responseList(json, 'quotes').map(CarrierQuote.fromJson).toList();
+      _sortRates();
+    } catch (error) {
+      if (revision != _revision) return;
+      if (error is! Exception) rethrow;
+      failed = true;
+    } finally {
+      if (revision == _revision) {
+        _pending = null;
+        notifyListeners();
+      }
+    }
+  }
+
+  // Even a change back to an earlier branch must ignore its original response.
+  void _invalidate() {
+    _revision++;
+    _debounce?.cancel();
+    _pending = null;
+    failed = false;
+    data = null;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _invalidate();
+    super.dispose();
+  }
 }
