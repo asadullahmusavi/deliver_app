@@ -111,8 +111,10 @@ Email registration creates a customer account separately. The local preset inclu
 ```powershell
 $env:MASAR_REGISTRATION = "true"
 php artisan config:clear
-php artisan serve --host=127.0.0.1 --port=8000
+php artisan serve --no-reload --host=127.0.0.1 --port=8000
 ```
+
+The `--no-reload` option passes the PowerShell setting to the PHP server even when a local `.env` file exists. Restart the server after changing the setting. No schema change is needed.
 
 ### Review a shipment
 
