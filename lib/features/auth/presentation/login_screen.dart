@@ -2,7 +2,6 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import '../../../core/config/env.dart';
 import '../../../core/localization/app_locale_controller.dart';
-import '../../../core/network/api_endpoints.dart';
 import '../../../core/theme/portal_style.dart';
 import '../data/demo_auth_repository.dart';
 
@@ -23,6 +22,7 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final form = GlobalKey<FormState>();
+  final noticeKey = GlobalKey();
   final account = TextEditingController();
   final password = TextEditingController();
   final name = TextEditingController();
@@ -44,8 +44,6 @@ class _LoginScreenState extends State<LoginScreen> {
     visible = false;
     notice = null;
   }
-
-  bool get available => !signup || ApiEndpoints.register.isNotEmpty;
 
   @override
   void dispose() {
@@ -71,7 +69,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> submit() async {
     final auth = widget.auth;
-    if (auth.busy || !available || !form.currentState!.validate()) return;
+    if (auth.busy || (signup && !auth.canRegister)) return;
+    final invalid = form.currentState!.validateGranularly();
+    if (invalid.isNotEmpty) {
+      final first = invalid.first;
+      await WidgetsBinding.instance.endOfFrame;
+      if (first.mounted) {
+        await Scrollable.ensureVisible(first.context, alignment: .25);
+      }
+      return;
+    }
     FocusScope.of(context).unfocus();
     setState(() => notice = null);
     if (signup) {
@@ -87,6 +94,10 @@ class _LoginScreenState extends State<LoginScreen> {
     } else if (signup) {
       switchMode(created: true);
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final message = noticeKey.currentContext;
+      if (message != null) Scrollable.ensureVisible(message, alignment: .2);
+    });
   }
 
   Widget field(TextEditingController controller, String label, IconData icon,
@@ -109,7 +120,7 @@ class _LoginScreenState extends State<LoginScreen> {
             child: TextFormField(
               key: ObjectKey(controller),
               controller: controller,
-              enabled: available && !widget.auth.busy,
+              enabled: !widget.auth.busy,
               obscureText: secret && !visible,
               enableSuggestions: !secret,
               autocorrect: false,
@@ -256,7 +267,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             fontSize: 14, color: PortalStyle.muted)),
                   ],
                   const SizedBox(height: 24),
-                  if (!available || notice != null) _notice(context),
+                  if (notice != null) _notice(context),
                   if (signup)
                     field(
                         name, 'name', Icons.person_outline, AutofillHints.name),
@@ -289,7 +300,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     style: FilledButton.styleFrom(
                         backgroundColor: PortalStyle.ink,
                         minimumSize: const Size(48, 54)),
-                    onPressed: busy || !available ? null : submit,
+                    onPressed: busy ? null : submit,
                     child: busy
                         ? SizedBox.square(
                             dimension: 20,
@@ -330,11 +341,15 @@ class _LoginScreenState extends State<LoginScreen> {
                                         setState(_fillDemo);
                                       },
                                 child: Text(tr('auth_reset')))))
-                  else
+                  else if (widget.auth.canRegister)
                     TextButton(
                         onPressed: busy ? null : () => switchMode(),
                         child: Text(tr(signup ? 'auth_existing' : 'auth_new'),
-                            textAlign: TextAlign.center)),
+                            textAlign: TextAlign.center))
+                  else
+                    Text(tr('auth_unavailable'),
+                        style: const TextStyle(color: PortalStyle.muted),
+                        textAlign: TextAlign.center),
                   if (AppEnv.phoneLogin && !signup && !widget.demo)
                     OutlinedButton.icon(
                       onPressed: busy
@@ -357,7 +372,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   String _noticeText() {
     final tr = widget.loc.tr;
-    if (!available) return tr('auth_unavailable');
     if (kDebugMode && notice == 'auth_connection') {
       final api = Uri.tryParse(AppEnv.apiBaseUrl);
       if (api != null && (api.host == '127.0.0.1' || api.host == 'localhost')) {
@@ -369,9 +383,10 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _notice(BuildContext context) {
-    final info = !available || notice == 'auth_created';
+    final info = notice == 'auth_created';
     final color = info ? PortalStyle.ink : Theme.of(context).colorScheme.error;
     return Semantics(
+        key: noticeKey,
         liveRegion: true,
         child: Container(
           margin: const EdgeInsets.only(bottom: 16),

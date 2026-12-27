@@ -337,6 +337,27 @@ Future<String> createCashReference(ApiClient client, String batch) async {
   return _id(result['payment_id']);
 }
 
+typedef BookingParcel = ({String recipient, String destination});
+
+/// Older API versions send no parcel summary. Reject a partial summary rather
+/// than understating how many parcels a cancellation will affect.
+List<BookingParcel> _bookingParcels(Object? value) {
+  if (value is! List || value.length > 100) return const [];
+  final parcels = <BookingParcel>[];
+  for (final row in value) {
+    if (row
+        case {
+          'recipient': final String name,
+          'destination': final String address
+        } when name.trim().isNotEmpty && address.trim().isNotEmpty) {
+      parcels.add((recipient: name.trim(), destination: address.trim()));
+    } else {
+      return const [];
+    }
+  }
+  return List.unmodifiable(parcels);
+}
+
 class BookingRequest {
   BookingRequest._(_Json json)
       : id = _id(json['batch_id']),
@@ -347,6 +368,7 @@ class BookingRequest {
         paymentId = json['payment_id'] == null ? null : _id(json['payment_id']),
         _cashEnabled = json['can_request_cash'] == true,
         _cancelEnabled = json['can_cancel'] == true,
+        parcels = _bookingParcels(json['parcels']),
         trackingNumbers = (json['tracking_numbers'] as List? ?? const [])
             .whereType<String>()
             .map((code) => code.trim())
@@ -357,6 +379,7 @@ class BookingRequest {
   final String id, total, date, status, paymentStatus;
   final String? paymentId;
   final List<String> trackingNumbers;
+  final List<BookingParcel> parcels;
   final bool _cashEnabled, _cancelEnabled;
 
   bool get _open => status == 'pending_review' || status == 'approved';

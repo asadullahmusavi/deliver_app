@@ -238,6 +238,23 @@ void main() {
     expect(request.data['email_or_username'], 'sender');
   });
 
+  test('Registration accepts a Masar session only after saving its token',
+      () async {
+    if (!auth.canRegister) {
+      await auth.register('Test', 'test@example.com', 'password');
+      expect(auth.failed, isTrue);
+      expect(auth.isAuthenticated, isFalse);
+      return;
+    }
+    storage.token = 'old-session';
+    response = {'token': 'new-session', 'token_type': 'Bearer'};
+    await auth.register('Test', 'test@example.com', 'password');
+    expect(request.path, ApiEndpoints.register);
+    expect(request.headers.containsKey('Authorization'), isFalse);
+    expect(auth.isAuthenticated, isTrue);
+    expect(storage.token, 'new-session');
+  });
+
   for (final language in ['en', 'ar']) {
     testWidgets('account forms in $language', (tester) async {
       tester.view.physicalSize = const Size(360, 740);
@@ -252,15 +269,17 @@ void main() {
       await tester.tap(find.byType(FilledButton));
       await tester.pumpAndSettle();
       expect(find.text(loc.tr('required')), findsNWidgets(2));
+      if (!auth.canRegister) {
+        expect(find.text(loc.tr('auth_new')), findsNothing);
+        expect(find.text(loc.tr('auth_unavailable')), findsOneWidget);
+        expect(find.byType(TextFormField), findsNWidgets(2));
+        expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+            isNotNull);
+        return;
+      }
       await tester.tap(find.text(loc.tr('auth_new')));
       await tester.pumpAndSettle();
       expect(find.byType(TextFormField), findsNWidgets(4));
-      if (ApiEndpoints.register.isEmpty) {
-        expect(find.text(loc.tr('auth_unavailable')), findsOneWidget);
-        expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-            isNull);
-        return;
-      }
       final fields = find.byType(TextFormField);
       final button = find.byType(FilledButton);
       Future<void> submit() async {
@@ -302,8 +321,22 @@ void main() {
       await tester.enterText(fields.at(3), 'different');
       await submit();
       expect(find.text(loc.tr('auth_mismatch')), findsOneWidget);
-      response = {'success': true};
       await tester.enterText(fields.at(3), validPassword);
+      failure = DioExceptionType.badResponse;
+      for (final rejected in {
+        503: 'auth_unavailable',
+        422: 'auth_registration_invalid'
+      }.entries) {
+        errorStatus = rejected.key;
+        await submit();
+        expect(find.text(loc.tr(rejected.value)).hitTestable(), findsOneWidget);
+        expect(find.text('test@example.com'), findsOneWidget);
+        expect(find.text(loc.tr('auth_created')), findsNothing);
+        expect(auth.isAuthenticated, isFalse);
+        expect(storage.token, isNull);
+      }
+      failure = null;
+      response = {'success': true};
       await submit();
       expect(request.path, ApiEndpoints.register);
       expect(request.data, {

@@ -153,8 +153,9 @@ void main() {
       expect(find.text(branch ? 'Central' : 'Door 17'), findsOneWidget);
       expect(find.text('+96890000002'), branch ? findsNothing : findsOneWidget);
       await press('booking_next');
-      expect(find.text(loc.tr('delivery_empty')), findsOneWidget);
-      await press('booking_previous');
+      expect(find.text(loc.tr('delivery_empty')), findsNothing);
+      expect(find.text(loc.tr('booking_previous')), findsNothing);
+      expect(api.pages, [1, 2, 1]);
       await press('delivery_action_picked_up');
       await press('ops_back');
       expect(api.posts, isEmpty);

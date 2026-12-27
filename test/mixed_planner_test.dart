@@ -225,11 +225,15 @@ void main() {
     await tester.pumpAndSettle();
     expect(cards().first.quote.carrierId, 8);
     expect(selected().quote.carrierId, 9);
+    await tester.ensureVisible(find.text('Courier A'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Courier A'));
     await tester.pumpAndSettle();
     expect(selected().quote.carrierId, 8);
     expect(api.posts, [ApiEndpoints.quotes]);
     final plus = find.byTooltip(loc.tr('add_parcel'));
+    await tester.ensureVisible(plus);
+    await tester.pumpAndSettle();
     await tester.tap(plus);
     await tester.pump();
     expect(cards(), isEmpty);
@@ -470,15 +474,14 @@ void main() {
       expect(find.byType(RewardsCard), findsNothing);
       expect(find.byType(ShippingGuide), findsNothing);
       expect(find.byType(ShipmentAnnouncements), findsNothing);
-      final tools = find.text(loc.tr('shipment_tools'));
-      await tester.ensureVisible(tools);
+      expect(find.byKey(const ValueKey('planner-tools')), findsNothing);
+      expect(find.text(loc.tr('rate_now')).hitTestable(), findsOneWidget);
+      await tester.tap(find.byTooltip(loc.tr('guide_title')));
       await tester.pumpAndSettle();
-      await tester.tap(tools);
-      await tester.pumpAndSettle();
-      expect(find.byType(TrackingField), findsOneWidget);
-      expect(find.byType(RewardsCard), findsOneWidget);
       expect(find.byType(ShippingGuide), findsOneWidget);
       expect(find.byType(ShipmentAnnouncements), findsOneWidget);
+      await tester.tap(find.byTooltip(loc.tr('close')).first);
+      await tester.pumpAndSettle();
 
       Future<void> press(String key) async {
         final button = find.text(loc.tr(key));

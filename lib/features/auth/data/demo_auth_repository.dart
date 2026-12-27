@@ -8,6 +8,9 @@ class DemoAuthRepository implements AuthRepository {
   bool _active = false;
 
   @override
+  bool get canRegister => false;
+
+  @override
   Future<OtpChallenge> requestOtp(String phone) async {
     throw const AppException(message: 'Phone sign-in requires a live API');
   }

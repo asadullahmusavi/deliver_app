@@ -74,18 +74,23 @@ class AuthRepositoryImpl implements AuthRepository {
     }
   }
 
+  // Only display signup for a configured relative route on the portal API.
+  static final _registrationPath =
+      RegExp(r'^/[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*$');
+
+  @override
+  bool get canRegister => _registrationPath.hasMatch(ApiEndpoints.register);
+
   @override
   Future<bool> register({
     required String name,
     required String email,
     required String password,
   }) async {
-    final path = ApiEndpoints.register;
-    // Only allow a relative route on the portal API.
-    if (!RegExp(r'^/[a-zA-Z0-9_-]+(/[a-zA-Z0-9_-]+)*$').hasMatch(path)) {
+    if (!canRegister) {
       throw const AppException(message: 'Registration unavailable');
     }
-    final payload = await _apiClient.postJson(path, data: {
+    final payload = await _apiClient.postJson(ApiEndpoints.register, data: {
       'name': name.trim(),
       'email': email.trim(),
       'password': password,

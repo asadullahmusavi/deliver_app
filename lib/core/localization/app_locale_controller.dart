@@ -1,8 +1,13 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class AppLocaleController extends ChangeNotifier {
+  static const _key = 'masar_ui_language';
+  static const _storage = FlutterSecureStorage();
+  Future<void> _saving = Future.value();
+
   int _request = 0;
   Locale _locale = const Locale('en');
   Map<String, String> _strings = _enFallback;
@@ -22,7 +27,8 @@ class AppLocaleController extends ChangeNotifier {
     'track_btn': 'Track',
     'track_not_found': 'No shipment found with this number.',
     'rewards_title': 'Treends Rewards',
-    'rewards_next_free': 'Only {count} shipments and your next shipment is on Treends',
+    'rewards_next_free':
+        'Only {count} shipments and your next shipment is on Treends',
     'points_suffix': 'points',
     'tab_all': 'All',
     'tab_sent': 'Sent',
@@ -98,12 +104,24 @@ class AppLocaleController extends ChangeNotifier {
     'search_branches': 'بحث بالاسم',
   };
 
+  /// The selected language belongs to this device, independently of login.
+  Future<void> restore() async {
+    String? saved;
+    try {
+      saved = await _storage.read(key: _key);
+    } on Exception {
+      // Storage can be unavailable in a private browser or on a locked device.
+    }
+    await load(Locale(saved == 'ar' ? 'ar' : 'en'));
+  }
+
   Future<void> load(Locale locale) async {
     final String code = locale.languageCode.toLowerCase() == 'ar' ? 'ar' : 'en';
     final request = ++_request;
     final Map<String, String> base = code == 'ar' ? _arFallback : _enFallback;
     try {
-      final String raw = await rootBundle.loadString('assets/translations/$code.json');
+      final String raw =
+          await rootBundle.loadString('assets/translations/$code.json');
       if (request != _request) return;
       _locale = Locale(code);
       final Object? decoded = jsonDecode(raw);
@@ -125,10 +143,23 @@ class AppLocaleController extends ChangeNotifier {
 
   Future<void> toggleLanguage() => toggleLocale();
 
-  Future<void> toggleLocale() =>
-      load(isArabic ? const Locale('en') : const Locale('ar'));
+  Future<void> toggleLocale() async {
+    final next = isArabic ? const Locale('en') : const Locale('ar');
+    await load(next);
+    if (locale != next) return;
+    // Serialize rapid toggles so a slow write cannot restore an older choice.
+    _saving = _saving.then((_) async {
+      try {
+        await _storage.write(key: _key, value: next.languageCode);
+      } on Exception {
+        // The current session still uses the selected translation.
+      }
+    });
+    await _saving;
+  }
 
-  String tr(String key, {Map<String, String> params = const <String, String>{}}) {
+  String tr(String key,
+      {Map<String, String> params = const <String, String>{}}) {
     String out = _strings[key] ?? _enFallback[key] ?? key;
     for (final MapEntry<String, String> p in params.entries) {
       out = out.replaceAll('{${p.key}}', p.value);

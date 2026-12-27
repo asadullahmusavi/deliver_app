@@ -14,7 +14,6 @@ import '../../engagement/presentation/merchant_signup.dart';
 import '../../engagement/presentation/shipment_actions.dart';
 import '../../shipments/domain/shipments_repository.dart';
 import '../../shipments/presentation/booking_history_screen.dart';
-import '../../shipments/presentation/tracking_field.dart';
 import '../data/cash_checkout.dart';
 import '../domain/booking_estimate.dart';
 import '../domain/checkout_draft.dart';
@@ -75,8 +74,77 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   final targets = ShippingTargets();
   DemoBasket? example;
   DemoBasket get basket => example ?? draft;
-  bool guideVisible = true;
-  bool? toolsExpanded;
+
+  Future<void> showGuide() async {
+    final action = await showModalBottomSheet<VoidCallback>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            ShippingGuide(widget.loc,
+                start: () => Navigator.pop<VoidCallback>(sheet, startTour),
+                dismiss: () => Navigator.pop(sheet)),
+            if (basket.current.destination == null && !movingOrigin) ...[
+              const SizedBox(height: 12),
+              PlannerAnnouncements(
+                  widget.loc,
+                  (item) => Navigator.pop<VoidCallback>(
+                      sheet, () => openAnnouncement(item))),
+            ],
+            const SizedBox(height: 12),
+            _DonationBanner(widget.loc),
+          ]),
+        ),
+      ),
+    );
+    if (mounted) action?.call();
+  }
+
+  Widget plannerHeading(bool wide, bool touring) {
+    final tr = widget.loc.tr;
+    final title = Semantics(
+      header: true,
+      child: Text(tr('nav_new_shipment'),
+          key: const ValueKey('planner-title'),
+          style: const TextStyle(
+              fontSize: 21, fontWeight: FontWeight.w900, letterSpacing: -.4)),
+    );
+    final controls = Row(mainAxisSize: MainAxisSize.min, children: [
+      if (!touring)
+        Flexible(child: ShipmentActions(widget.loc, ratingOnly: true)),
+      IconButton(
+          tooltip: tr('guide_title'),
+          icon: const Icon(Icons.help_outline_rounded, color: PortalStyle.blue),
+          onPressed: touring ? null : showGuide),
+      if (!wide)
+        IconButton(
+            onPressed: () => setState(() => expanded = !expanded),
+            tooltip: tr(expanded ? 'from_map' : 'expand'),
+            icon: Icon(expanded ? Icons.map_outlined : Icons.expand_less)),
+    ]);
+    return LayoutBuilder(builder: (context, box) {
+      // Give the heading a full line before wrapping a word on narrow screens.
+      if (box.maxWidth < MediaQuery.textScalerOf(context).scale(21) * 16.5) {
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              title,
+              Align(alignment: AlignmentDirectional.centerEnd, child: controls)
+            ]);
+      }
+      return Row(children: [
+        Expanded(child: title),
+        ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: box.maxWidth * .57),
+            child: controls)
+      ]);
+    });
+  }
 
   Future<void> startTour() async {
     if (example != null) return;
@@ -475,6 +543,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
           absorbing: pending,
           child: Stack(fit: StackFit.expand, children: [
             OmanRouteMap(
+              tr: tr,
               insets: insets,
               fromPoint: from,
               toPoint: point ?? from,
@@ -505,8 +574,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
           ])),
       content: (inlineFooter) => SingleChildScrollView(
         controller: panel,
-        padding:
-            EdgeInsets.fromLTRB(18, wide ? 18 : 0, 18, inlineFooter ? 110 : 20),
+        padding: EdgeInsets.fromLTRB(18, wide ? 18 : 0, 18, 20),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (pending) ...[
@@ -527,34 +595,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
             ),
             if (inlineFooter) footer,
           ] else ...[
-            Row(children: [
-              Expanded(
-                  child: Text(tr('nav_new_shipment'),
-                      style: const TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -.4))),
-              IconButton(
-                  tooltip: tr('guide_title'),
-                  icon: const Icon(Icons.help_outline_rounded,
-                      color: PortalStyle.blue),
-                  onPressed: startTour),
-              if (!wide &&
-                  (MediaQuery.sizeOf(context).width < 360 ||
-                      MediaQuery.textScalerOf(context).scale(16) > 20))
-                IconButton(
-                    onPressed: () => setState(() => expanded = !expanded),
-                    tooltip: tr(expanded ? 'from_map' : 'expand'),
-                    icon:
-                        Icon(expanded ? Icons.map_outlined : Icons.expand_less))
-              else if (!wide)
-                TextButton.icon(
-                    onPressed: () => setState(() => expanded = !expanded),
-                    icon: Icon(
-                        expanded ? Icons.map_outlined : Icons.expand_less,
-                        size: 18),
-                    label: Text(tr(expanded ? 'from_map' : 'expand'))),
-            ]),
+            plannerHeading(wide, touring),
             SizedBox(height: wide ? 12 : 6),
             RouteEditor(
               stopsKey: targets[ShippingStep.location],
@@ -638,36 +679,6 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                   ],
                 ),
             ],
-            if (!touring)
-              ExpansionTile(
-                key: const ValueKey('planner-tools'),
-                initiallyExpanded: toolsExpanded ?? false,
-                onExpansionChanged: (value) =>
-                    setState(() => toolsExpanded = value),
-                // Load secondary tools on first use and keep typed tracking IDs.
-                maintainState: toolsExpanded != null,
-                tilePadding: EdgeInsets.zero,
-                leading: const Icon(Icons.more_horiz_rounded),
-                title: Text(tr('shipment_tools'),
-                    style: const TextStyle(
-                        fontSize: 14, fontWeight: FontWeight.w600)),
-                children: [
-                  TrackingField(repository: widget.shipments, loc: widget.loc),
-                  RewardsCard(widget.loc,
-                      key: const ValueKey('planner-rewards')),
-                  if (guideVisible)
-                    ShippingGuide(widget.loc,
-                        start: startTour,
-                        dismiss: () => setState(() => guideVisible = false)),
-                  ShipmentActions(widget.loc, ratingOnly: true),
-                  const SizedBox(height: 12),
-                  if (point == null && !movingOrigin)
-                    PlannerAnnouncements(widget.loc, openAnnouncement),
-                  const SizedBox(height: 12),
-                  _DonationBanner(widget.loc),
-                  const SizedBox(height: 8),
-                ],
-              ),
             const SizedBox(height: 8),
             Text(tr('map_help'),
                 style: const TextStyle(fontSize: 12, color: PortalStyle.muted)),

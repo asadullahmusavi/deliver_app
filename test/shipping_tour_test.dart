@@ -40,7 +40,8 @@ void main() {
                   client: _UnusedApi(),
                   branches: BranchesRepositoryImpl(_UnusedApi(), demo: true),
                   shipments: _UnusedRepository(),
-                  openBranches: () {}, openAi: () {}))));
+                  openBranches: () {},
+                  openAi: () {}))));
       await tester.pumpAndSettle();
       final draft = tester.widget<RouteEditor>(find.byType(RouteEditor)).basket;
       draft.current.recipient = 'Ali';
@@ -52,7 +53,15 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await press('shipment_tools');
+      Future<void> help() async {
+        final icon = find.byTooltip(tr('guide_title'));
+        await tester.ensureVisible(icon);
+        await tester.pumpAndSettle();
+        await tester.tap(icon);
+        await tester.pumpAndSettle();
+      }
+
+      await help();
       await press('guide_start');
       expect(find.text(tr('tour_location_title')), findsOneWidget);
       await press('guide_next');
@@ -69,16 +78,14 @@ void main() {
       expect(draft.current.recipient, 'Ali');
       expect(draft.current.destination, isNull);
       expect(find.byType(CarrierPanel), findsNothing);
+      await help();
       await tester.ensureVisible(find.byTooltip(tr('close')).first);
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(tr('close')).first);
       await tester.pumpAndSettle();
       expect(find.byType(ShippingGuide), findsNothing);
-      final help = find.byTooltip(tr('guide_title'));
-      await tester.ensureVisible(help);
-      await tester.pumpAndSettle();
-      await tester.tap(help);
-      await tester.pumpAndSettle();
+      await help();
+      await press('guide_start');
       await press('guide_skip');
       expect(find.text(tr('guide_skip')), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());

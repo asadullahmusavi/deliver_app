@@ -2,7 +2,7 @@ import '../domain/shipment_entity.dart';
 import '../domain/shipments_repository.dart';
 import 'shipments_api.dart';
 
-class ShipmentsRepositoryImpl implements ShipmentsRepository {
+class ShipmentsRepositoryImpl extends ObservableShipmentsRepository {
   ShipmentsRepositoryImpl(this._api);
 
   final ShipmentsApi _api;

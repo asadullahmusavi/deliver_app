@@ -82,8 +82,9 @@ void main() {
       final api = _Api();
       final loc = await _open(tester, api, lang);
       await _tap(tester, loc.tr('booking_next'));
-      expect(find.text(loc.tr('dispatch_empty')), findsOneWidget);
-      await _tap(tester, loc.tr('booking_previous'));
+      expect(find.text(loc.tr('dispatch_empty')), findsNothing);
+      expect(find.text(loc.tr('booking_previous')), findsNothing);
+      expect(api.reads, 3);
       await _tap(tester, loc.tr('dispatch_assign'));
       final confirm =
           find.widgetWithText(FilledButton, loc.tr('dispatch_confirm'));

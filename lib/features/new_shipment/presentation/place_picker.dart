@@ -1,24 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
-import '../../../core/theme/carrier_color.dart';
+
 import '../../../core/localization/app_locale_controller.dart';
+import '../../../core/theme/carrier_color.dart';
 import '../../../shared/widgets/oman_route_map.dart';
+import '../domain/oman_place.dart';
 
-class Place {
-  const Place(this.name, this.point);
-  final String name;
-  final LatLng point;
-
-  static Place? parse(String value) {
-    final match = RegExp(r'(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)')
-        .firstMatch(value.replaceAll(RegExp('%2[cC]'), ','));
-    if (match == null) return null;
-    final lat = double.parse(match[1]!);
-    final lng = double.parse(match[2]!);
-    if (lat < 16.3 || lat > 26.4 || lng < 51.8 || lng > 59.9) return null;
-    return Place('$lat, $lng', LatLng(lat, lng));
-  }
-}
+export '../domain/oman_place.dart' show Place;
 
 class PlacePicker extends StatefulWidget {
   const PlacePicker(this.loc, this.link, {this.title, super.key});
@@ -32,25 +20,15 @@ class PlacePicker extends StatefulWidget {
 
 class _PlacePickerState extends State<PlacePicker> {
   String query = '';
-  static const places = [
-    Place('Al Qurum, Bawshar', LatLng(23.613, 58.484)),
-    Place('Bawshar', LatLng(23.556, 58.405)),
-    Place('Al Khuwair', LatLng(23.588, 58.383)),
-    Place('Ruwi', LatLng(23.597, 58.55)),
-    Place('Sohar', LatLng(24.347, 56.708)),
-    Place('Nizwa', LatLng(22.933, 57.533)),
-    Place('Salalah', LatLng(17.019, 54.089)),
-    Place('Sur', LatLng(22.567, 59.529)),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final tr = widget.loc.tr;
     final result = Place.parse(query);
-    final matches = widget.link
-        ? [if (result != null) result]
-        : places
-            .where((p) => p.name.toLowerCase().contains(query.toLowerCase()));
+    final matches = result != null
+        ? [result]
+        : widget.link
+            ? const <Place>[]
+            : Place.search(query, arabic: widget.loc.isArabic);
     return AlertDialog(
       scrollable: true,
       title: Text(
@@ -62,12 +40,17 @@ class _PlacePickerState extends State<PlacePicker> {
                 autofocus: true,
                 onChanged: (value) => setState(() => query = value.trim()),
                 decoration: InputDecoration(
-                    hintText: widget.link ? '23.613, 58.484' : 'Al Qurum')),
+                    hintText: widget.link
+                        ? '23.613, 58.484'
+                        : tr('place_search_hint'))),
             if (matches.isEmpty)
-              Text(tr(widget.link ? 'coordinates_hint' : 'empty')),
+              Text(tr(widget.link ? 'coordinates_hint' : 'place_no_matches')),
             for (final place in matches)
               ListTile(
                   title: Text(place.name),
+                  subtitle: place.alternative == null
+                      ? null
+                      : Text(place.alternative!),
                   onTap: () => Navigator.pop(context, place)),
           ])),
       actions: [

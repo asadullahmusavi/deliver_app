@@ -18,6 +18,7 @@ class _Api extends Fake implements ApiClient {
   bool conflict = false;
   String? tracked;
   List<String> trackingNumbers = [];
+  List<Object>? parcels;
   String? cashStatus;
 
   @override
@@ -46,6 +47,7 @@ class _Api extends Fake implements ApiClient {
             'date': '2026-12-26',
             'status': stage,
             if (cancelAllowed != null) 'can_cancel': cancelAllowed,
+            if (parcels != null) 'parcels': parcels,
             if (trackingNumbers.isNotEmpty) 'tracking_numbers': trackingNumbers,
             'payment_id': collected ? cash : null,
             'payment_status':
@@ -130,6 +132,35 @@ void main() {
   });
 
   for (final language in ['en', 'ar']) {
+    testWidgets('Identify every parcel before cancellation in $language',
+        (tester) async {
+      final api = _Api()
+        ..cancelAllowed = true
+        ..parcels = [
+          {'recipient': 'Sara', 'destination': 'Salalah'},
+          {'recipient': 'Ali', 'destination': 'Nizwa'},
+          {'recipient': 'Sara', 'destination': 'Salalah'},
+        ];
+      final loc = await _render(tester, api, language);
+      await tester.tap(find.text(loc.tr('booking_cancel')));
+      await tester.pumpAndSettle();
+      final dialog = find.byType(AlertDialog);
+      for (final label in [
+        "${loc.tr('booking_parcels')} · 3",
+        'Sara × 2',
+        'Salalah',
+        'Ali',
+        'Nizwa',
+        batch,
+      ]) {
+        expect(find.descendant(of: dialog, matching: find.text(label)),
+            findsOneWidget);
+      }
+      await tester.tap(find.text(loc.tr('booking_keep')));
+      await tester.pumpAndSettle();
+      expect(api.posts, 0);
+    });
+
     testWidgets('Open an approved parcel from its request in $language',
         (tester) async {
       final api = _Api()
@@ -160,6 +191,8 @@ void main() {
         }
 
         await tap('booking_cancel');
+        expect(
+            find.text(loc.tr('booking_parcels_unavailable')), findsOneWidget);
         await tap('booking_keep');
         expect(api.posts, 0);
         await tap('booking_cancel');

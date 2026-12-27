@@ -49,7 +49,11 @@ Branch parseBranch(dynamic row) {
   final lng = double.tryParse('${row['longitude'] ?? row['lng']}');
   final valid =
       lat != null && lng != null && lat.abs() <= 90 && lng.abs() <= 180;
+  final id = row['id'] ?? row['branch_id'];
   return Branch(field('name').isEmpty ? _label(row) : field('name'),
+      id: id is int || (id is String && id.trim().isNotEmpty)
+          ? id.toString().trim()
+          : null,
       company: field('company'),
       governorate: field('governorate'),
       wilayat: field('wilayat').isEmpty ? field('city') : field('wilayat'),

@@ -2,13 +2,30 @@ import 'package:latlong2/latlong.dart';
 
 class Branch {
   const Branch(this.name,
-      {this.company = '',
+      {this.id,
+      this.company = '',
       this.governorate = '',
       this.wilayat = '',
       this.hours = '',
       this.point});
+  final String? id;
   final String name, company, governorate, wilayat, hours;
   final LatLng? point;
+
+  // Refresh creates new objects. Prefer a server ID, and match old directory
+  // formats by name and area only when they identify a single mapped branch.
+  Branch? refreshedIn(List<Branch> branches) {
+    final matches = branches.where((b) =>
+        b.point != null &&
+        (id != null
+            ? b.id == id
+            : b.name == name &&
+                b.company == company &&
+                b.governorate == governorate &&
+                b.wilayat == wilayat));
+    return matches.singleOrNull ??
+        matches.where((b) => b.point == point).singleOrNull;
+  }
 }
 
 class BranchFilter {

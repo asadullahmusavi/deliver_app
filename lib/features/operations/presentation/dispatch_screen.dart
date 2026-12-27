@@ -5,6 +5,7 @@ import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/portal_style.dart';
 import '../data/dispatch.dart';
+import 'work_queue.dart';
 
 class DispatchScreen extends StatefulWidget {
   const DispatchScreen({super.key, required this.client, required this.loc});
@@ -15,19 +16,18 @@ class DispatchScreen extends StatefulWidget {
   State<DispatchScreen> createState() => _DispatchScreenState();
 }
 
-class _DispatchScreenState extends State<DispatchScreen> {
-  int page = 1;
-  late var result = DispatchPage.load(widget.client, page);
+class _DispatchScreenState extends State<DispatchScreen>
+    with WorkQueue<DispatchScreen, DispatchPage> {
   String? pending;
   bool forbidden = false;
   String tr(String key) => widget.loc.tr(key);
 
-  void load(int number) {
-    setState(() {
-      page = number;
-      result = DispatchPage.load(widget.client, page);
-    });
-  }
+  @override
+  Future<DispatchPage> fetchPage(int number) =>
+      DispatchPage.load(widget.client, number);
+
+  @override
+  bool isEmpty(DispatchPage data) => data.items.isEmpty;
 
   Future<void> assign(DispatchItem item, DispatchPage data) async {
     if (pending != null) return;

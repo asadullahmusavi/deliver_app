@@ -22,6 +22,7 @@ class BranchesScreen extends StatefulWidget {
 
 class _BranchesScreenState extends State<BranchesScreen> {
   final results = LoadState<List<Branch>>();
+  List<Branch> _lastDirectory = const [];
   final search = TextEditingController();
   final scroll = ScrollController();
   BranchFilter filter = BranchFilter();
@@ -33,7 +34,20 @@ class _BranchesScreenState extends State<BranchesScreen> {
     load();
   }
 
-  Future<void> load() => results.run(widget.repository.directory);
+  Future<void> load() => results.run(() async {
+        final latest = await widget.repository.directory();
+        if (mounted) {
+          selected = (selected ??
+                  filter
+                      .matches(_lastDirectory, label)
+                      .where((b) => b.point != null)
+                      .firstOrNull)
+              ?.refreshedIn(latest);
+          _lastDirectory = latest;
+        }
+        return latest;
+      });
+
   @override
   void dispose() {
     search.dispose();
@@ -69,8 +83,8 @@ class _BranchesScreenState extends State<BranchesScreen> {
     return Scaffold(
         appBar: AppBar(
             titleSpacing: 8,
-            title: FittedBox(
-                fit: BoxFit.scaleDown, child: Text(tr('branches'))),
+            title:
+                FittedBox(fit: BoxFit.scaleDown, child: Text(tr('branches'))),
             actions: [
               if (!widget.repository.demo)
                 IconButton(
@@ -80,7 +94,8 @@ class _BranchesScreenState extends State<BranchesScreen> {
                     context: context,
                     showDragHandle: true,
                     useSafeArea: true,
-                    builder: (_) => CouriersSheet(widget.repository, widget.loc),
+                    builder: (_) =>
+                        CouriersSheet(widget.repository, widget.loc),
                   ),
                 ),
               if (widget.repository.demo)
@@ -89,17 +104,10 @@ class _BranchesScreenState extends State<BranchesScreen> {
                         color: PortalStyle.muted, fontWeight: FontWeight.w700))
               else
                 TextButton(
-                    onPressed: showDemo,
-                    child: Text(tr('view_demo_branches'))),
+                    onPressed: showDemo, child: Text(tr('view_demo_branches'))),
               IconButton(
                   tooltip: tr('refresh'),
-                  onPressed: () {
-                    change(() {
-                      filter = BranchFilter();
-                      search.clear();
-                    });
-                    load();
-                  },
+                  onPressed: load,
                   icon: const Icon(Icons.refresh_rounded))
             ]),
         body: SafeArea(
@@ -113,11 +121,15 @@ class _BranchesScreenState extends State<BranchesScreen> {
 
   Widget directory() {
     final tr = widget.loc.tr;
-    if (results.busy) {
-      return const Center(child: CircularProgressIndicator());
-    }
-    final data = results.data ?? const <Branch>[];
-    if (data.isEmpty) {
+    final data = results.data ?? _lastDirectory;
+    if (data.isEmpty &&
+        filter.query.isEmpty &&
+        filter.governorate.isEmpty &&
+        filter.wilayat.isEmpty &&
+        filter.company.isEmpty) {
+      if (results.busy) {
+        return const Center(child: CircularProgressIndicator());
+      }
       return Center(
           child: SingleChildScrollView(
               child: RequestFeedback(widget.loc,
@@ -158,6 +170,10 @@ class _BranchesScreenState extends State<BranchesScreen> {
           padding: const EdgeInsets.all(14),
           children: [
             filters,
+            if (results.busy)
+              const LinearProgressIndicator()
+            else if (results.failed)
+              RequestFeedback(widget.loc, retry: load),
             if (!wide && map != null)
               Padding(
                   padding: const EdgeInsets.only(bottom: 14),
@@ -190,9 +206,13 @@ class _BranchesScreenState extends State<BranchesScreen> {
     final tr = widget.loc.tr;
     Set<String> options(Iterable<String> values) =>
         values.where((s) => s.isNotEmpty).toSet();
-    final regions = options(data.map((b) => b.governorate));
-    final towns = options(data.where(filter.inRegion).map((b) => b.wilayat));
-    final companies = options(data.map((b) => b.company));
+    // Keep a narrowed search visible and removable even if a refresh returns
+    // no matching branches. Only Reset filters should broaden it again.
+    final regions =
+        options([...data.map((b) => b.governorate), filter.governorate]);
+    final towns = options(
+        [...data.where(filter.inRegion).map((b) => b.wilayat), filter.wilayat]);
+    final companies = options([...data.map((b) => b.company), filter.company]);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       TextField(
           controller: search,

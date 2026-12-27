@@ -6,6 +6,7 @@ class AuthController extends ChangeNotifier {
   AuthController(this._repository);
   final AuthRepository _repository;
 
+  bool get canRegister => _repository.canRegister;
   bool restoring = true;
   bool busy = false;
   bool isAuthenticated = false;
@@ -13,7 +14,8 @@ class AuthController extends ChangeNotifier {
   String? failureKey;
   bool _disposed = false;
 
-  Future<void> _update(Future<bool> Function() action) async {
+  Future<void> _update(Future<bool> Function() action,
+      {Map<int, String> errors = const {}}) async {
     if (busy) return;
     busy = true;
     failed = false;
@@ -23,7 +25,7 @@ class AuthController extends ChangeNotifier {
       isAuthenticated = await action();
     } on AppException catch (error) {
       failed = true;
-      failureKey = _failureKey(error);
+      failureKey = errors[error.statusCode] ?? _failureKey(error);
     } on Exception {
       failed = true;
     } finally {
@@ -73,14 +75,24 @@ class AuthController extends ChangeNotifier {
   Future<void> verifyOtp(String challengeId, String code) => _update(() async {
         await _repository.verifyOtp(challengeId, code);
         return true;
+      }, errors: const {
+        // Only a rejected challenge indicates a wrong or expired code.
+        422: 'otp_expired',
+        401: 'otp_verify_problem',
       });
 
-  Future<void> register(String name, String email, String password) =>
-      _update(() => _repository.register(
-            name: name,
-            email: email,
-            password: password,
-          ));
+  Future<void> register(String name, String email, String password) => _update(
+          () => _repository.register(
+                name: name,
+                email: email,
+                password: password,
+              ),
+          errors: const {
+            404: 'auth_unavailable',
+            405: 'auth_unavailable',
+            422: 'auth_registration_invalid',
+            503: 'auth_unavailable',
+          });
 
   Future<void> expire() {
     isAuthenticated = false;

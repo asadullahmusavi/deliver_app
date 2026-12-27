@@ -5,7 +5,8 @@ import '../data/account_repository.dart';
 class InboxController extends LoadState<List<ShipmentAlert>> {
   InboxController(this.repository);
   final AccountRepository repository;
-  int? opening;
+  final _opening = <int>{};
+  bool marking(int id) => _opening.contains(id);
   bool _closed = false;
 
   int get unread => data?.where((item) => !item.read).length ?? 0;
@@ -15,7 +16,7 @@ class InboxController extends LoadState<List<ShipmentAlert>> {
 
   // Keep the badge and scroll position intact while checking foreground updates.
   Future<void> poll() async {
-    if (_polling || _closed || busy || opening != null) return;
+    if (_polling || _closed || busy || _opening.isNotEmpty) return;
     _polling = true;
     final revision = _revision;
     try {
@@ -34,20 +35,19 @@ class InboxController extends LoadState<List<ShipmentAlert>> {
 
   Future<void> refresh() async {
     _revision++;
-    if (opening == null) await run(repository.notifications);
+    if (_opening.isEmpty) await run(repository.notifications);
   }
 
   Future<void> markRead(ShipmentAlert item) async {
-    if (item.read || busy || opening != null || _closed) return;
+    if (item.read || busy || _closed || !_opening.add(item.id)) return;
     _revision++;
-    opening = item.id;
     notifyListeners();
     try {
       await repository.markRead(item.id);
       data =
           data?.map((row) => row.id == item.id ? row.asRead() : row).toList();
     } finally {
-      opening = null;
+      _opening.remove(item.id);
       if (!_closed) notifyListeners();
     }
   }

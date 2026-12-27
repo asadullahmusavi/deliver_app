@@ -11,6 +11,7 @@ class _Client extends Fake implements ApiClient {
   bool canApprove = true;
   int? failure;
   bool closed = false;
+  bool secondPage = false;
   final pages = <int>[];
   final requests = <Object?>[];
   @override
@@ -20,12 +21,15 @@ class _Client extends Fake implements ApiClient {
     pages.add(queryParameters!['page'] as int);
     return {
       'items': [
-        if (!closed && pages.last == 1)
+        if ((secondPage && pages.last == 1) ||
+            (!closed && pages.last == (secondPage ? 2 : 1)))
           {
-            'batch_id': batch,
+            'batch_id': secondPage && pages.last == 1
+                ? '88888888-4444-4444-8888-bbbbbbbbbbbb'
+                : batch,
             'date': '2026-12-25',
             'total_omr': '4.500',
-            'origin': 'Grand Mosque',
+            'origin': pages.last == 1 ? 'Grand Mosque' : 'Qurum',
             'can_approve': canApprove,
             'orders': [
               for (final i in [1, 2])
@@ -91,7 +95,8 @@ void main() {
     final loc = await _showQueue(tester, client);
     Future<void> press(String key) => tap(tester, loc.tr(key));
     await press('booking_next');
-    await press('booking_previous');
+    expect(find.text(loc.tr('ops_empty')), findsNothing);
+    expect(find.text(loc.tr('booking_previous')), findsNothing);
     await press('ops_review');
     await press('ops_approve');
     expect(find.text(loc.tr('ops_required')), findsNWidgets(5));
@@ -143,6 +148,24 @@ void main() {
     await press('close');
     expect(find.text(loc.tr('ops_empty')), findsOneWidget);
   });
+  testWidgets('Clearing the last item on page two reveals work on page one',
+      (tester) async {
+    final client = _Client()..secondPage = true;
+    final loc = await _showQueue(tester, client);
+    Future<void> press(String key) => tap(tester, loc.tr(key));
+    await press('booking_next');
+    expect(find.text('Qurum'), findsOneWidget);
+    await press('ops_review');
+    await press('ops_reject');
+    await press('ops_reject');
+    await press('close');
+    expect(client.pages, [1, 2, 2, 1]);
+    expect(client.requests, hasLength(1));
+    expect(find.text('Grand Mosque'), findsOneWidget);
+    expect(find.text(loc.tr('ops_empty')), findsNothing);
+    expect(find.text(loc.tr('booking_previous')), findsNothing);
+  });
+
   testWidgets('A stale decision blocks further action and refreshes the queue',
       (tester) async {
     final client = _Client()..failure = 409;

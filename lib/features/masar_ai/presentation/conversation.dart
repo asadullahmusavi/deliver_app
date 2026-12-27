@@ -10,7 +10,8 @@ class Conversation extends StatelessWidget {
   final ChatController chat;
   final AppLocaleController loc;
   final ScrollController scroll;
-  final VoidCallback clear, retry;
+  final VoidCallback? clear;
+  final VoidCallback retry;
 
   @override
   Widget build(BuildContext context) {

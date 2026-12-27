@@ -166,6 +166,9 @@ class _ShipmentDetailSheetState extends State<ShipmentDetailSheet> {
       notice = null;
     });
     if (cancel) {
+      // The user may close the sheet while the server is processing the POST.
+      // Capture the parent callback before awaiting, independently of this route.
+      final changed = widget.onChanged;
       try {
         await live.cancelShipment(shipment.trackingNumber);
         notice = 'shipment_cancel_success';
@@ -173,8 +176,8 @@ class _ShipmentDetailSheetState extends State<ShipmentDetailSheet> {
         notice = 'shipment_cancel_error';
       }
       // A timed-out cancellation may already have reached the server.
+      changed?.call();
       if (!mounted) return;
-      widget.onChanged?.call();
     }
     try {
       final latest = await live.trackShipment(shipment.trackingNumber);

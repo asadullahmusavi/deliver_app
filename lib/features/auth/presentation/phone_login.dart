@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
+import '../../../core/utils/oman_phone.dart';
 import 'auth_controller.dart';
 
 /// A challenge is local to this sign-in attempt. Only successful verification
@@ -41,18 +42,16 @@ class _PhoneLoginState extends State<PhoneLogin> {
     super.dispose();
   }
 
-  String digits(String input) => input.replaceAllMapped(RegExp('[٠-٩۰-۹]'),
-      (match) => ('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(match[0]!) % 10).toString());
-
-  bool get waiting => remaining > 0 && digits(phone.text) == lastNumber;
+  bool get waiting =>
+      remaining > 0 && OmanPhone.local(phone.text) == lastNumber;
 
   Future<void> submit() async {
     final auth = widget.auth;
     final id = challengeId;
     if (auth.busy || (id == null && waiting)) return;
     FocusScope.of(context).unfocus();
-    final number = digits(phone.text);
-    if (number.length != 8) {
+    final number = OmanPhone.local(phone.text);
+    if (number == null) {
       setState(() => error = 'eight_digits');
       return;
     }
@@ -62,15 +61,17 @@ class _PhoneLoginState extends State<PhoneLogin> {
     }
     setState(() => error = null);
     if (id != null) {
-      await auth.verifyOtp(id, digits(code.text));
-      if (mounted && auth.failed) setState(() => error = 'otp_expired');
+      await auth.verifyOtp(id, OmanPhone.digits(code.text));
+      if (mounted && auth.failed) {
+        setState(() => error = auth.failureKey ?? 'otp_verify_problem');
+      }
       return;
     }
 
     final challenge = await auth.requestOtp('+968$number');
     if (!mounted) return;
     if (challenge == null) {
-      setState(() => error = 'otp_problem');
+      setState(() => error = auth.failureKey ?? 'otp_problem');
       return;
     }
     countdown?.cancel();
@@ -113,16 +114,18 @@ class _PhoneLoginState extends State<PhoneLogin> {
               enabled: !busy,
               controller: verify ? code : phone,
               textDirection: TextDirection.ltr,
-              keyboardType: TextInputType.number,
+              keyboardType: verify ? TextInputType.number : TextInputType.phone,
               autofillHints: [
                 verify
                     ? AutofillHints.oneTimeCode
                     : AutofillHints.telephoneNumberNational
               ],
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp('[0-9٠-٩۰-۹]')),
-                LengthLimitingTextInputFormatter(verify ? 6 : 8),
-              ],
+              inputFormatters: verify
+                  ? [
+                      FilteringTextInputFormatter.allow(RegExp('[0-9٠-٩۰-۹]')),
+                      LengthLimitingTextInputFormatter(6),
+                    ]
+                  : [OmanPhone.formatter],
               onChanged: (_) => setState(() => error = null),
               onSubmitted: (_) => submit(),
               decoration: InputDecoration(

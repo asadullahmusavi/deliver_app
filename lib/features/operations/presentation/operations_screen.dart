@@ -6,6 +6,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/theme/portal_style.dart';
 import '../data/booking_review.dart';
 import 'review_screen.dart';
+import 'work_queue.dart';
 
 class OperationsScreen extends StatefulWidget {
   const OperationsScreen({super.key, required this.client, required this.loc});
@@ -17,16 +18,14 @@ class OperationsScreen extends StatefulWidget {
   State<OperationsScreen> createState() => _OperationsScreenState();
 }
 
-class _OperationsScreenState extends State<OperationsScreen> {
-  int page = 1;
-  late Future<ReviewPage> result = PendingBooking.load(widget.client, page);
+class _OperationsScreenState extends State<OperationsScreen>
+    with WorkQueue<OperationsScreen, ReviewPage> {
+  @override
+  Future<ReviewPage> fetchPage(int number) =>
+      PendingBooking.load(widget.client, number);
 
-  void load(int number) {
-    setState(() {
-      page = number;
-      result = PendingBooking.load(widget.client, page);
-    });
-  }
+  @override
+  bool isEmpty(ReviewPage data) => data.items.isEmpty;
 
   Future<void> review(PendingBooking booking) async {
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(

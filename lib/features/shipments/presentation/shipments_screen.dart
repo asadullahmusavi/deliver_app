@@ -65,7 +65,6 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
       listenable: controller,
       builder: (context, _) {
         final items = controller.filteredItems;
-        final records = controller.data ?? const <ShipmentEntity>[];
         return Center(
             child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 960),
@@ -73,21 +72,12 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                   onRefresh: controller.loadShipments,
                   child: ListView.builder(
                     key: const PageStorageKey<String>('shipments'),
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 112),
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                     physics: const AlwaysScrollableScrollPhysics(),
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
-                    // Preserve the rating when filters change the position of the action row.
-                    findChildIndexCallback: (key) =>
-                        key == const ValueKey('actions')
-                            ? items.length + 1
-                            : null,
-                    itemCount: items.length + 2,
+                    itemCount: items.length + 1,
                     itemBuilder: (context, i) {
-                      if (i > items.length) {
-                        return ShipmentActions(loc,
-                            key: const ValueKey('actions'));
-                      }
                       if (i > 0) {
                         final item = items[i - 1];
                         return ShipmentCard(
@@ -109,6 +99,8 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                                 icon: const Icon(Icons.add)),
                           ]),
                           const SizedBox(height: 12),
+                          ShipmentActions(loc),
+                          const SizedBox(height: 12),
                           Card(
                               margin: EdgeInsets.zero,
                               child: Padding(
@@ -126,19 +118,32 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                                 title: Text(tr('booking_history')),
                                 trailing: const Icon(Icons.chevron_right),
                                 onTap: () async {
+                                  // A cancellation may outlive both the details
+                                  // sheet and the history page. Refresh once on
+                                  // return and again only for a late result.
+                                  var returned = false;
                                   await Navigator.of(context).push(
                                     MaterialPageRoute<void>(
                                       builder: (_) => BookingHistoryScreen(
-                                          client: client, loc: loc),
+                                        client: client,
+                                        loc: loc,
+                                        onChanged: () {
+                                          if (returned && mounted) {
+                                            controller.loadShipments();
+                                          }
+                                        },
+                                      ),
                                     ),
                                   );
+                                  returned = true;
                                   if (mounted) await controller.loadShipments();
                                 },
                               ),
                             ),
                           RewardsCard(loc),
                           const SizedBox(height: 6),
-                          _Summary(records, loc),
+                          _Summary(controller.data, loc,
+                              failed: controller.failed),
                           const SizedBox(height: 16),
                           Container(
                             decoration: BoxDecoration(
@@ -213,19 +218,20 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
 }
 
 class _Summary extends StatelessWidget {
-  const _Summary(this.items, this.loc);
-  final List<ShipmentEntity> items;
+  const _Summary(this.items, this.loc, {required this.failed});
+  final List<ShipmentEntity>? items;
+  final bool failed;
   final AppLocaleController loc;
 
   @override
   Widget build(BuildContext context) {
-    final sent =
-        items.where((s) => s.direction == ShipmentDirection.sent).length;
+    // A zero is meaningful only after the server returned a list.
     final counts = {
-      'sent': sent,
-      'received': items.length - sent,
-      'in_progress': items.where((s) => s.isInProgress).length,
-      'delivered': items.where((s) => s.statusKey == 'delivered').length,
+      'sent': items?.where((s) => s.direction == ShipmentDirection.sent).length,
+      'received':
+          items?.where((s) => s.direction == ShipmentDirection.received).length,
+      'in_progress': items?.where((s) => s.isInProgress).length,
+      'delivered': items?.where((s) => s.statusKey == 'delivered').length,
     };
     return Card(
         margin: EdgeInsets.zero,
@@ -237,7 +243,10 @@ class _Summary extends StatelessWidget {
                 const SizedBox(height: 36, child: VerticalDivider(width: 1)),
               Expanded(
                   child: Column(children: [
-                Text('${entry.value}',
+                Text(entry.value?.toString() ?? '—',
+                    semanticsLabel: entry.value == null
+                        ? loc.tr(failed ? 'request_failed' : 'loading')
+                        : null,
                     style: const TextStyle(
                         fontSize: 22, fontWeight: FontWeight.w900)),
                 Padding(

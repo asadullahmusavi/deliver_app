@@ -25,7 +25,7 @@ class _BranchMapState extends State<BranchMap> {
   @override
   void didUpdateWidget(BranchMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.selected != widget.selected) {
+    if (oldWidget.selected.point != widget.selected.point) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) controller.move(widget.selected.point!, 13);
       });
@@ -124,7 +124,7 @@ class _BranchMapState extends State<BranchMap> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w800)),
-                      trailing: const Icon(Icons.my_location, size: 20),
+                      trailing: const Icon(Icons.center_focus_strong, size: 20),
                       onTap: () => controller.move(active.point!, 14)))),
           const PositionedDirectional(
               end: 0,

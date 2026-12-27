@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
@@ -31,6 +33,7 @@ class InboxScreen extends StatefulWidget {
 class _InboxScreenState extends State<InboxScreen> {
   final profile = LoadState<AccountProfile>();
   int? tracking;
+  final _readFailures = <int>{};
 
   @override
   void initState() {
@@ -49,31 +52,48 @@ class _InboxScreenState extends State<InboxScreen> {
         [widget.inbox.refresh(), profile.run(widget.inbox.repository.profile)]);
   }
 
-  Future<void> open(ShipmentAlert alert) async {
-    if (tracking != null || widget.inbox.opening != null) return;
+  Future<void> _markRead(ShipmentAlert alert) async {
     try {
       await widget.inbox.markRead(alert);
-      if (!mounted) return;
+      if (mounted && _readFailures.contains(alert.id)) {
+        setState(() => _readFailures.remove(alert.id));
+      }
+    } on Exception {
+      if (mounted) setState(() => _readFailures.add(alert.id));
+    }
+  }
+
+  Future<void> open(ShipmentAlert alert) async {
+    if (tracking != null) return;
+    // Reading is a separate write. Tracking must work even when it fails or stalls.
+    if (!alert.read && !widget.inbox.marking(alert.id)) {
+      unawaited(_markRead(alert));
+    }
+    final shipments = widget.shipments;
+    final changed = shipments is ObservableShipmentsRepository
+        ? shipments.invalidateShipments
+        : null;
+    try {
       if (_bookingAlert(alert)) {
         final client = LiveScope.maybeOf(context);
         if (client != null) {
           await Navigator.push(
               context,
               MaterialPageRoute<void>(
-                builder: (_) =>
-                    BookingHistoryScreen(client: client, loc: widget.loc),
+                builder: (_) => BookingHistoryScreen(
+                    client: client, loc: widget.loc, onChanged: changed),
               ));
         }
         return;
       }
       if (alert.tracking == null) return;
       setState(() => tracking = alert.id);
-      final result = await widget.shipments.trackShipment(alert.tracking!);
-      if (!mounted) return;
+      final result = await shipments.trackShipment(alert.tracking!);
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
       if (result == null) {
         message('track_not_found');
       } else {
-        showDetails(context, result, widget.loc);
+        showDetails(context, result, widget.loc, onChanged: changed);
       }
     } on Exception {
       if (mounted) message('request_failed');
@@ -215,7 +235,7 @@ class _InboxScreenState extends State<InboxScreen> {
       const {'booking_rejected', 'booking_cancelled'}.contains(alert.titleKey);
 
   Widget _alert(ShipmentAlert alert) {
-    final loading = widget.inbox.opening == alert.id || tracking == alert.id;
+    final loading = widget.inbox.marking(alert.id) || tracking == alert.id;
     final time = alert.created;
     final dates = MaterialLocalizations.of(context);
     final action =
@@ -241,6 +261,12 @@ class _InboxScreenState extends State<InboxScreen> {
         subtitle:
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(alert.body),
+          if (!alert.read && !loading && _readFailures.contains(alert.id))
+            Semantics(
+                liveRegion: true,
+                child: Text(widget.loc.tr('inbox_read_failed'),
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error))),
           if (time != null)
             Text(
                 '${dates.formatMediumDate(time)} · ${dates.formatTimeOfDay(TimeOfDay.fromDateTime(time))}',

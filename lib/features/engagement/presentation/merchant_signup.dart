@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/localization/oman.dart';
 import '../../../core/network/live_scope.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../../core/utils/load_state.dart';
+import '../../../core/utils/oman_phone.dart';
 import '../../../shared/widgets/portal_choices.dart';
 import '../../../shared/widgets/request_feedback.dart';
 import '../data/engagement_repository.dart';
@@ -20,8 +20,16 @@ Future<void> showMerchantSignup(BuildContext context, AppLocaleController loc,
         repository: client == null ? null : EngagementRepository(client)),
   );
   if (context.mounted && message != null) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(loc.tr(message))));
+    final overlay =
+        Scaffold.maybeOf(context)?.widget.bottomNavigationBar == null &&
+            MediaQuery.sizeOf(context).height >= 300 &&
+            MediaQuery.viewInsetsOf(context).bottom == 0;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      margin:
+          EdgeInsets.fromLTRB(12, 8, 12, overlay ? PortalStyle.dockSpace : 12),
+      content: Text(loc.tr(message)),
+    ));
   }
 }
 
@@ -71,7 +79,17 @@ class _MerchantSignupState extends State<MerchantSignup> {
   }
 
   Future<void> submit() async {
-    if (form.currentState?.validate() != true) return;
+    final invalid = form.currentState?.validateGranularly();
+    if (invalid == null) return;
+    if (invalid.isNotEmpty) {
+      // The submit action may be well below the first missing field.
+      final first = invalid.first;
+      await WidgetsBinding.instance.endOfFrame;
+      if (first.mounted) {
+        await Scrollable.ensureVisible(first.context, alignment: .25);
+      }
+      return;
+    }
     final repository = widget.repository;
     if (repository == null) {
       Navigator.pop(context, 'merchant_done');
@@ -114,58 +132,77 @@ class _MerchantSignupState extends State<MerchantSignup> {
     );
   }
 
+  Widget _label(String text) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: ExcludeSemantics(
+          child:
+              Text(text, style: const TextStyle(fontWeight: FontWeight.w800)),
+        ),
+      );
+
   Widget fields(Map<int, String>? regions) {
     final tr = widget.loc.tr;
     return Form(
       key: form,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (regions == null) ...[
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final key in ['free_signup', 'no_registration', 'no_fees'])
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                    color: PortalStyle.mist,
-                    borderRadius: BorderRadius.circular(14)),
-                child: Text(tr(key),
-                    style: const TextStyle(
-                        color: Color(0xFF204FA4),
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12)),
-              ),
-          ]),
-          const SizedBox(height: 12),
-        ],
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final key in ['free_signup', 'no_registration', 'no_fees'])
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(
+                  color: PortalStyle.mist,
+                  borderRadius: BorderRadius.circular(14)),
+              child: Text(tr(key),
+                  style: const TextStyle(
+                      color: Color(0xFF204FA4),
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12)),
+            ),
+        ]),
+        const SizedBox(height: 12),
         Text(tr(regions == null ? 'merchant_help' : 'merchant_apply_help'),
             style: const TextStyle(color: PortalStyle.muted)),
         const SizedBox(height: 16),
-        TextFormField(
-          decoration: InputDecoration(
-              labelText: tr('store_name'),
-              prefixIcon: const Icon(Icons.person_outline)),
-          textInputAction: TextInputAction.next,
-          inputFormatters: [LengthLimitingTextInputFormatter(100)],
-          onChanged: (value) => name = value,
-          validator: (v) => (v ?? '').trim().isEmpty ? tr('required') : null,
+        _label(tr('name')),
+        Semantics(
+          label: tr('name'),
+          child: TextFormField(
+            key: const ValueKey('merchant_name'),
+            decoration:
+                InputDecoration(hintText: tr('store_name'), errorMaxLines: 3),
+            textInputAction: TextInputAction.next,
+            autofillHints: const [AutofillHints.name],
+            onChanged: (value) => name = value,
+            validator: (value) {
+              final entered = (value ?? '').trim();
+              if (entered.isEmpty) return tr('required');
+              return entered.runes.length > 100 ? tr('auth_name_length') : null;
+            },
+          ),
         ),
         const SizedBox(height: 14),
-        TextFormField(
-          decoration: InputDecoration(
-              labelText: tr('phone'),
-              prefixIcon: const Center(
-                  widthFactor: 1.6,
-                  child: Text('+968', textDirection: TextDirection.ltr))),
-          keyboardType: TextInputType.phone,
-          textDirection: TextDirection.ltr,
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp('[0-9٠-٩۰-۹]')),
-            LengthLimitingTextInputFormatter(8),
-          ],
-          // Arabic and Persian digits start at U+0660 and U+06F0.
-          // Their last hexadecimal digit gives the value required by Laravel.
-          onChanged: (value) => phone = value.replaceAllMapped(
-              RegExp('[٠-٩۰-۹]'), (m) => (m[0]!.codeUnitAt(0) % 16).toString()),
-          validator: (v) => v?.length == 8 ? null : tr('eight_digits'),
+        _label(tr('merchant_mobile')),
+        Semantics(
+          label: tr('merchant_mobile'),
+          child: TextFormField(
+            key: const ValueKey('merchant_phone'),
+            decoration: const InputDecoration(
+                hintText: '9xxxxxxx',
+                hintTextDirection: TextDirection.ltr,
+                errorMaxLines: 3,
+                prefixIcon: Center(
+                    widthFactor: 1.6,
+                    child: Text('+968', textDirection: TextDirection.ltr))),
+            keyboardType: TextInputType.phone,
+            textDirection: TextDirection.ltr,
+            textInputAction: TextInputAction.done,
+            autofillHints: const [AutofillHints.telephoneNumberNational],
+            inputFormatters: [OmanPhone.formatter],
+            onChanged: (value) => phone = OmanPhone.local(value) ?? '',
+            validator: (value) => OmanPhone.local(value ?? '') != null
+                ? null
+                : tr('eight_digits'),
+          ),
         ),
         const SizedBox(height: 14),
         if (regions == null)
@@ -176,9 +213,13 @@ class _MerchantSignupState extends State<MerchantSignup> {
           DropdownButtonFormField<int>(
             isExpanded: true,
             decoration: InputDecoration(labelText: tr('governorate')),
+            menuMaxHeight: 320,
             items: [
               for (final entry in regions.entries)
-                DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+                DropdownMenuItem(
+                    value: entry.key,
+                    child: Text(entry.value,
+                        maxLines: 1, overflow: TextOverflow.ellipsis)),
             ],
             onChanged: (value) => governorateId = value,
             validator: (value) => value == null ? tr('required') : null,

@@ -11,6 +11,7 @@ import '../features/account/presentation/inbox_controller.dart';
 import '../features/account/presentation/inbox_screen.dart';
 import '../features/branches/data/branches_repository_impl.dart';
 import '../features/branches/presentation/branches_screen.dart';
+import '../features/engagement/presentation/shipment_actions.dart';
 import '../features/masar_ai/data/ai_composer_repository.dart';
 import '../features/masar_ai/data/cloud_chat.dart';
 import '../features/masar_ai/data/portal_chat.dart';
@@ -39,6 +40,7 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
+  final rating = ValueNotifier<int>(0);
   Timer? inboxTimer;
   late final inbox =
       AppEnv.demo ? null : InboxController(AccountRepository(widget.client));
@@ -67,6 +69,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     inboxTimer?.cancel();
+    rating.dispose();
+    if (shipments case final ObservableShipmentsRepository live) live.dispose();
     inbox?.dispose();
     super.dispose();
   }
@@ -147,36 +151,45 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       },
     );
 
-    return Scaffold(
-      backgroundColor: dark ? PortalStyle.night : PortalStyle.mist,
-      body: SafeArea(
-          child: Stack(fit: StackFit.expand, children: [
-        // Keep the active draft and tab scroll positions alive when changing tabs.
-        IndexedStack(index: index, children: [
-          for (int i = 0; i < pages.length; i++)
-            TickerMode(
-                enabled: index == i,
-                child: Padding(
-                  padding:
-                      EdgeInsets.only(top: i == 0 ? 0 : PortalStyle.header),
-                  child:
-                      visited.contains(i) ? pages[i] : const SizedBox.shrink(),
-                )),
-        ]),
-        if (!keyboard || !overlay)
-          Positioned(
-              top: compact ? 10 : 16,
-              left: compact ? 12 : 20,
-              right: compact ? 12 : 20,
-              child: header),
-        if (showDock)
-          PositionedDirectional(
-              start: 0,
-              bottom: 0,
-              // On smaller laptops center the dock over the visible part of the map.
-              end: wide && size.width < 1340 ? PortalStyle.panelWidth + 16 : 0,
-              child: Center(child: FloatingDock(loc, index, select))),
-      ])),
-    );
+    // Reserve actual navigation height below the scrollable content. Wide
+    // planners can keep the floating navigation in the unused map area.
+    final dock =
+        Center(heightFactor: 1, child: FloatingDock(loc, index, select));
+    return RatingScope(
+        score: rating,
+        child: Scaffold(
+          bottomNavigationBar:
+              showDock && !wide ? SafeArea(top: false, child: dock) : null,
+          backgroundColor: dark ? PortalStyle.night : PortalStyle.mist,
+          body: SafeArea(
+              child: Stack(fit: StackFit.expand, children: [
+            // Keep the active draft and tab scroll positions alive when changing tabs.
+            IndexedStack(index: index, children: [
+              for (int i = 0; i < pages.length; i++)
+                TickerMode(
+                    enabled: index == i,
+                    child: Padding(
+                      padding:
+                          EdgeInsets.only(top: i == 0 ? 0 : PortalStyle.header),
+                      child: visited.contains(i)
+                          ? pages[i]
+                          : const SizedBox.shrink(),
+                    )),
+            ]),
+            if (!keyboard || !overlay)
+              Positioned(
+                  top: compact ? 10 : 16,
+                  left: compact ? 12 : 20,
+                  right: compact ? 12 : 20,
+                  child: header),
+            if (showDock && wide)
+              PositionedDirectional(
+                  start: 0,
+                  bottom: 0,
+                  // On smaller laptops center the dock over the visible part of the map.
+                  end: size.width < 1340 ? PortalStyle.panelWidth + 16 : 0,
+                  child: dock),
+          ])),
+        ));
   }
 }

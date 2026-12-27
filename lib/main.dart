@@ -11,6 +11,6 @@ Future<void> main() async {
     yield LicenseEntryWithLineBreaks(const ['Vazirmatn'], license);
   });
   final AppLocaleController localeController = AppLocaleController();
-  await localeController.load(const Locale('en'));
+  await localeController.restore();
   runApp(DeliveryPortalApp(localeController: localeController));
 }

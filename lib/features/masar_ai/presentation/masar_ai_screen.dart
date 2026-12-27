@@ -157,6 +157,34 @@ class _MasarAiScreenState extends State<MasarAiScreen>
     if (assistant.turns.isNotEmpty || assistant.pending != null) scrollToEnd();
   }
 
+  Future<void> confirmNewChat() async {
+    final assistant = chat;
+    if (assistant == null || assistant.busy || mic.active) return;
+    final tr = widget.loc.tr;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        scrollable: true,
+        title: Text(tr('ai_reset_title')),
+        content: Text(tr('ai_reset_detail')),
+        actions: [
+          TextButton(
+              autofocus: true,
+              onPressed: () => Navigator.pop(dialog, false),
+              child: Text(tr('ai_keep_chat'))),
+          FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              style: FilledButton.styleFrom(
+                  backgroundColor: Theme.of(dialog).colorScheme.error),
+              child: Text(tr('ai_clear_chat'))),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true || assistant.busy || mic.active) return;
+    mic.reset();
+    assistant.clear();
+  }
+
   void scrollToEnd() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && scroll.hasClients) {
@@ -191,10 +219,8 @@ class _MasarAiScreenState extends State<MasarAiScreen>
               if (assistant != null &&
                   (assistant.pending != null || assistant.turns.isNotEmpty))
                 Expanded(
-                    child: Conversation(assistant, loc, scroll, () {
-                  mic.reset();
-                  assistant.clear();
-                }, retryMessage))
+                    child: Conversation(assistant, loc, scroll,
+                        mic.active ? null : confirmNewChat, retryMessage))
               else
                 Expanded(
                     child: ListView(
@@ -328,8 +354,7 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                   ],
                 )),
               Padding(
-                padding: EdgeInsets.fromLTRB(
-                    14, 8, 14, keyboard ? 8 : PortalStyle.dockSpace + 12),
+                padding: EdgeInsets.fromLTRB(14, 8, 14, keyboard ? 8 : 12),
                 child: _Composer(
                     loc, input, mic, assistant?.busy ?? drafts.busy, generate,
                     talk: assistant?.configured == true ? openVoice : null),

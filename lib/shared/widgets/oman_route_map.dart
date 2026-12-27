@@ -7,6 +7,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 
+import '../../core/location/current_location.dart';
 import '../../core/theme/app_colors.dart';
 import 'portal_tiles.dart';
 
@@ -134,6 +135,7 @@ class OsrmRouteClient {
 class OmanRouteMap extends StatefulWidget {
   const OmanRouteMap({
     required this.fromPoint,
+    required this.tr,
     this.hasDestination = true,
     this.insets = EdgeInsets.zero,
     required this.toPoint,
@@ -156,6 +158,7 @@ class OmanRouteMap extends StatefulWidget {
   // Pixels covered by floating controls. Fit pins to the usable map viewport.
   final EdgeInsets insets;
   final bool hasDestination;
+  final String Function(String) tr;
   final LatLng fromPoint;
   final LatLng toPoint;
   final List<OmanBranchPin> branches;
@@ -181,6 +184,8 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
   OmanRouteResult? _route;
   int _requestToken = 0;
   bool _ready = false;
+  bool _locating = false;
+  LatLng? _devicePoint;
 
   String? _draggingPinId;
   LatLng? _dragAnchorPoint;
@@ -273,6 +278,50 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
         padding: inset + const EdgeInsets.fromLTRB(62, 46, 34, 32),
       ),
     );
+  }
+
+  Future<void> _showMyLocation() async {
+    if (!_ready || _locating) return;
+    final token = _requestToken;
+    setState(() {
+      _locating = true;
+      _devicePoint = null;
+    });
+    bool canShow() =>
+        token == _requestToken &&
+        ModalRoute.of(context)?.isCurrent != false &&
+        TickerMode.of(context);
+    try {
+      final point = await currentLocation();
+      if (!mounted || !canShow()) return;
+      if (!_omanBounds.contains(point)) {
+        throw const LocationFailure('map_location_outside');
+      }
+      // A camera control must not silently change a stop, rate or pickup.
+      final inset = widget.insets;
+      setState(() => _devicePoint = point);
+      _mapController.move(point, 15,
+          offset: Offset(
+              (inset.left - inset.right) / 2, (inset.top - inset.bottom) / 2));
+    } on LocationFailure catch (e) {
+      if (!mounted || !canShow()) return;
+      final tr = widget.tr;
+      unawaited(showDialog<void>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+                scrollable: true,
+                title: Text(tr('map_my_location')),
+                content: Text(tr(e.messageKey)),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialog),
+                    child: Text(tr('close')),
+                  ),
+                ],
+              )));
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
   }
 
   void _zoomBy(double delta) {
@@ -456,6 +505,30 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                 ),
               MarkerLayer(
                 markers: <Marker>[
+                  if (_devicePoint case final point?)
+                    Marker(
+                      point: point,
+                      width: 24,
+                      height: 24,
+                      child: IgnorePointer(
+                        child: Semantics(
+                          label: widget.tr('map_current_position'),
+                          liveRegion: true,
+                          child: Container(
+                            key: const ValueKey('device-position'),
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: AppColors.royalBlue,
+                              border: Border.all(color: Colors.white, width: 3),
+                              boxShadow: const [
+                                BoxShadow(
+                                    color: Color(0x331B55DD), spreadRadius: 5),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ...widget.branches.map((OmanBranchPin branch) {
                     final String pinId = 'branch:${branch.id}';
                     final LatLng point = _effectivePoint(pinId, branch.point);
@@ -668,52 +741,49 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
           ),
         ),
         Positioned(
-          left: widget.insets.left + 12,
-          bottom: widget.insets.bottom + 26,
-          child: Column(
-            children: <Widget>[
-              _MapControlButton(
-                icon: Icons.add,
-                onTap: () => _zoomBy(1.0),
+          left: widget.insets.left + 10,
+          top: widget.insets.top + 8,
+          bottom: widget.insets.bottom + 38,
+          child: LayoutBuilder(builder: (_, area) {
+            // Use two columns on short maps so no controls sit under the header.
+            return Align(
+              widthFactor: 1,
+              alignment: Alignment.bottomLeft,
+              child: SizedBox(
+                width: area.maxHeight >= 210 ? 48 : 102,
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    _control('zoom_in', Icons.add, () => _zoomBy(1)),
+                    _control('zoom_out', Icons.remove, () => _zoomBy(-1)),
+                    _control('map_fit_route', Icons.center_focus_strong,
+                        _fitRouteCamera),
+                    _control(_locating ? 'map_locating' : 'map_my_location',
+                        Icons.my_location, _locating ? null : _showMyLocation),
+                  ],
+                ),
               ),
-              const SizedBox(height: 8),
-              _MapControlButton(
-                icon: Icons.remove,
-                onTap: () => _zoomBy(-1.0),
-              ),
-              const SizedBox(height: 8),
-              _MapControlButton(
-                icon: Icons.my_location,
-                onTap: _fitRouteCamera,
-              ),
-            ],
-          ),
+            );
+          }),
         ),
       ],
     );
   }
-}
 
-class _MapControlButton extends StatelessWidget {
-  const _MapControlButton({required this.icon, required this.onTap});
-
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _control(String label, IconData icon, VoidCallback? action) {
     return Material(
       color: Colors.white,
       elevation: 3,
       shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: 38,
-          height: 38,
-          child: Icon(icon, size: 19, color: AppColors.navy),
-        ),
+      child: IconButton(
+        tooltip: widget.tr(label),
+        onPressed: action,
+        color: AppColors.navy,
+        icon: action == null
+            ? const SizedBox.square(
+                dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
+            : Icon(icon, size: 20),
       ),
     );
   }

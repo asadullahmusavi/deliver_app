@@ -118,8 +118,10 @@ async function check() {
     }
     await click(button(ar.logout));
     await button(ar.login).waitFor();
+    await loadApp();
+    await button(ar.login).waitFor();
     assert.deepEqual(errors, []);
-    console.log('Signed out successfully.');
+    console.log('Signed out and verified Arabic was restored after a full reload.');
   } catch (error) {
     if (api) console.error('Mock API requests', api.calls);
     console.error('Portal screen', (await page.locator('body').ariaSnapshot()).slice(0, 1600));

@@ -62,7 +62,7 @@ For Chrome use `flutter run -d chrome "--dart-define=MASAR_AI_URL=$worker"`. For
 
 The public /chat route is a sample-data demo. It limits requests per client and per site per Cloudflare location. Anyone who can reach it can consume your free quota. CORS is not authentication. Require user authentication before onboarding customers. Stay on Workers Free to avoid paid overages. Delete the Worker when no longer wanted with `npx.cmd --yes wrangler@4 delete`.
 
-Sending a message shares that text and up to three previous exchanges with Cloudflare Workers AI. Avoid personal details. New chat clears the app's in-memory history. Only sample quotes are used. The model cannot submit orders or payments.
+Sending a message shares that text and up to three previous exchanges with Cloudflare Workers AI. Avoid personal details. New chat asks before clearing the conversation, voice drafts and unsent text. Dismissing the confirmation preserves all three. Only sample quotes are used. The model cannot submit orders or payments.
 
 Edit `lib/features/masar_ai/domain/shipping_prompt.dart` for the Arabic and English examples. After changing examples or sample rates, run `dart run tool/export_prompt.dart`, commit worker/shipping.json and redeploy. Run `node --test worker/index.test.mjs` to check the Worker without using a model. The live check above uses two requests. When Gemma returns an incomplete answer or takes longer than 18 seconds, the Worker tries Mistral Small once on the same Cloudflare account. Both inferences count toward usage. Without MASAR_AI_URL the demo shows a setup message and a configured live portal keeps its original authenticated draft endpoint.
 
@@ -98,9 +98,25 @@ The bell shows the unread count on sign-in and resume. Open it to refresh your i
 
 Authentication is scoped to the current session. A 401 closes the signed-in screens. Logout requests token revocation and clears local storage even if the server cannot be reached. An offline sign-out leaves the server token active until it expires or is revoked.
 
+### Language, feedback and signup
+
+English and Arabic preferences are saved on the device and restored on startup. On the web, use the same browser profile and origin, including the port. Location on the web requires HTTPS or localhost. Denying permission leaves the map and manual location search available.
+
+Tap **Rate now** in New shipment or the rating card near the top of All shipments. Both tabs show the last confirmed score for this session. **Rate again** sends a new response. All shipments also contains tracking and rewards.
+
+Choose **Sign up as a merchant** in All shipments to request cash on delivery for a signed-in account. This submits the store or contact name, Oman mobile number, governorate, sales channel, monthly order range and callback time. Wait for a confirmed application status. The demo form only previews the flow.
+
+Email registration creates a customer account separately. The local preset includes the registration route. To opt in for a local PowerShell session, run these commands from the Laravel project root with the database service running. Stop any previous instance listening on port 8000 before starting the server.
+
+```powershell
+$env:MASAR_REGISTRATION = "true"
+php artisan config:clear
+php artisan serve --host=127.0.0.1 --port=8000
+```
+
 ### Review a shipment
 
-1. Set a destination and pickup on the map or use the footer to complete the next missing step. Live rates appear automatically once both points are set. Tracking, rewards, announcements, the tutorial and ratings are grouped under **Tracking, rewards & more**.
+1. Set a destination and pickup on the map or use the footer to complete the next missing step. Live rates appear automatically once both points are set. Search Oman locations in Arabic or English. The location button requests a foreground position and shows it without moving either shipment pin. Use the separate route button to fit the route. The help icon opens the guide and announcements.
 2. Choose home delivery or a branch and set the parcel count for this recipient. Tap anywhere on a courier card to select it. Sorting by price or time keeps your choice. Changing the route, delivery method or count clears the affected selection and requests new rates. Each recipient keeps their parcel count when a pin moves. A failed refresh keeps the previous rates and selection visible. If a refreshed service changes price or becomes unavailable, choose a rate again. Add an order for each extra recipient. **Undo removal** restores a removed order and its details.
 3. Check the estimated total and points in the footer. Each rate includes pickup, so a shared booking counts the pickup fee once. Once every order has a rate, **Review & confirm** checks the final price with the server. Use **Back to edit** to add building or unit details, change eligible COD amounts or opt into a donation. Use **Change location** to move a pin on the map. Recheck the price after editing. The countdown shows how long the quote remains valid. **Refresh price** requests a new quote without submitting an order. The goods amount is per parcel and stays separate from shipping.
 4. If Laravel has `MASAR_ACCEPT_BOOKING_REQUESTS=true`, enter each recipient’s name, phone and contents and tap Complete order to submit a cash request. Laravel uses the signed-in account for the sender, even without a phone number. The receipt is the ID in `masar_booking_requests`. Staff approval creates one `sender_shipments` pickup and a `shipments` row per parcel. Open All shipments → Booking requests to recover past request IDs, refresh status and create a missing cash reference after leaving checkout. A cash collection reference can be requested separately and its status refreshed. A pending request does not dispatch a driver, issue a tracking number or confirm payment. If the response times out, check **Booking requests**. After going back, use **Resume checkout** and **Retry** to resend the same details with the original request ID. These drafts and retry details stay in memory during the current session and are cleared on logout or app restart.
@@ -130,7 +146,7 @@ To enable registration, configure `MASAR_REGISTRATION=true` on the Masar backend
 
 ### Shipment operations
 
-Sign in with a customer account and submit a request from Live rates. Under All shipments → Booking requests, a pending booking can be cancelled or reopened. Once approved it lists tracking numbers for each parcel. Tap a number to open tracking history. Active details refresh every 45 seconds while visible in the foreground. The inbox checks for new notifications every minute while the app is active. Background device push and GPS are separate integrations.
+Sign in with a customer account and submit a request from Live rates. Under All shipments → Booking requests, a pending booking can be cancelled or reopened. Before cancelling, check the booking reference, parcel count, recipient names and destinations. An older API may only provide the reference. Once approved it lists tracking numbers for each parcel. Tap a number to open tracking history. Active details refresh every 45 seconds while visible in the foreground. The inbox checks for new notifications every minute while the app is active. Background push requires a separate integration.
 
 Staff access is opt-in on the server. See [backend configuration](https://github.com/asadullahmusavi/Delivery_system_backend_fork/blob/main/docs/masar.md#staff-access) and run `php artisan masar:staff` to verify eligibility. Under Notifications, authorized staff can review another account’s requests, confirm pickup city and destination areas, approve or reject, and assign a driver. Approval creates one tracking number per parcel. Assignment closes customer cancellation. A cash collection reference is not a payment receipt. When driver access is enabled, the assigned driver uses Notifications → My deliveries to record collection, transit and either a home handover or branch arrival. A separate staff member uses Confirm deliveries to confirm actual delivery and verify any COD settlement. The customer sees these milestones in shipment tracking and in-app alerts.
 

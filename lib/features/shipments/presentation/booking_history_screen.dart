@@ -10,9 +10,10 @@ import 'tracking_field.dart';
 
 class BookingHistoryScreen extends StatefulWidget {
   const BookingHistoryScreen(
-      {required this.client, required this.loc, super.key});
+      {required this.client, required this.loc, this.onChanged, super.key});
   final ApiClient client;
   final AppLocaleController loc;
+  final VoidCallback? onChanged;
 
   @override
   State<BookingHistoryScreen> createState() => _BookingHistoryScreenState();
@@ -44,7 +45,9 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
       if (shipment == null) {
         notify('track_not_found');
       } else {
+        final changed = widget.onChanged;
         showDetails(context, shipment, widget.loc, onChanged: () {
+          changed?.call();
           if (mounted) load(page);
         });
       }
@@ -57,6 +60,10 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
 
   Future<void> cancel(BookingRequest item) async {
     if (pending != null || !item.canCancel) return;
+    final destinations = <BookingParcel, int>{};
+    for (final parcel in item.parcels) {
+      destinations[parcel] = (destinations[parcel] ?? 0) + 1;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog(
@@ -64,6 +71,22 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
         title: Text(tr('booking_cancel_title')),
         content:
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (item.parcels.isNotEmpty) ...[
+            Text("${tr('booking_parcels')} · ${item.parcels.length}",
+                style: Theme.of(dialog).textTheme.titleSmall),
+            for (final group in destinations.entries) ...[
+              const SizedBox(height: 8),
+              Text(
+                  group.value > 1
+                      ? '${group.key.recipient} × ${group.value}'
+                      : group.key.recipient,
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(group.key.destination),
+            ],
+          ] else
+            Text(tr('booking_parcels_unavailable')),
+          const Divider(height: 24),
+          Text(tr('booking_id'), style: Theme.of(dialog).textTheme.labelMedium),
           Text(item.id, textDirection: TextDirection.ltr),
           const SizedBox(height: 12),
           Text(tr('booking_cancel_detail')),
@@ -84,7 +107,9 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
+    final changed = widget.onChanged;
     await update(item, 'booking_cancelled', () => item.cancel(widget.client));
+    changed?.call();
   }
 
   Future<void> update(

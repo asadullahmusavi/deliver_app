@@ -1,6 +1,8 @@
 typedef OtpChallenge = ({String id, int resendAfter});
 
 abstract class AuthRepository {
+  bool get canRegister;
+
   Future<OtpChallenge> requestOtp(String phone);
 
   Future<void> verifyOtp(String challengeId, String code);

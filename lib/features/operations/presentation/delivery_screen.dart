@@ -7,6 +7,7 @@ import '../../../core/theme/portal_style.dart';
 import '../../account/data/account_repository.dart';
 import '../data/delivery.dart';
 import 'delivery_task_card.dart';
+import 'work_queue.dart';
 
 class DeliveryScreen extends StatefulWidget {
   const DeliveryScreen({
@@ -30,20 +31,19 @@ class DeliveryScreen extends StatefulWidget {
   State<DeliveryScreen> createState() => _DeliveryScreenState();
 }
 
-class _DeliveryScreenState extends State<DeliveryScreen> {
-  int page = 1;
-  late var result = DeliveryTask.load(widget.client, widget.account, page);
+class _DeliveryScreenState extends State<DeliveryScreen>
+    with WorkQueue<DeliveryScreen, DeliveryPage> {
   bool forbidden = false;
   bool confirming = false;
   String? pending;
   String tr(String key) => widget.loc.tr(key);
 
-  void load(int number) {
-    setState(() {
-      page = number;
-      result = DeliveryTask.load(widget.client, widget.account, page);
-    });
-  }
+  @override
+  Future<DeliveryPage> fetchPage(int number) =>
+      DeliveryTask.load(widget.client, widget.account, number);
+
+  @override
+  bool isEmpty(DeliveryPage data) => data.items.isEmpty;
 
   Future<void> advance(DeliveryTask task) async {
     if (pending != null || confirming) return;

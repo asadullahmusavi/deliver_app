@@ -24,9 +24,6 @@ class PlannerLayout extends StatelessWidget {
     final wide = PortalStyle.sidePanel(MediaQuery.sizeOf(context));
     return LayoutBuilder(builder: (context, constraints) {
       final h = constraints.maxHeight;
-      final dock = keyboard || MediaQuery.sizeOf(context).height < 300
-          ? 0.0
-          : PortalStyle.dockSpace;
       final panelWidth = (constraints.maxWidth * .42)
           .clamp(330.0, PortalStyle.panelWidth)
           .toDouble();
@@ -50,8 +47,7 @@ class PlannerLayout extends StatelessWidget {
       // At larger text sizes the review summary and button stack vertically.
       final textSize = MediaQuery.textScalerOf(context).scale(16);
       final footerSpace = textSize > 21 ? 148 + 8 * textSize : 212;
-      final fixedFooter =
-          !keyboard && h - sheetTop - (wide ? 0 : dock) > footerSpace;
+      final fixedFooter = !keyboard && h - sheetTop > footerSpace;
       return Stack(children: [
         Positioned(
             top: 0,
@@ -109,7 +105,6 @@ class PlannerLayout extends StatelessWidget {
                     ),
                   Expanded(child: content(!fixedFooter)),
                   if (fixedFooter && footer != null) footer!,
-                  if (!wide && fixedFooter) SizedBox(height: dock),
                 ])),
           ),
         ),

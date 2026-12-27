@@ -93,28 +93,25 @@ class RewardsCard extends StatelessWidget {
   Widget sampleRewards() {
     const orange = Color(0xFFFFA023);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        const Icon(Icons.card_giftcard, color: orange, size: 20),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(loc.tr('rewards_title'),
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 15)),
-              PreviewBadge(loc),
-            ],
-          ),
-        ),
-        const SizedBox(width: 6),
-        const Text('70 ',
-            style: TextStyle(
-                fontSize: 24, fontWeight: FontWeight.w900, color: orange)),
-        Text(loc.tr('points_suffix')),
-      ]),
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        spacing: 8,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          const Icon(Icons.card_giftcard, color: orange, size: 20),
+          Text(loc.tr('rewards_title'),
+              style:
+                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+          PreviewBadge(loc),
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+            const Text('70 ',
+                style: TextStyle(
+                    fontSize: 24, fontWeight: FontWeight.w900, color: orange)),
+            Text(loc.tr('points_suffix')),
+          ]),
+        ],
+      ),
       const SizedBox(height: 8),
       Text(loc.tr('rewards_next_free', params: const {'count': '3'})),
       Padding(
