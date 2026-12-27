@@ -1,11 +1,11 @@
 {
-    "name": "delivery_portal",
-    "short_name": "delivery_portal",
+    "name": "Masar",
+    "short_name": "Masar",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
+    "background_color": "#FFFFFF",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Masar Shipping System",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
