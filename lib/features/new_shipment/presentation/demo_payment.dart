@@ -15,7 +15,6 @@ class DemoPayment extends StatefulWidget {
 
 class _DemoPaymentState extends State<DemoPayment> {
   int step = 0;
-  String method = 'card';
   String name = '';
   String phone = '';
   String code = '';
@@ -41,9 +40,12 @@ class _DemoPaymentState extends State<DemoPayment> {
             Row(children: [
               const Icon(Icons.lock_outline, color: Colors.blue),
               const SizedBox(width: 10),
-              Expanded(child: Text(tr(['last_step', 'phone_signup', 'verify',
-                  widget.basket.online ? 'online' : 'cash'][step]),
-                  style: Theme.of(context).textTheme.titleMedium)),
+              Expanded(
+                child: Text(
+                  tr(['last_step', 'phone_signup', 'verify', 'cash'][step]),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
               const CloseButton(),
             ]),
             Text(tr('simulation'), style: const TextStyle(color: Color(0xFF955204))),
@@ -97,15 +99,10 @@ class _DemoPaymentState extends State<DemoPayment> {
               ),
               Text(tr('four_digits')),
             ],
-            if (step == 3) ...[
-              Text(total, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
-              if (widget.basket.online)
-                Wrap(spacing: 8, alignment: WrapAlignment.center, children: [
-                  for (final key in ['card', 'apple', 'transfer'])
-                    ChoiceChip(label: Text(tr(key)), selected: method == key,
-                        onSelected: (_) => setState(() => method = key)),
-                ]),
-            ],
+            if (step == 3)
+              Text(total,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineMedium),
             if (step > 0) ...[
               const SizedBox(height: 16),
               Wrap(alignment: WrapAlignment.spaceBetween, spacing: 8, runSpacing: 8, children: [

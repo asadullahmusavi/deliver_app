@@ -113,13 +113,17 @@ void main() {
     await tester.runAsync(() => loc.load(const Locale('en')));
     await tester.pumpWidget(
         MaterialApp(home: OrderReview(loc, DemoBasket(), 'Bawshar')));
+    expect(find.text(loc.tr('cash')), findsOneWidget);
+    expect(find.byIcon(Icons.credit_card), findsNothing);
+    expect(find.text(loc.tr('cod')), findsOneWidget);
+    expect(find.text(loc.tr('credit')), findsOneWidget);
     await tester.tap(find.textContaining('Complete order'));
     await tester.pumpAndSettle();
     expect(find.text('Required'), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Phone demo requires four digits before payment choices',
+  testWidgets('Phone demo requires four digits before cash confirmation',
       (tester) async {
     final loc = AppLocaleController();
     await tester.runAsync(() => loc.load(const Locale('en')));
@@ -134,11 +138,12 @@ void main() {
     await tester.enterText(find.byType(TextField), '123');
     await tester.tap(find.text('Confirm'));
     await tester.pumpAndSettle();
-    expect(find.text('Apple Pay'), findsNothing);
+    expect(find.text(loc.tr('cash')), findsNothing);
     await tester.enterText(find.byType(TextField), '1234');
     await tester.tap(find.text('Confirm'));
     await tester.pumpAndSettle();
-    expect(find.text('Apple Pay'), findsOneWidget);
+    expect(find.text(loc.tr('cash')), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNothing);
     expect(find.text('2.200 OMR'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

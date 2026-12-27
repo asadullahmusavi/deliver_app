@@ -28,7 +28,6 @@ class DemoBasket {
   final orders = [OrderDraft()];
   int active = 0;
   bool donation = false;
-  bool online = true;
 
   OrderDraft get current => orders[active];
   bool get ready => orders.every((order) => order.destination != null);

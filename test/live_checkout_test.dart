@@ -120,6 +120,7 @@ void main() {
     client.fail = null;
     await _submit(model, 'Changed');
     expect(client.bodies[1], client.bodies[2]);
+    expect(client.bodies.last['payment_method'], 'cash');
     expect(client.bodies.last['sender']['name'], 'Sender');
     expect(
         client.bodies.last['orders'][1]['recipient']['phone'], '+96890000001');
@@ -131,6 +132,7 @@ void main() {
     client.fail = null;
     await model.requestCollection();
     expect(client.bodies[3], client.bodies[4]);
+    expect(client.bodies.last['method'], 'cash');
     expect(client.bodies.last['batch_id'], _batch);
     await model.refreshStatus();
     expect(model.status, 'awaiting_collection');
@@ -243,6 +245,8 @@ void main() {
         home: Directionality(
             textDirection: loc.textDirection,
             child: OrderReview(loc, basket, 'مسقط'))));
+    expect(find.text(loc.tr('cash')), findsOneWidget);
+    expect(find.byIcon(Icons.credit_card), findsNothing);
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(1), '٩٠٠٠٠٠٠١');
     await tester.enterText(fields.last, '۲٫۳۴۵۶');
@@ -265,7 +269,11 @@ void main() {
     await tester.enterText(find.byType(TextField).last, '١٢٣٤');
     await tester.tap(find.text(loc.tr('confirm')));
     await tester.pumpAndSettle();
-    expect(find.text(loc.tr('apple')), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(Dialog), matching: find.text(loc.tr('cash'))),
+        findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNothing);
   });
 
   testWidgets('Optional fees are off until selected and equal the review',

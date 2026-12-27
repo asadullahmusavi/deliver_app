@@ -96,16 +96,12 @@ class _OrderReviewState extends State<OrderReview> {
           )),
       Card(
           child: Column(children: [
-        for (final online in [true, false])
-          ListTile(
-            leading: Icon(online ? Icons.credit_card : Icons.payments_outlined),
-            title: Text(tr(online ? 'online' : 'cash')),
-            selected: online == basket.online,
-            trailing: Icon(online == basket.online
-                ? Icons.radio_button_checked
-                : Icons.radio_button_off),
-            onTap: () => setState(() => basket.online = online),
-          ),
+        ListTile(
+          leading: const Icon(Icons.payments_outlined),
+          title: Text(tr('cash')),
+          selected: true,
+          trailing: const Icon(Icons.check_circle_outline),
+        ),
         ListTile(
             enabled: false,
             leading: const Icon(Icons.wallet_outlined),
