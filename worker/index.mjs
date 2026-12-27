@@ -61,27 +61,55 @@ function finalText(result) {
   return validText(text, 3000) && !/<\/?think>/i.test(text) ? { reply: text.trim() } : {};
 }
 
-// Leave time for one shorter fallback within Flutter's 45-second timeout.
-async function generate(ai, messages) {
+// Both providers share a budget below Laravel's 18 s request timeout.
+// A timed out inference may still finish, but its output is never used.
+const timedOut = Symbol('timedOut');
+async function withinBudget(run, milliseconds) {
+  if (milliseconds <= 0) return timedOut;
   let timer;
-  let primary;
   try {
-    primary = await Promise.race([
-      ai.run(model, {
-        messages, max_completion_tokens: 600, temperature: 0.1, stream: false,
-        chat_template_kwargs: { enable_thinking: false },
-      }),
-      new Promise(resolve => { timer = setTimeout(() => resolve(null), 18000); }),
+    return await Promise.race([
+      run(),
+      new Promise(resolve => { timer = setTimeout(() => resolve(timedOut), milliseconds); }),
     ]);
   } finally {
     clearTimeout(timer);
   }
-  const answer = finalText(primary);
+}
+
+async function generate(ai, messages) {
+  const primaryMs = 8000;
+  const backupMs = 5000;
+  const deadline = Date.now() + primaryMs + backupMs;
+  const primary = await withinBudget(() => ai.run(model, {
+    messages, max_completion_tokens: 600, temperature: 0.1, stream: false,
+    chat_template_kwargs: { enable_thinking: false },
+  }), primaryMs);
+  const answer = primary === timedOut ? {} : finalText(primary);
   if (answer.reply || answer.blocked) return { ...answer, provider: 'gemma' };
-  const backup = await ai.run(fallbackModel, {
+  const backup = await withinBudget(() => ai.run(fallbackModel, {
     messages, max_tokens: 420, temperature: 0.1, stream: false,
-  });
+  }), Math.min(backupMs, deadline - Date.now()));
+  if (backup === timedOut) return { timeout: true };
   return { ...finalText(backup), provider: 'mistral' };
+}
+
+// Laravel signs a pseudonym derived from its authenticated principal. Ignore
+// client-supplied identity, expired signatures and unconfigured deployments.
+async function quotaKey(headers, secret) {
+  const ip = headers.get('CF-Connecting-IP') || 'unknown';
+  const proxy = headers.get('X-Masar-Quota');
+  if (!proxy || typeof secret !== 'string' || secret.length < 32) return ip;
+  const match = /^(\d{10})\.([a-f0-9]{64})\.([a-f0-9]{64})$/.exec(proxy);
+  if (!match || Math.abs(Date.now() / 1000 - Number(match[1])) > 60) return ip;
+  const [, timestamp, account, signature] = match;
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey('raw', encoder.encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  const bytes = Uint8Array.from(signature.match(/../g), pair => parseInt(pair, 16));
+  const verified = await crypto.subtle.verify('HMAC', key, bytes,
+    encoder.encode('quota:' + timestamp + '.' + account));
+  return verified ? 'account:' + account : ip;
 }
 
 export default {
@@ -112,7 +140,7 @@ export default {
     if (!messages) return json({}, 400, headers);
 
     try {
-      const key = request.headers.get('CF-Connecting-IP') || 'unknown';
+      const key = await quotaKey(request.headers, env.MASAR_AI_PROXY_TOKEN);
       if (!(await env.PER_CLIENT.limit({ key })).success ||
           !(await env.PER_SITE.limit({ key: 'masar' })).success) {
         return json({}, 429, headers);
@@ -120,7 +148,8 @@ export default {
       const direct = introduction(messages.at(-1).content, body.mode === 'voice' ? body.locale : undefined);
       if (direct) return json({ reply: direct }, 200, headers);
 
-      const { reply, provider, blocked } = await generate(env.AI, messages);
+      const { reply, provider, blocked, timeout } = await generate(env.AI, messages);
+      if (timeout) return json({ error: 'timeout' }, 504, headers);
       if (!reply) return json({ error: blocked ? 'blocked' : 'no_complete_reply' }, 422, headers);
       return json({ reply }, 200, { ...headers, 'X-Masar-Model': provider });
     } catch (error) {

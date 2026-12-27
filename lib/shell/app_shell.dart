@@ -11,6 +11,7 @@ import '../features/account/presentation/inbox_controller.dart';
 import '../features/account/presentation/inbox_screen.dart';
 import '../features/branches/data/branches_repository_impl.dart';
 import '../features/branches/presentation/branches_screen.dart';
+import '../features/engagement/data/engagement_repository.dart';
 import '../features/engagement/presentation/shipment_actions.dart';
 import '../features/masar_ai/data/ai_composer_repository.dart';
 import '../features/masar_ai/data/cloud_chat.dart';
@@ -51,12 +52,22 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     inbox?.refresh();
     if (inbox != null) {
+      unawaited(_restoreRating());
       inboxTimer = Timer.periodic(const Duration(seconds: 60), (_) {
         if (WidgetsBinding.instance.lifecycleState ==
             AppLifecycleState.resumed) {
           inbox?.poll();
         }
       });
+    }
+  }
+
+  Future<void> _restoreRating() async {
+    try {
+      final score = await EngagementRepository(widget.client).latestRating();
+      if (mounted && rating.value == 0 && score != null) rating.value = score;
+    } on Exception {
+      // Feedback availability must not block an active shipment.
     }
   }
 
@@ -112,6 +123,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         ));
     final pages = [
       NewShipmentScreen(
+          secureCheckout: !AppEnv.demo,
           openBranches: openBranches,
           openAi: () => select(1),
           client: widget.client,

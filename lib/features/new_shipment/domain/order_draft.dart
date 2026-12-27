@@ -1,4 +1,5 @@
 import 'package:latlong2/latlong.dart';
+import '../../branches/domain/branch.dart';
 import 'carrier_quote.dart';
 import 'checkout_draft.dart';
 
@@ -7,6 +8,7 @@ class OrderDraft {
   String address = '';
   // A pin change invalidates its quotes, not the recipient's parcel count.
   int parcelCount = 1;
+  Branch? liveBranch;
   final liveRecipient = RecipientDraft();
   String recipient = '';
   String phone = '';

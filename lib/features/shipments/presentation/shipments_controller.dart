@@ -1,5 +1,6 @@
 import '../../../core/utils/load_state.dart';
 import '../domain/shipment_entity.dart';
+import '../data/shipments_repository_impl.dart';
 import '../domain/shipments_repository.dart';
 
 enum ShipmentTabFilter {
@@ -29,6 +30,30 @@ class ShipmentsController extends LoadState<List<ShipmentEntity>> {
 
   ObservableShipmentsRepository? _updates;
   bool _reload = false;
+  int? _cursor;
+  Map<String, int>? totals;
+  bool get hasMore => _cursor != null;
+
+  Future<List<ShipmentEntity>> _fetch([int? before]) async {
+    final repository = _repository;
+    if (repository is! ShipmentsRepositoryImpl) return repository.fetchShipments();
+    final batch = await repository.page(before);
+    _cursor = batch.cursor;
+    totals = batch.totals;
+    if (before == null) return batch.items;
+    final rows = <String, ShipmentEntity>{
+      for (final row in data ?? const <ShipmentEntity>[]) row.trackingNumber: row,
+      for (final row in batch.items) row.trackingNumber: row,
+    };
+    return rows.values.toList();
+  }
+
+  Future<void> loadMore() async {
+    if (busy || !hasMore || _disposed) return;
+    await run(() => _fetch(_cursor), keepData: true);
+    if (_reload && !_disposed) await loadShipments();
+  }
+
   bool _disposed = false;
 
   Future<void> loadShipments() async {
@@ -45,7 +70,7 @@ class ShipmentsController extends LoadState<List<ShipmentEntity>> {
     }
     do {
       _reload = false;
-      await run(_repository.fetchShipments);
+      await run(() => _fetch(), keepData: true);
     } while (_reload && !_disposed);
   }
 

@@ -27,7 +27,10 @@ class _Mic extends VoiceInput {
   }
 
   @override
-  Future<void> stop() async => onDone?.call();
+  Future<void> stop() async {
+    onFinal?.call();
+    onDone?.call();
+  }
   @override
   Future<void> cancel() async {}
 }
@@ -166,6 +169,7 @@ void main() {
     start(status: 429);
     await session.listen();
     mic.emit('Books');
+    mic.onFinal?.call();
     mic.onDone?.call();
     await tester.pump();
     expect(session.phase, VoicePhase.paused);
@@ -175,6 +179,63 @@ void main() {
     await chat.retry();
     expect(requests.last, requests.first);
     expect(session.mic.active, isFalse);
+  });
+
+  for (final arabic in [true, false]) {
+    for (final error in ['error_no_match', 'error_speech_timeout', null]) {
+      testWidgets('Incomplete speech stays editable ($arabic, $error)',
+          (tester) async {
+        start(arabic: arabic);
+        await session.listen();
+        final partial = arabic ? 'أرسل إلى' : 'Deliver to';
+        mic.emit(partial);
+        if (error == null) {
+          mic.onDone?.call();
+        } else {
+          mic.onError?.call(error);
+        }
+        await tester.pump(const Duration(seconds: 4));
+        expect(session.problem, 'voice_incomplete');
+        expect(session.phase, VoicePhase.paused);
+        expect(session.draft, partial);
+        expect(requests, isEmpty);
+      });
+    }
+  }
+
+  testWidgets('A late partial correction invalidates a previous final',
+      (tester) async {
+    start();
+    await session.listen();
+    mic.emit('Send a box');
+    mic.onFinal?.call();
+    mic.emit('Send a box to');
+    mic.onDone?.call();
+    await tester.pump();
+    expect(session.problem, 'voice_incomplete');
+    expect(requests, isEmpty);
+  });
+
+  testWidgets('Clear removes the matching failed voice retry only',
+      (tester) async {
+    start(status: 429);
+    await session.listen();
+    mic.emit('Books');
+    session.finishTurn();
+    await tester.pump();
+    expect(session.problem, 'ai_quota');
+    session.clearDraft();
+    expect(session.draft, isEmpty);
+    expect(chat.pending, isNull);
+    expect(chat.problem, isNull);
+    await chat.retry();
+    expect(requests, hasLength(1));
+
+    await chat.send('Books', arabic: false);
+    session.draft = 'Books';
+    session.clearDraft();
+    expect(chat.pending, 'Books');
+    expect(chat.problem, ChatProblem.quota);
   });
 
   testWidgets('Review mode holds a correction until explicit submission',

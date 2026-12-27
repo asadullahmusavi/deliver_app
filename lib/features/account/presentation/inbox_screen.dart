@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/config/env.dart';
+import '../../auth/presentation/phone_enrollment.dart';
+
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/live_scope.dart';
 import '../../../core/theme/portal_style.dart';
@@ -81,7 +84,9 @@ class _InboxScreenState extends State<InboxScreen> {
               context,
               MaterialPageRoute<void>(
                 builder: (_) => BookingHistoryScreen(
-                    client: client, loc: widget.loc, onChanged: changed),
+                    client: client, loc: widget.loc, onChanged: changed,
+                    batchId: RegExp(r'^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$')
+                        .hasMatch(alert.body.trim()) ? alert.body.trim() : null),
               ));
         }
         return;
@@ -156,12 +161,7 @@ class _InboxScreenState extends State<InboxScreen> {
   Widget _accountSection() {
     final account = profile.data;
     final client = LiveScope.maybeOf(context);
-    if (client == null ||
-        account == null ||
-        (!account.canReview &&
-            !account.canDispatch &&
-            !account.canDeliver &&
-            !account.canConfirmDelivery)) {
+    if (client == null || account == null) {
       return _profile();
     }
     Widget action(IconData icon, String label, WidgetBuilder builder) => Card(
@@ -179,6 +179,7 @@ class _InboxScreenState extends State<InboxScreen> {
         );
     return Column(children: [
       _profile(),
+      if (AppEnv.phoneLogin) PhoneEnrollment(widget.loc, client, profile: account),
       if (account.canReview)
         action(Icons.fact_check_outlined, 'ops_queue',
             (_) => OperationsScreen(client: client, loc: widget.loc)),

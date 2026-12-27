@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/error/app_exception.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/response_list.dart';
@@ -18,6 +19,8 @@ class NewShipmentController extends ChangeNotifier {
   final LatLng from, to;
   int orders = 1;
   String? branch;
+  int? branchId;
+  bool outsideArea = false;
   bool fastest = false;
   List<CarrierQuote>? data;
   bool failed = false;
@@ -32,12 +35,13 @@ class NewShipmentController extends ChangeNotifier {
   static String coordinates(LatLng point) =>
       '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
 
-  void change({required int count, required String? pickup}) {
+  void change({required int count, required String? pickup, int? pickupId}) {
     if (_disposed || count < 1 || count > maxOrders) return;
-    if (count == orders && pickup == branch) return;
+    if (count == orders && pickup == branch && pickupId == branchId) return;
     _invalidate();
     orders = count;
     branch = pickup;
+    branchId = pickup == null ? null : pickupId;
     notifyListeners();
   }
 
@@ -86,7 +90,7 @@ class NewShipmentController extends ChangeNotifier {
     final payload = {
       'from': coordinates(from),
       'to': coordinates(to),
-      'branch': branch,
+      if (branchId != null) 'branch_id': branchId else 'branch': branch,
       'branch_pickup': branch != null,
       'orders': orders,
       'sort': fastest ? 'fastest' : 'cheapest',
@@ -95,11 +99,14 @@ class NewShipmentController extends ChangeNotifier {
       final json = await Future.sync(
           () => _client.postJson(ApiEndpoints.quotes, data: payload));
       if (revision != _revision) return;
+      outsideArea = false;
       data = responseList(json, 'quotes').map(CarrierQuote.fromJson).toList();
       _sortRates();
     } catch (error) {
       if (revision != _revision) return;
       if (error is! Exception) rethrow;
+      outsideArea = error is AppException && error.code == 'outside_service_area';
+      if (outsideArea) data = null;
       failed = true;
     } finally {
       if (revision == _revision) {
@@ -112,6 +119,7 @@ class NewShipmentController extends ChangeNotifier {
   // Even a change back to an earlier branch must ignore its original response.
   void _invalidate() {
     _revision++;
+    outsideArea = false;
     _debounce?.cancel();
     _pending = null;
     failed = false;

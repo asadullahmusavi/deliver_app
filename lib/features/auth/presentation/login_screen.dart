@@ -4,7 +4,9 @@ import '../../../core/config/env.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../engagement/presentation/merchant_fields.dart';
+import '../data/account_access.dart';
 import '../data/demo_auth_repository.dart';
+import 'access_dialog.dart';
 
 import 'auth_controller.dart';
 import 'delivery_art.dart';
@@ -32,6 +34,8 @@ class _LoginScreenState extends State<LoginScreen> {
   var preferences = MerchantPreferences();
   bool personal = false;
   final confirmation = TextEditingController();
+  AccessOptions? options;
+  bool unavailable = false;
   bool signup = false;
   bool phone = false;
   bool visible = false;
@@ -40,7 +44,39 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.demo) _fillDemo();
+    if (widget.demo) {
+      _fillDemo();
+    } else {
+      checkAccess();
+    }
+  }
+
+  Future<void> checkAccess() async {
+    final access = widget.auth.access;
+    if (access == null) return;
+    if (unavailable) setState(() => unavailable = false);
+    try {
+      final result = await access.options();
+      if (mounted) setState(() => options = result);
+    } on Exception {
+      if (mounted) setState(() => unavailable = true);
+    }
+  }
+
+  Future<void> recover() async {
+    final access = widget.auth.access;
+    if (access == null) return;
+    final entered = account.text.trim();
+    final email = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AccessDialog(widget.loc, access,
+          initialEmail: entered.contains('@') ? entered : ''),
+    );
+    if (!mounted || email == null) return;
+    account.text = email;
+    password.clear();
+    setState(() => notice = 'auth_reset_done');
   }
 
   void _fillDemo() {
@@ -69,7 +105,7 @@ class _LoginScreenState extends State<LoginScreen> {
     mobile.clear();
     preferences = MerchantPreferences();
     personal = false;
-    account.text = created != null ? email : '';
+    account.text = created != null || signup ? email : '';
     if (scroll.hasClients) scroll.jumpTo(0);
     setState(() {
       visible = false;
@@ -306,6 +342,14 @@ class _LoginScreenState extends State<LoginScreen> {
                   ],
                   SizedBox(height: signup ? 8 : 24),
                   if (notice != null) _notice(context),
+                  if (signup && notice != null &&
+                      const {'auth_timeout', 'auth_connection', 'auth_server',
+                        'auth_storage', 'auth_failed', 'auth_registration_invalid',
+                        'auth_email_rejected', 'auth_response'}.contains(notice))
+                    TextButton(
+                      onPressed: busy ? null : () => switchMode(),
+                      child: Text(tr('auth_check_account')),
+                    ),
                   if (signup) ...[
                     AbsorbPointer(
                       absorbing: busy,
@@ -402,16 +446,29 @@ class _LoginScreenState extends State<LoginScreen> {
                                         setState(_fillDemo);
                                       },
                                 child: Text(tr('auth_reset')))))
-                  else if (widget.auth.canRegister)
+                  else if (widget.auth.canRegister && options?.registration == true)
                     TextButton(
                         onPressed: busy ? null : () => switchMode(),
                         child: Text(tr(signup ? 'auth_existing' : 'auth_new'),
                             textAlign: TextAlign.center))
+                  else if (unavailable)
+                    TextButton.icon(
+                      icon: const Icon(Icons.refresh),
+                      onPressed: busy ? null : checkAccess,
+                      label: Text(tr('auth_check_options')),
+                    )
+                  else if (widget.auth.canRegister && options == null)
+                    const LinearProgressIndicator()
                   else
                     Text(tr('auth_unavailable'),
                         style: const TextStyle(color: PortalStyle.muted),
                         textAlign: TextAlign.center),
-                  if (AppEnv.phoneLogin && !signup && !widget.demo)
+                  if (!signup && options?.recovery == true)
+                    TextButton(
+                        onPressed: busy ? null : recover,
+                        child: Text(tr('auth_forgot'))),
+                  if (AppEnv.phoneLogin && !signup && !widget.demo &&
+                      options?.sms != false)
                     OutlinedButton.icon(
                       onPressed: busy
                           ? null
@@ -478,7 +535,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _notice(BuildContext context) {
-    final info = notice == 'auth_created' || notice == 'auth_merchant_created';
+    final info = notice == 'auth_created' ||
+        notice == 'auth_merchant_created' || notice == 'auth_reset_done';
     final color = info ? PortalStyle.ink : Theme.of(context).colorScheme.error;
     return Semantics(
         key: noticeKey,

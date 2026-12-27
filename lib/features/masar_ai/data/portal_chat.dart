@@ -31,10 +31,14 @@ class PortalChat implements ChatApi {
       if (text is! String || text.trim().isEmpty) throw ChatProblem.invalid;
       return text.trim();
     } on AppException catch (e) {
+      if (e.code == 'receiveTimeout' || e.code == 'connectionTimeout') {
+        throw ChatProblem.timeout;
+      }
       throw switch (e.statusCode) {
         429 => ChatProblem.quota,
         400 || 413 || 422 => ChatProblem.invalid,
-        404 || 503 => ChatProblem.setup,
+        404 => ChatProblem.setup,
+        504 => ChatProblem.timeout,
         _ => ChatProblem.offline,
       };
     }

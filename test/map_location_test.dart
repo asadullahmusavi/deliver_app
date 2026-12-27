@@ -83,6 +83,77 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Device accuracy is visible and an old fix expires',
+      (tester) async {
+    var offset = Duration.zero;
+    final loc = await _showMap(tester, (_) async => [
+          24.347,
+          56.708,
+          18.0,
+          DateTime.now().subtract(offset).millisecondsSinceEpoch.toDouble(),
+        ]);
+    final refresh = find.byTooltip(loc.tr('map_my_location'));
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    expect(find.textContaining(
+        loc.tr('map_fix_accuracy', params: {'meters': '18'})), findsOneWidget);
+    await tester.pump(const Duration(minutes: 3));
+    expect(find.byKey(const ValueKey('device-position')), findsNothing);
+    offset = const Duration(minutes: 5);
+    await tester.tap(refresh);
+    await tester.pumpAndSettle();
+    expect(find.text(loc.tr('map_stale_fix')), findsOneWidget);
+    expect(find.byKey(const ValueKey('device-position')), findsNothing);
+  });
+
+  testWidgets('Cancelled marker gestures never commit an unfinished move',
+      (tester) async {
+    final moved = <String>[];
+    const origin = LatLng(23.556, 58.405);
+    const recipient = LatLng(23.584, 58.408);
+    const branch = LatLng(23.562, 58.432);
+    OmanRouteResult? result;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: OmanRouteMap(
+          tr: (label) => label,
+          fromPoint: origin,
+          toPoint: recipient,
+          routeToBranch: true,
+          branches: const [
+            OmanBranchPin(
+              id: '17',
+              code: 'B',
+              name: 'Depot',
+              color: Colors.blue,
+              distanceKm: 3,
+              isSelected: true,
+              point: branch,
+            ),
+          ],
+          onRouteComputed: (route) => result = route,
+          onFromChanged: (_) => moved.add('From'),
+          onToChanged: (_) => moved.add('1'),
+          onBranchMoved: (_, point) => moved.add('B'),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(result!.points, [origin, branch]);
+    for (final label in ['From', '1', 'B']) {
+      final gesture = tester.widgetList<GestureDetector>(find.ancestor(
+          of: find.text(label), matching: find.byType(GestureDetector)))
+          .firstWhere((detector) => detector.onPanCancel != null);
+      gesture.onPanStart!(DragStartDetails());
+      gesture.onPanUpdate!(DragUpdateDetails(
+          delta: const Offset(15, 6), globalPosition: const Offset(25, 12)));
+      gesture.onPanCancel!();
+      await tester.pumpAndSettle();
+    }
+    expect(moved, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('A missing or out-of-area fix never moves the map',
       (tester) async {
     final replies = <Object>[

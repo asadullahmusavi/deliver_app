@@ -134,7 +134,8 @@ class _AccountRewardsState extends State<AccountRewards> {
                       Text(tr('rewards_available',
                           params: {'n': '${rewards.freeShipments}'})),
                     ]),
-                if (rewards.threshold > 0) ...[
+                if (!rewards.active) Text(tr('rewards_history_only')),
+                if (rewards.active && rewards.threshold > 0) ...[
                   const SizedBox(height: 10),
                   LinearProgressIndicator(
                     value: (rewards.points / rewards.threshold)
@@ -148,29 +149,32 @@ class _AccountRewardsState extends State<AccountRewards> {
                       params: {'n': '${rewards.threshold}'})),
                 ],
               ],
-              const Divider(color: Colors.white24, height: 20),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 12,
-                children: [
-                  if (rewards != null && rewards.perShipment > 0)
-                    Text(tr('rewards_earning',
-                        params: {'n': '${rewards.perShipment}'})),
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: PortalStyle.gold,
-                        foregroundColor: PortalStyle.ink),
-                    icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
-                    label: Text(inviting
-                        ? tr('loading')
-                        : bonus > 0
-                            ? tr('referral_bonus', params: {'n': '$bonus'})
-                            : tr('referral_invite')),
-                    onPressed: inviting ? null : invite,
-                  ),
-                ],
-              ),
+              if (rewards != null &&
+                  (rewards.invitationsEnabled || rewards.perShipment > 0)) ...[
+                const Divider(color: Colors.white24, height: 20),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  children: [
+                    if (rewards.active && rewards.perShipment > 0)
+                      Text(tr('rewards_earning',
+                          params: {'n': '${rewards.perShipment}'})),
+                    if (rewards.invitationsEnabled) FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                          backgroundColor: PortalStyle.gold,
+                          foregroundColor: PortalStyle.ink),
+                      icon: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+                      label: Text(inviting
+                          ? tr('loading')
+                          : bonus > 0
+                              ? tr('referral_bonus', params: {'n': '$bonus'})
+                              : tr('referral_invite')),
+                      onPressed: inviting ? null : invite,
+                    ),
+                  ],
+                ),
+              ],
               if (inviteFailed)
                 Semantics(liveRegion: true, child: Text(tr('request_failed'))),
             ]);

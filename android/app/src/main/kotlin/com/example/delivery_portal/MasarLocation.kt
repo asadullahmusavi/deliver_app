@@ -94,7 +94,9 @@ class MasarLocation(private val activity: Activity) : MethodChannel.MethodCallHa
         main.removeCallbacks(deadline)
         listener?.let { runCatching { manager?.removeUpdates(it) } }
         listener = null
-        if (fix != null) reply.success(listOf(fix.latitude, fix.longitude))
+        if (fix != null) reply.success(listOf(
+            fix.latitude, fix.longitude, fix.accuracy.toDouble(), fix.time.toDouble()
+        ))
         else reply.error(error ?: "unavailable", null, null)
     }
 

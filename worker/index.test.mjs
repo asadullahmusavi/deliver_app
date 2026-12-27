@@ -95,7 +95,7 @@ test('A slow primary leaves time for a complete fallback reply', async (t) => {
     return { response: 'مسودة إلى صور' };
   } } });
   await started.promise;
-  t.mock.timers.tick(18000);
+  t.mock.timers.tick(8000);
   const response = await request;
   assert.deepEqual(await response.json(), { reply: 'مسودة إلى صور' });
 });
@@ -177,4 +177,55 @@ test('Only a recognized mode selects spoken guidance and no client prompt replac
     } } });
     assert.equal(res.status, 200);
   }
+});
+
+test('Two stalled providers return a timeout before Laravel disconnects', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const first = Promise.withResolvers();
+  const second = Promise.withResolvers();
+  const request = send(sample, { AI: { async run(name) {
+    if (name.includes('gemma')) first.resolve();
+    else second.resolve();
+    return new Promise(() => {});
+  } } });
+  await first.promise;
+  t.mock.timers.tick(8000);
+  await second.promise;
+  t.mock.timers.tick(5000);
+  const response = await request;
+  assert.equal(response.status, 504);
+  assert.deepEqual(await response.json(), { error: 'timeout' });
+});
+
+test('Only trusted, fresh proxy signatures isolate users behind the same IP', async () => {
+  const { createHmac } = await import('node:crypto');
+  const secret = 'example-only-proxy-signature-value';
+  const sign = data => createHmac('sha256', secret).update(data).digest('hex');
+  const account = id => sign('account:' + id);
+  const keys = [];
+  const site = [];
+  async function check(id, age = 0, corrupt = false, configured = true) {
+    const claim = (Math.floor(Date.now() / 1000) - age) + '.' + account(id);
+    const headers = {
+      'content-type': 'application/json', 'CF-Connecting-IP': '192.0.2.7',
+      'X-Masar-Quota': claim + '.' + sign('quota:' + claim + (corrupt ? '.' : '')),
+    };
+    const request = new Request('https://masar.example/chat', {
+      method: 'POST', headers, body: JSON.stringify(sample),
+    });
+    const result = await worker.fetch(request, {
+      MASAR_AI_PROXY_TOKEN: configured ? secret : undefined,
+      PER_CLIENT: { limit({ key }) { keys.push(key); return { success: true }; } },
+      PER_SITE: { limit({ key }) { site.push(key); return { success: true }; } },
+      AI: { run: async () => ({ response: 'ok' }) },
+    });
+    assert.equal(result.status, 200);
+  }
+  await Promise.all([check(8), check(9)]);
+  assert.deepEqual(new Set(keys), new Set(['account:' + account(8), 'account:' + account(9)]));
+  await check(8, 80);
+  await check(8, 0, true);
+  await check(8, 0, false, false);
+  assert.deepEqual(keys.slice(2), Array(3).fill('192.0.2.7'));
+  assert.deepEqual(site, Array(5).fill('masar'));
 });

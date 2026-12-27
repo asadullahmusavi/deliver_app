@@ -4,10 +4,14 @@ import '../../../core/network/response_list.dart';
 
 class AccountProfile {
   const AccountProfile(this.name, this.phone, this.codEnabled,
-      {this.canReview = false,
+      {this.phoneVerified = false,
+      this.canVerifyPhone = false,
+      this.pushEnabled = false,
+      this.canReview = false,
       this.canDispatch = false,
       this.canDeliver = false,
       this.canConfirmDelivery = false});
+  final bool phoneVerified, canVerifyPhone, pushEnabled;
   final bool canReview, canDispatch, canDeliver, canConfirmDelivery;
   final String name;
   final String? phone;
@@ -74,6 +78,9 @@ class AccountRepository {
         case {'name': final String name, 'cod_enabled': final bool cod}) {
       final phone = response['phone'];
       return AccountProfile(name, phone is String ? phone : null, cod,
+          phoneVerified: response['phone_verified'] == true,
+          canVerifyPhone: response['can_verify_phone'] == true,
+          pushEnabled: response['push_enabled'] == true,
           canReview: response['can_review_bookings'] == true,
           canDispatch: response['can_dispatch'] == true,
           canDeliver: response['can_deliver'] == true,

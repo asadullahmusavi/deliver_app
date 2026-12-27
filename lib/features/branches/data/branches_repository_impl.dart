@@ -25,7 +25,7 @@ class BranchesRepositoryImpl {
     return responseList(json, 'carriers').map(Courier.fromJson).toList();
   }
 
-  // Quote requests still use the original name and city string.
+  // Compatibility for older read-only consumers. Live quotes use directory().
   Future<List<String>> fetchBranches() async => demo
       ? demoDirectory.map((b) => '${b.company} · ${b.name}').toList()
       : (await _rows()).map(_label).toList();
@@ -50,11 +50,16 @@ Branch parseBranch(dynamic row) {
   final valid =
       lat != null && lng != null && lat.abs() <= 90 && lng.abs() <= 180;
   final id = row['id'] ?? row['branch_id'];
+  final sources = row['carrier_ids'];
+  final carrierIds = sources is List
+      ? sources.whereType<int>().where((n) => n > 0).toSet().toList()
+      : <int>[];
   return Branch(field('name').isEmpty ? _label(row) : field('name'),
       id: id is int || (id is String && id.trim().isNotEmpty)
           ? id.toString().trim()
           : null,
       company: field('company'),
+      carrierIds: List.unmodifiable(carrierIds),
       governorate: field('governorate'),
       wilayat: field('wilayat').isEmpty ? field('city') : field('wilayat'),
       hours: field('hours'),

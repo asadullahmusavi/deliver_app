@@ -42,6 +42,11 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   late final _recipients = widget.recipients ??
       List.generate(checkout.stops.length, (_) => RecipientDraft());
   bool _busy = false;
+  String? _confirmedQuote;
+  bool get _needsContact => checkout.recovery?.needsContact == true;
+  bool get _needsPickupDetails =>
+      _needsContact &&
+      checkout.pickup != NewShipmentController.coordinates(checkout.from);
   bool get _donate =>
       _pickup.donationOmr != null &&
       _pickup.donationOmr == checkout.donationOmr;
@@ -79,6 +84,9 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
       await task();
     } on AppException catch (e) {
       _error = switch (e.statusCode) {
+        503 when e.code == 'booking_disabled' => 'booking_paused',
+        _ when e.code == 'booking_pending' => 'recover_before_booking',
+        _ when e.code == 'outside_service_area' => 'map_location_outside',
         409 when checkout.batchId == null => 'checkout_changed',
         409 => 'booking_changed',
         403 when List.generate(_recipients.length, _cod).contains(true) =>
@@ -108,6 +116,10 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   @override
   void initState() {
     super.initState();
+    if (_needsContact && _pickup.contactName.isEmpty) {
+      final name = checkout.recovery!.sender;
+      if (name.runes.length <= 64) _pickup.contactName = name;
+    }
     if (checkout.submitted && checkout.batchId == null) {
       _error = 'checkout_retry';
       return;
@@ -117,6 +129,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     if (checkout.price == null &&
         checkout.stops.isNotEmpty &&
         !_unsupportedCod &&
+        (!_needsPickupDetails || _pickup.details.trim().isNotEmpty) &&
         _validAddress(_pickupAddress) &&
         checkout.stops.indexed.every((entry) =>
             _validAddress(_destination(entry.$1)) &&
@@ -175,7 +188,9 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             phone: recipient.phone,
             contents: recipient.contents
           ),
-      ]);
+      ],
+          pickupPhone: _pickup.contactPhone,
+          pickupName: _pickup.contactName);
 
   Widget _location([int? index]) {
     final pin = index == null ? checkout.pickup : checkout.stops[index].address;
@@ -224,11 +239,16 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                 ? pin
                 : details,
         decoration: InputDecoration(
-          labelText: tr(mapped ? 'address_details' : label),
+          labelText: tr(mapped && index == null && _needsPickupDetails
+              ? 'pickup_directions'
+              : mapped ? 'address_details' : label),
           errorMaxLines: 2,
         ),
         validator: (value) {
-          if (!mapped && (value ?? '').trim().isEmpty) return tr('required');
+          if ((!mapped || (index == null && _needsPickupDetails)) &&
+              (value ?? '').trim().isEmpty) {
+            return tr('required');
+          }
           return _validAddress(_address(mapped ? pin : '', value ?? ''))
               ? null
               : tr('checkout_invalid');
@@ -355,6 +375,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
           if (_cod(i) && stop.rate.codEnabled)
             TextFormField(
               key: ValueKey(_key('checkout_goods', i)),
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               enabled: !_busy,
               initialValue: _recipients[i].goods,
               keyboardType:
@@ -367,7 +388,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
               ),
               validator: (value) =>
                   CashCheckout.normalizeGoods(value ?? '') == null
-                      ? tr('checkout_cod_invalid')
+                      ? tr('cod_increment')
                       : null,
               onChanged: (value) => _recipients[i].goods = value,
             ),
@@ -382,6 +403,27 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     return baisa(price.total) != estimate + baisa(price.donation ?? '0');
   }
 
+  bool _changedStop(CheckoutPrice price, int i) {
+    final stop = checkout.stops[i];
+    final previous = stop.rate;
+    final current = price.stops[i];
+    if (current.hours != null && previous.hours != current.hours) return true;
+    if (previous.pickupBaisa == null || previous.priceBaisa == null) {
+      return false;
+    }
+    final shipping = int.parse(current.shipping.replaceAll('.', ''));
+    return previous.priceBaisa! - previous.pickupBaisa! !=
+        shipping * stop.count;
+  }
+
+  bool _needsConfirmation(CheckoutPrice price) {
+    if (checkout.submitted || !price.bookingEnabled) return false;
+    // A single checkbox must cover every changed offer, even if differences
+    // on two stops cancel each other out in the basket total.
+    return _rateChanged(price) ||
+        checkout.stops.indexed.any((entry) => _changedStop(price, entry.$1));
+  }
+
   Widget _summary(CheckoutPrice price) => Card(
         margin: const EdgeInsets.symmetric(vertical: 12),
         child: Padding(
@@ -393,6 +435,17 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                 const Divider(),
                 _stopHeader(i),
                 _line(tr('checkout_destination'), _destination(i)),
+                if (price.stops[i].hours case final hours?)
+                  _line(tr('checkout_eta'),
+                      '$hours ${tr('hours')}'),
+                if (!checkout.submitted && _changedStop(price, i))
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(widget.loc.tr('checkout_previous_offer', params: {
+                      'hours': '${stop.rate.hours}',
+                      'amount': stop.rate.priceOmr.toStringAsFixed(3),
+                    }), style: const TextStyle(color: Color(0xFF764300))),
+                  ),
                 _line(tr('shipping'),
                     '${stop.count} × ${price.stops[i].shipping} OMR'),
                 if (price.stops[i].goods case final goods?) ...[
@@ -419,6 +472,15 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                   ),
                 ),
               _line(tr('total'), '${price.total} OMR'),
+              if (_needsConfirmation(price))
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _confirmedQuote == price.id,
+                  onChanged: _busy ? null : (yes) => setState(() {
+                    _confirmedQuote = yes == true ? price.id : null;
+                  }),
+                  title: Text(tr('accept_revised_terms')),
+                ),
             ],
           ),
         ),
@@ -451,7 +513,16 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
               ? 'checkout_disabled'
               : 'checkout_precision'))
         else ...[
-          Text(tr('checkout_account')),
+          if (checkout.recovery?.volatileOnly == true)
+            Text(tr('checkout_memory_only')),
+          if (_needsContact) ...[
+            Text(tr('pickup_contact_help')),
+            _field('pickup_contact_name', 0, _pickup.contactName,
+                (v) => _pickup.contactName = v),
+            _field('pickup_contact_phone', 0, _pickup.contactPhone,
+                (v) => _pickup.contactPhone = v, phone: true),
+          ] else
+            Text(tr('checkout_account')),
           for (var i = 0; i < checkout.stops.length; i++) ...[
             if (checkout.stops.length > 1)
               Padding(
@@ -507,7 +578,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                     context,
                     MaterialPageRoute<void>(
                         builder: (_) => BookingHistoryScreen(
-                            client: client, loc: widget.loc))),
+                            client: client, loc: widget.loc, batchId: batch))),
             icon: const Icon(Icons.receipt_long_outlined),
             label: Text(tr('booking_history')),
           ),
@@ -525,7 +596,9 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             ? 'retry'
             : 'checkout_submit';
     return FilledButton(
-      onPressed: _busy || _unsupportedCod || price?.bookingEnabled == false
+      onPressed: _busy || _unsupportedCod || price?.bookingEnabled == false ||
+              (price != null && _needsConfirmation(price) &&
+                  _confirmedQuote != price.id)
           ? null
           : () => _run(price == null ? _quote : _book),
       style: FilledButton.styleFrom(

@@ -16,6 +16,7 @@ class _MerchantApi extends Fake implements ApiClient {
   @override
   Future<Map<String, dynamic>> getJson(String path,
       {Map<String, dynamic>? queryParameters}) async {
+    if (path == ApiEndpoints.merchantApplications) return {'status': null};
     expect(path, ApiEndpoints.locations);
     return {
       'governorates': [

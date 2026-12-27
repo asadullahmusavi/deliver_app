@@ -6,6 +6,7 @@ import '../../../core/network/api_endpoints.dart';
 import '../domain/carrier_quote.dart';
 import '../domain/checkout_input.dart';
 import '../domain/checkout_stop.dart';
+import 'booking_recovery.dart';
 
 export '../domain/checkout_stop.dart';
 
@@ -31,7 +32,7 @@ String _id(Object? value) {
 
 typedef DeliveryOptions = ({String address, String? codAmount});
 typedef DeliveryContact = ({String name, String phone, String contents});
-typedef StopPrice = ({String shipping, String? goods});
+typedef StopPrice = ({String shipping, String? goods, int? hours});
 
 class CheckoutPrice {
   const CheckoutPrice._(
@@ -73,10 +74,22 @@ class CheckoutPrice {
     var parcel = 0;
     for (final (index, stop) in stops.indexed) {
       String? unit;
+      int? hours;
       for (var i = 0; i < stop.count; i++) {
         final line = lines[parcel];
         if (line is! _Json || line['client_order_id'] != 'parcel-$parcel') {
           throw const FormatException('Mismatched parcel');
+        }
+        if (line.containsKey('service') && line['service'] != stop.rate.service) {
+          throw const FormatException('Mismatched courier service');
+        }
+        final eta = line['eta_hours'];
+        if (eta != null && (eta is! int || eta < 1)) {
+          throw const FormatException('Invalid delivery estimate');
+        }
+        if (i == 0) hours = eta as int?;
+        if (eta != hours) {
+          throw const FormatException('Inconsistent delivery estimates');
         }
         unit ??= _amount(line['shipping_omr']);
         if (line['shipping_omr'] != unit) {
@@ -85,7 +98,7 @@ class CheckoutPrice {
         sum += baisa(unit);
         parcel++;
       }
-      prices.add((shipping: unit!, goods: goods[index]));
+      prices.add((shipping: unit!, goods: goods[index], hours: hours));
     }
     if (sum != baisa(total)) {
       throw const FormatException('Mismatched checkout total');
@@ -117,10 +130,14 @@ class CashCheckout {
         ]);
 
   CashCheckout.forStops(this._client,
-      {required this.from, required List<CheckoutStop> stops, this.pickup = ''})
+      {required this.from,
+      required List<CheckoutStop> stops,
+      this.pickup = '',
+      this.recovery})
       : stops = List.unmodifiable(stops);
 
   final ApiClient _client;
+  final BookingRecovery? recovery;
   final LatLng from;
   final String pickup;
   final List<CheckoutStop> stops;
@@ -139,9 +156,11 @@ class CashCheckout {
   bool get submitted => _submission != null;
   String? _batchId, _paymentId, _bookingStatus;
   String? get bookingStatus => _bookingStatus;
+  bool _cashAllowed = false;
   bool get canCollect =>
       _batchId != null &&
-      _bookingStatus == 'pending_review' &&
+      _cashAllowed &&
+      (_bookingStatus == 'pending_review' || _bookingStatus == 'approved') &&
       _paymentId == null &&
       _status == 'pending';
   String? get batchId => _batchId;
@@ -159,14 +178,16 @@ class CashCheckout {
     if (!submitted) _price = null;
   }
 
-  /// Match the backend's 8+3 precision and never round a collection amount.
+  /// Ledger amounts must be exact multiples of 10 baisa. Never round COD.
   static String? normalizeGoods(String input) {
     final text = CheckoutInput.decimal(input.trim());
     if (!RegExp(r'^\d{1,8}(?:\.\d{1,3})?$').hasMatch(text)) return null;
     final parts = text.split('.');
     final whole = int.parse(parts.first);
     final fraction = parts.length == 1 ? '000' : parts.last.padRight(3, '0');
-    if (whole == 0 && fraction == '000') return null;
+    if (!fraction.endsWith('0') || (whole == 0 && fraction == '000')) {
+      return null;
+    }
     return '$whole.$fraction';
   }
 
@@ -215,6 +236,8 @@ class CashCheckout {
           'delivery_method':
               stop.branch == null ? 'home_delivery' : 'branch_pickup',
           'branch_id': rate.branchId,
+          if (stop.branch != null && stop.branchConfirmed)
+            'branch_confirmed': true,
           'carrier_id': rate.carrierId,
           'service': rate.service,
           'cod': amount != null,
@@ -230,7 +253,8 @@ class CashCheckout {
     _price = CheckoutPrice._parse(response, stops, started, donation, goods);
   }
 
-  Future<void> bookStops(List<DeliveryContact> contacts) async {
+  Future<void> bookStops(List<DeliveryContact> contacts,
+      {String? pickupPhone, String? pickupName}) async {
     final offer = _price;
     if (offer == null || !offer.bookingEnabled || _batchId != null) return;
     if (!submitted && !DateTime.now().isBefore(offer.expiresAt)) {
@@ -246,8 +270,14 @@ class CashCheckout {
     ];
     // The server issues a unique UUID for each quote. Use that same ID on
     // retries and freeze the body until the server acknowledges the request.
-    _submission ??= {
-      'client_request_id': 'booking-${offer.id}',
+    final reference = 'booking-${offer.id}';
+    final body = _submission ?? <String, dynamic>{
+      'client_request_id': reference,
+      if (recovery?.needsContact == true)
+        'sender': {
+          'name': (pickupName ?? recovery!.sender).trim(),
+          'phone': CheckoutInput.phone(pickupPhone ?? ''),
+        },
       'quote_id': offer.id,
       'payment_method': 'cash',
       'origin': _origin,
@@ -264,6 +294,10 @@ class CashCheckout {
           },
       ],
     };
+    // Persist before dispatch. A write failure cannot leave a sent request
+    // without its retry key. Never replace an unresolved older booking.
+    await recovery?.reserve(reference);
+    _submission = body;
     try {
       final result = await _client.postJson(
         ApiEndpoints.shipments,
@@ -283,12 +317,26 @@ class CashCheckout {
       _batchId = id;
       _bookingStatus = stage as String;
       _status = paymentStatus;
+      _cashAllowed = result['can_request_cash'] == true ||
+          (result['can_request_cash'] == null && stage == 'pending_review');
+      await _resolved(reference);
     } on AppException catch (e) {
-      if (const {403, 409, 422}.contains(e.statusCode)) {
+      if (const {403, 409, 422}.contains(e.statusCode) ||
+          (e.statusCode == 503 && e.code == 'booking_disabled')) {
         _submission = null;
         edit();
+        await _resolved(reference);
       }
       rethrow;
+    }
+  }
+
+  Future<void> _resolved(String reference) async {
+    try {
+      await recovery?.clear(reference);
+    } on Exception {
+      // The server result is definitive. A stale local marker will be
+      // reconciled on the next checkout, never by resending this order.
     }
   }
 
@@ -399,14 +447,15 @@ class BookingRequest {
     }
   }
 
-  static Future<({List<BookingRequest> items, bool more})> load(
-      ApiClient client, int page) async {
+  static Future<({List<BookingRequest> items, bool more, int unavailable})> load(
+      ApiClient client, int page, {String? batchId}) async {
     final result = await client
-        .getJson(ApiEndpoints.bookingRequests, queryParameters: {'page': page});
+        .getJson(ApiEndpoints.bookingRequests, queryParameters: {'page': page, if (batchId != null) 'batch_id': batchId});
     return (
       items: (result['items'] as List)
           .map((e) => BookingRequest._(e as _Json))
           .toList(),
+      unavailable: result['unavailable'] as int? ?? 0,
       more: result['has_more'] as bool
     );
   }

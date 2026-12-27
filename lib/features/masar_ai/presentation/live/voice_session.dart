@@ -57,6 +57,7 @@ class VoiceSession extends ChangeNotifier {
 
   void clearDraft() {
     if (phase != VoicePhase.paused || chat.busy) return;
+    chat.discardFailedVoiceTurn(draft);
     draft = '';
     caption = '';
     problem = null;

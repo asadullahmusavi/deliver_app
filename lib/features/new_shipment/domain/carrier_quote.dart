@@ -35,6 +35,16 @@ class CarrierQuote {
       const {'standard', 'vip'}.contains(service) &&
       (pickup ? (branchId ?? 0) > 0 : branchId == null);
 
+  // Per-parcel delivery fees must fit the shipment ledger exactly.
+  // Legacy quotes may omit pickup. In that case the final quote validates it.
+  bool supportsPrecision(int count) {
+    final total = priceBaisa;
+    final pickup = pickupBaisa;
+    if (count < 1 || total == null) return false;
+    if (pickup == null) return true;
+    return (total - pickup) % (count * 10) == 0;
+  }
+
   // Parse the original decimal, never a rounded double. Nine OMR digits
   // cover a quote for up to 100 parcels with unsigned 32-bit baisa rates.
   static int? _baisa(Object? value) {

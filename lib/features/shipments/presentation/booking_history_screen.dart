@@ -10,7 +10,8 @@ import 'tracking_field.dart';
 
 class BookingHistoryScreen extends StatefulWidget {
   const BookingHistoryScreen(
-      {required this.client, required this.loc, this.onChanged, super.key});
+      {required this.client, required this.loc, this.onChanged, this.batchId, super.key});
+  final String? batchId;
   final ApiClient client;
   final AppLocaleController loc;
   final VoidCallback? onChanged;
@@ -21,14 +22,14 @@ class BookingHistoryScreen extends StatefulWidget {
 
 class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
   int page = 1;
-  late var result = BookingRequest.load(widget.client, page);
+  late var result = BookingRequest.load(widget.client, page, batchId: widget.batchId);
   String? pending;
   String tr(String key) => widget.loc.tr(key);
 
   void load(int number) {
     setState(() {
       page = number;
-      result = BookingRequest.load(widget.client, page);
+      result = BookingRequest.load(widget.client, page, batchId: widget.batchId);
     });
   }
 
@@ -175,7 +176,9 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                   key: PageStorageKey('booking-page-$page'),
                   padding: const EdgeInsets.all(16),
                   children: [
-                    if (data.items.isEmpty && page == 1)
+                    if (data.unavailable > 0)
+                      Text(tr('booking_unavailable')),
+                    if (data.items.isEmpty && page == 1 && data.unavailable == 0 && !data.more)
                       Text(tr('booking_empty')),
                     for (final item in data.items)
                       BookingRequestCard(

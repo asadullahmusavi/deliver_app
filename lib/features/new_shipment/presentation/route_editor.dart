@@ -15,6 +15,7 @@ class RouteEditor extends StatelessWidget {
       required this.pick,
       required this.onMap,
       required this.add,
+      this.canAdd = true,
       required this.remove,
       required this.choose,
       this.onUndo,
@@ -30,6 +31,7 @@ class RouteEditor extends StatelessWidget {
   final ValueChanged<bool> pick;
   final VoidCallback onMap;
   final VoidCallback add;
+  final bool canAdd;
   final VoidCallback? onUndo;
   final ValueChanged<int> remove;
   final ValueChanged<int> choose;
@@ -116,7 +118,7 @@ class RouteEditor extends StatelessWidget {
           ),
         TextButton.icon(
             key: addKey,
-            onPressed: add,
+            onPressed: canAdd ? add : null,
             icon: const Icon(Icons.add, size: 17),
             label: Text(tr('add_order').replaceAll('+', '').trim()),
             style: TextButton.styleFrom(

@@ -43,6 +43,7 @@ class ShipmentDto {
       toCity: (json['to_city'] ?? json['destination'] ?? '').toString().trim(),
       carrier: (json['carrier'] ?? '').toString().trim(),
       priceOmr: price != null && price.isFinite && price >= 0 ? price : null,
+      createdAt: DateTime.tryParse('${json['created_at']}')?.toLocal(),
       dateLabel: (json['date_label'] ?? json['created_at'] ?? '').toString(),
       recipient: (json['recipient'] ?? '').toString(),
       contents: (json['contents'] ?? '').toString(),

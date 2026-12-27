@@ -16,6 +16,12 @@ class AuthInterceptor extends Interceptor {
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
+    if (options.path == ApiEndpoints.capabilities ||
+        options.path == ApiEndpoints.requestRecovery ||
+        options.path == ApiEndpoints.resetPassword) {
+      handler.next(options);
+      return;
+    }
     if (options.path == ApiEndpoints.login ||
         options.path == ApiEndpoints.requestOtp ||
         options.path == ApiEndpoints.verifyOtp ||
@@ -52,6 +58,21 @@ class AuthInterceptor extends Interceptor {
       onExpired?.call();
     }
     final message = _extractMessage(err);
+    final data = err.response?.data;
+    var reason = err.type.name;
+    if (data is Map<String, dynamic>) {
+      final code = data['code'];
+      if (code is String && code.isNotEmpty) reason = code;
+      final fields = data['errors'];
+      if (request.path == ApiEndpoints.register && statusCode == 422 && fields is Map) {
+        for (final field in const ['email', 'phone', 'password']) {
+          if (fields.containsKey(field)) {
+            reason = 'invalid_$field';
+            break;
+          }
+        }
+      }
+    }
     handler.reject(
       DioException(
         requestOptions: err.requestOptions,
@@ -60,7 +81,7 @@ class AuthInterceptor extends Interceptor {
         error: AppException(
           message: message,
           statusCode: statusCode,
-          code: err.type.name,
+          code: reason,
         ),
         message: message,
       ),

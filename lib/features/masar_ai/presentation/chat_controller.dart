@@ -46,6 +46,15 @@ class ChatController extends ChangeNotifier {
     }
   }
 
+  void discardFailedVoiceTurn(String text) {
+    if (_disposed || !_pendingVoice || problem == null || pending != text) {
+      return;
+    }
+    pending = null;
+    problem = null;
+    notifyListeners();
+  }
+
   void clear() {
     if (busy) return;
     _turns.clear();

@@ -25,7 +25,7 @@ class _OperationsScreenState extends State<OperationsScreen>
       PendingBooking.load(widget.client, number);
 
   @override
-  bool isEmpty(ReviewPage data) => data.items.isEmpty;
+  bool isEmpty(ReviewPage data) => data.items.isEmpty && !data.more && data.unavailable == 0;
 
   Future<void> review(PendingBooking booking) async {
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
@@ -63,6 +63,9 @@ class _OperationsScreenState extends State<OperationsScreen>
                   key: ValueKey(page),
                   padding: const EdgeInsets.all(16),
                   children: [
+                    if (data != null && (data.unavailable > 0 || data.items.isEmpty && data.more))
+                      Padding(padding: const EdgeInsets.only(bottom: 16),
+                          child: Text(tr('ops_unavailable'))),
                     if (data == null) ...[
                       Text(tr(forbidden ? 'ops_forbidden' : 'booking_error'),
                           textAlign: TextAlign.center),
@@ -70,7 +73,7 @@ class _OperationsScreenState extends State<OperationsScreen>
                         TextButton(
                             onPressed: () => load(page),
                             child: Text(tr('retry'))),
-                    ] else if (data.items.isEmpty) ...[
+                    ] else if (isEmpty(data)) ...[
                       const Icon(Icons.task_alt_rounded,
                           size: 44, color: PortalStyle.blue),
                       const SizedBox(height: 10),

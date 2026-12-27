@@ -97,7 +97,7 @@ class _MasarAiScreenState extends State<MasarAiScreen>
   Future<void> generate() async {
     if (mic.active) return;
     final prompt = input.text.trim();
-    if (AppEnv.useChat && prompt.length > CloudChat.maxInput) return;
+    if (prompt.length > CloudChat.maxInput) return;
     final assistant = chat;
     if (prompt.isEmpty || drafts.busy || assistant?.busy == true) return;
     FocusScope.of(context).unfocus();
@@ -264,16 +264,15 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                                     color: Color(0xFFC3CFE8),
                                     height: 1.6,
                                     fontSize: 14)))),
-                    if (assistant != null)
-                      Padding(
-                          padding: const EdgeInsets.only(top: 10),
-                          child: Text(
-                              tr(assistant.configured
-                                  ? 'ai_context'
-                                  : 'ai_setup'),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                  fontSize: 12, color: Color(0xFFAABCDD)))),
+                    Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Text(
+                            tr(assistant?.configured == false
+                                ? 'ai_setup'
+                                : 'ai_context'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                                fontSize: 12, color: Color(0xFFAABCDD)))),
                     if (!mic.active)
                       ValueListenableBuilder(
                         valueListenable: input,
@@ -393,22 +392,33 @@ class _Composer extends StatelessWidget {
               : ValueListenableBuilder(
                   valueListenable: input,
                   builder: (context, value, _) {
-                    final status = AppEnv.useChat &&
-                            value.text.trim().length > CloudChat.maxInput
-                        ? 'voice_limit'
-                        : mic.problem;
-                    if (status == null) {
-                      if (busy ||
-                          value.text.trim().isEmpty ||
-                          MediaQuery.viewInsetsOf(context).bottom > 0) {
-                        return const SizedBox.shrink();
-                      }
-                      return Padding(
-                          padding: const EdgeInsets.only(bottom: 2),
-                          child: Text(tr('voice_more'),
-                              style: const TextStyle(
-                                  color: Color(0xffacccff), fontSize: 12)));
+                    final length = value.text.trim().length;
+                    final status =
+                        length > CloudChat.maxInput ? 'voice_limit' : mic.problem;
+                    if (length > CloudChat.maxInput ||
+                        (status == null && length > 0)) {
+                      final over = length > CloudChat.maxInput;
+                      return Semantics(
+                          liveRegion: over,
+                          child: Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Text(
+                                  [
+                                    if (over)
+                                      tr('voice_limit')
+                                    else if (!busy &&
+                                        MediaQuery.viewInsetsOf(context).bottom == 0)
+                                      tr('voice_more'),
+                                    '$length/${CloudChat.maxInput}',
+                                  ].join('  '),
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                      color: over
+                                          ? const Color(0xffffcc8a)
+                                          : const Color(0xffacccff),
+                                      fontSize: 12))));
                     }
+                    if (status == null) return const SizedBox.shrink();
                     return Semantics(
                         liveRegion: true,
                         child: Padding(
@@ -467,9 +477,7 @@ class _Composer extends StatelessWidget {
                                   textDirection: voiceDirection(value.text),
                                   controller: input,
                                   readOnly: locked,
-                                  maxLength: AppEnv.useChat
-                                      ? CloudChat.maxInput
-                                      : null,
+                                  maxLength: CloudChat.maxInput,
                                   maxLengthEnforcement:
                                       MaxLengthEnforcement.none,
                                   buildCounter: (context,

@@ -6,6 +6,11 @@ import '../../../core/theme/portal_style.dart';
 import '../../../core/utils/formatters.dart';
 import '../domain/shipment_entity.dart';
 
+String shipmentDate(BuildContext context, ShipmentEntity item) {
+  final date = item.createdAt;
+  return date == null ? item.dateLabel : MaterialLocalizations.of(context).formatMediumDate(date);
+}
+
 class ShipmentSummary extends StatelessWidget {
   const ShipmentSummary(this.shipment, this.loc, {super.key});
   final ShipmentEntity shipment;
@@ -21,7 +26,7 @@ class ShipmentSummary extends StatelessWidget {
       ),
       (Icons.person_outline_rounded, 'detail_recipient', shipment.recipient),
       (Icons.inventory_2_outlined, 'detail_contents', shipment.contents),
-      (Icons.calendar_today_outlined, 'detail_date', shipment.dateLabel),
+      (Icons.calendar_today_outlined, 'detail_date', shipmentDate(context, shipment)),
       if (shipment.priceOmr case final price?)
         (
           Icons.payments_outlined,

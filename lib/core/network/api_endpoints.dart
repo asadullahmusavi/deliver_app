@@ -1,6 +1,11 @@
 class ApiEndpoints {
   const ApiEndpoints._();
 
+  static const capabilities = '/capabilities';
+  static const requestEnrollment = '/phone/request';
+  static const verifyEnrollment = '/phone/verify';
+  static const requestRecovery = '/password/request';
+  static const resetPassword = '/password/reset';
   static const String login = '/login';
   static const register = String.fromEnvironment('REGISTRATION_PATH');
   static const me = '/me';

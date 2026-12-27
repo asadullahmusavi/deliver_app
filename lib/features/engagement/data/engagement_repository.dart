@@ -1,3 +1,4 @@
+import '../../../core/error/app_exception.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/response_list.dart';
@@ -11,9 +12,12 @@ class RewardsBalance {
     required this.perShipment,
     required this.threshold,
     required this.referralBonus,
+    this.invitationsEnabled = true,
+    this.active = true,
   });
 
   final int points, freeShipments, perShipment, threshold, referralBonus;
+  final bool active, invitationsEnabled;
 
   factory RewardsBalance.fromJson(Map<String, dynamic> row) {
     int count(String field) {
@@ -23,6 +27,8 @@ class RewardsBalance {
     }
 
     return RewardsBalance(
+      active: row['active'] != false,
+      invitationsEnabled: row['invitations_enabled'] != false,
       points: count('points'),
       freeShipments: count('free_shipments'),
       perShipment: count('points_per_shipment'),
@@ -53,11 +59,35 @@ class EngagementRepository {
     return (code: code.trim(), link: valid ? uri.toString() : null);
   }
 
-  Future<void> rate(int score) async {
-    final row =
-        await _client.postJson(ApiEndpoints.ratings, data: {'score': score});
+  Future<({int id, int? score})> ratingSnapshot() async {
+    final row = await _client.getJson(ApiEndpoints.ratings);
+    final id = row['id'];
+    final score = row['score'];
+    if (id == 0 && score == null) return (id: 0, score: null);
+    if (id is! int || id <= 0 || score is! int || score < 1 || score > 5) {
+      throw const FormatException('Invalid rating');
+    }
+    return (id: id, score: score);
+  }
+
+  Future<int?> latestRating() async => (await ratingSnapshot()).score;
+
+  Future<void> rate(int score, {required int previousId}) async {
+    final row = await _client.postJson(ApiEndpoints.ratings,
+        data: {'score': score, 'previous_id': previousId});
     if (row['id'] == null || row['score'] != score) {
       throw const FormatException('Unconfirmed rating');
+    }
+  }
+
+  Future<Map<String, dynamic>> merchantApplication() async {
+    try {
+      return await _client.getJson(ApiEndpoints.merchantApplications);
+    } on AppException catch (error) {
+      if (error.statusCode == 404 || error.statusCode == 405) {
+        return const {'status': null};
+      }
+      rethrow;
     }
   }
 

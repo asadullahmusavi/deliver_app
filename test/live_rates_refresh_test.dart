@@ -31,12 +31,14 @@ _Json _quote({String price = '2.500', int id = 8}) => {
 
 class _Api extends Fake implements ApiClient {
   final requests = <_Json>[];
+  List<_Json> branches = [];
   List<_Json> quotes = [_quote()];
   Completer<_Json>? pending;
 
   @override
   Future<_Json> getJson(String path,
       {Map<String, dynamic>? queryParameters}) async {
+    if (path == ApiEndpoints.branches) return {'branches': branches};
     if (path == ApiEndpoints.rewards) {
       return {
         'points': 0,
@@ -116,6 +118,64 @@ class _Planner {
 }
 
 void main() {
+  testWidgets('A branch survives changing orders and pickup before pricing',
+      (tester) async {
+    final planner = _Planner(tester);
+    const branch = LatLng(23.59, 58.43);
+    planner.api.branches = [
+      for (final id in [16, 17])
+        {
+          'name': 'Hub',
+          'city': 'Muscat',
+          'id': id,
+          'latitude': branch.latitude,
+          'longitude': branch.longitude,
+        },
+    ];
+    await planner.open();
+    final method = find.byType(DropdownButtonFormField<String>);
+    tester.state<FormFieldState<String>>(method).didChange('id:17');
+    await tester.pump();
+    expect(planner.map.routeDestination, branch);
+    expect(planner.map.branches.single.id, 'id:17');
+    planner.editor.add();
+    await tester.pump();
+    planner.map.onToChanged!(const LatLng(22.933, 57.533));
+    await planner.settle();
+    expect(planner.map.branches, isEmpty);
+    planner.map.onFromChanged!(const LatLng(23.557, 58.403));
+    await planner.settle();
+    planner.editor.choose(0);
+    await planner.settle();
+    expect(planner.api.requests.last['branch_id'], 17);
+    expect(planner.panel.initialBranch?.numericId, 17);
+    expect(planner.map.routeDestination, branch);
+    expect(planner.map.toPoint, const LatLng(23.613, 58.484));
+  });
+
+  testWidgets('Parcel controls count all stops before adding more',
+      (tester) async {
+    final planner = _Planner(tester);
+    await planner.open();
+    planner.panel.onCountChanged!(60);
+    await tester.pump();
+    planner.editor.add();
+    await tester.pump();
+    planner.map.onToChanged!(const LatLng(22.933, 57.533));
+    await planner.settle();
+    expect(planner.panel.maxCount, 40);
+    planner.panel.onCountChanged!(40);
+    await tester.pump();
+    planner.editor.choose(0);
+    await planner.settle();
+    expect(planner.editor.canAdd, isFalse);
+    expect(planner.panel.maxCount, 60);
+    final add = tester.widgetList<IconButton>(find.byType(IconButton))
+        .singleWhere((btn) => btn.tooltip == planner.loc.tr('add_parcel'));
+    expect(add.onPressed, isNull);
+    expect(find.text(planner.loc.tr('checkout_limit')), findsWidgets);
+  });
+
   testWidgets('Each order keeps its parcel count when either pin moves',
       (tester) async {
     final planner = _Planner(tester);

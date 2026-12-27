@@ -25,6 +25,9 @@ async function start(clientOrigin) {
     response.setHeader('Cache-Control', 'no-store');
     if (method === 'OPTIONS') return send(204);
 
+    if (method === 'GET' && pathname === '/api/v1/masar/capabilities') {
+      return send(200, { registration: true, recovery: false });
+    }
     if (method === 'POST' && pathname === '/api/v1/masar/login') {
       let raw = '';
       for await (const chunk of request) raw += chunk;
@@ -43,7 +46,13 @@ async function start(clientOrigin) {
       case 'GET /api/v1/masar/branches':
         return send(200, { branches: [] });
       case 'GET /api/v1/masar/me':
-        return send(200, { name: 'Chrome Customer', cod_enabled: false });
+        return send(200, { id: 7, name: 'Chrome Customer', phone: '+96891234567', cod_enabled: false });
+      case 'GET /api/v1/masar/ratings':
+        return send(200, { id: 0, score: null });
+      case 'GET /api/v1/masar/merchant-applications':
+        return send(200, { status: null });
+      case 'GET /api/v1/masar/booking-requests/recover':
+        return send(200, { found: false });
       case 'GET /api/v1/masar/rewards':
         return send(200, { points: 0, free_shipments: 0, points_per_shipment: 0,
           free_shipment_threshold: 0, referral_bonus: 0 });
@@ -62,7 +71,8 @@ async function start(clientOrigin) {
         return send(200, { booking_enabled: true, currency: 'OMR',
           quote_id: '88888888-4444-4444-8888-aaaaaaaaaaaa', expires_in: 600,
           total_omr: '2.600', pickup_fee_omr: '0.500', donation_omr: '0.000',
-          lines: [{ client_order_id: 'parcel-0', shipping_omr: '2.100' }] });
+          lines: [{ client_order_id: 'parcel-0', shipping_omr: '2.100',
+            service: 'standard', eta_hours: 24 }] });
       }
       case 'POST /api/v1/masar/logout':
         return send(200, { success: true });

@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 import '../../../core/error/app_exception.dart';
+import '../data/account_access.dart';
+import '../data/auth_repository_impl.dart';
 import '../domain/auth_repository.dart';
 
 class AuthController extends ChangeNotifier {
@@ -7,6 +9,10 @@ class AuthController extends ChangeNotifier {
   final AuthRepository _repository;
 
   bool get canRegister => _repository.canRegister;
+  AccountAccess? get access {
+    final repository = _repository;
+    return repository is AuthRepositoryImpl ? repository.access : null;
+  }
   bool restoring = true;
   bool busy = false;
   bool isAuthenticated = false;
@@ -25,7 +31,12 @@ class AuthController extends ChangeNotifier {
       isAuthenticated = await action();
     } on AppException catch (error) {
       failed = true;
-      failureKey = errors[error.statusCode] ?? _failureKey(error);
+      failureKey = switch (error.code) {
+        'invalid_email' => 'auth_email_rejected',
+        'invalid_phone' => 'eight_digits',
+        'invalid_password' => 'auth_password_length',
+        _ => errors[error.statusCode] ?? _failureKey(error),
+      };
     } on Exception {
       failed = true;
     } finally {

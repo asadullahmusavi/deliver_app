@@ -160,7 +160,11 @@ class _ReviewScreenState extends State<ReviewScreen> {
                       else
                         Padding(
                             padding: const EdgeInsets.only(top: 12),
-                            child: Text(tr('ops_blocked'))),
+                            child: Text(tr(switch (booking.block) {
+                              'reprice' => 'ops_reprice',
+                              'inactive' || 'invalid' => 'ops_invalid_terms',
+                              _ => 'ops_blocked',
+                            }))),
                       for (final (index, parcel) in booking.orders.indexed)
                         _parcel(index, parcel),
                       if (error != null)

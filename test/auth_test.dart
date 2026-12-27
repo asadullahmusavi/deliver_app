@@ -82,6 +82,13 @@ void main() {
     final dio = Dio(BaseOptions(baseUrl: 'http://localhost:8000/api/v1'));
     final client = ApiClient(tokenStorage: storage, dio: dio);
     dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
+      if (options.path == ApiEndpoints.capabilities) {
+        handler.resolve(Response<dynamic>(
+            requestOptions: options,
+            data: {'registration': true, 'recovery': false},
+            statusCode: 200));
+        return;
+      }
       request = options;
       if (failure != null) {
         handler.reject(

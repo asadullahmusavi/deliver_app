@@ -23,9 +23,9 @@ class _PlacePickerState extends State<PlacePicker> {
   @override
   Widget build(BuildContext context) {
     final tr = widget.loc.tr;
-    final result = Place.parse(query);
-    final matches = result != null
-        ? [result]
+    final result = Place.coordinates(query);
+    final matches = result.isNotEmpty
+        ? result
         : widget.link
             ? const <Place>[]
             : Place.search(query, arabic: widget.loc.isArabic);
@@ -43,8 +43,11 @@ class _PlacePickerState extends State<PlacePicker> {
                     hintText: widget.link
                         ? '23.613, 58.484'
                         : tr('place_search_hint'))),
+            if (result.length > 1) Text(tr('choose_map_point')),
             if (matches.isEmpty)
-              Text(tr(widget.link ? 'coordinates_hint' : 'place_no_matches')),
+              Text(tr(Place.outsideRegion(query)
+                  ? 'outside_booking_area'
+                  : widget.link ? 'coordinates_hint' : 'place_no_matches')),
             for (final place in matches)
               ListTile(
                   title: Text(place.name),

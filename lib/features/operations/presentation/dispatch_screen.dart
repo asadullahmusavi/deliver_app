@@ -27,7 +27,7 @@ class _DispatchScreenState extends State<DispatchScreen>
       DispatchPage.load(widget.client, number);
 
   @override
-  bool isEmpty(DispatchPage data) => data.items.isEmpty;
+  bool isEmpty(DispatchPage data) => data.items.isEmpty && !data.more;
 
   Future<void> assign(DispatchItem item, DispatchPage data) async {
     if (pending != null) return;
@@ -57,8 +57,13 @@ class _DispatchScreenState extends State<DispatchScreen>
                     _choice('dispatch_branch', data.branches,
                         (id) => update(() => branch = id)),
                   const SizedBox(height: 12),
-                  _choice('dispatch_driver', data.drivers,
+                  _choice('dispatch_driver', item.eligibleDrivers(data.drivers),
                       (id) => update(() => driver = id)),
+                  if (item.quoteFor(driver) case final price?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text("${tr(price['default'] == true ? 'dispatch_default_rate' : 'dispatch_area_rate')} · ${price['rate']} OMR"),
+                    ),
                 ]),
           ),
           actions: [
@@ -160,7 +165,7 @@ class _DispatchScreenState extends State<DispatchScreen>
                         const Icon(Icons.task_alt_rounded,
                             size: 44, color: PortalStyle.blue),
                         const SizedBox(height: 10),
-                        Text(tr('dispatch_empty'), textAlign: TextAlign.center),
+                        Text(tr(data.more ? 'ops_unavailable' : 'dispatch_empty'), textAlign: TextAlign.center),
                       ] else
                         for (final item in data.items) _card(item, data),
                       Wrap(alignment: WrapAlignment.spaceBetween, children: [
@@ -198,7 +203,7 @@ class _DispatchScreenState extends State<DispatchScreen>
 
   Widget _card(DispatchItem item, DispatchPage data) {
     final branch = data.branches[item.branchId];
-    final blocked = data.drivers.isEmpty
+    final blocked = item.eligibleDrivers(data.drivers).isEmpty
         ? 'dispatch_drivers_missing'
         : data.branches.isEmpty || item.branchId != null && branch == null
             ? 'dispatch_branch_missing'

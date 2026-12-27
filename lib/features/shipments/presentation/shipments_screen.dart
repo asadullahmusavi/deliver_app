@@ -65,6 +65,8 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
       listenable: controller,
       builder: (context, _) {
         final items = controller.filteredItems;
+        final incoming = AppEnv.demo ||
+            (controller.data?.any((s) => s.direction == ShipmentDirection.received) ?? false);
         return Center(
             child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 960),
@@ -76,8 +78,13 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     keyboardDismissBehavior:
                         ScrollViewKeyboardDismissBehavior.onDrag,
-                    itemCount: items.length + 1,
+                    itemCount: items.length + 1 + (controller.hasMore ? 1 : 0),
                     itemBuilder: (context, i) {
+                      if (i > items.length) {
+                        return OutlinedButton(
+                            onPressed: controller.busy ? null : controller.loadMore,
+                            child: Text(tr('load_more')));
+                      }
                       if (i > 0) {
                         final item = items[i - 1];
                         return ShipmentCard(
@@ -143,7 +150,13 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                           RewardsCard(loc),
                           const SizedBox(height: 6),
                           _Summary(controller.data, loc,
-                              failed: controller.failed),
+                              incoming: incoming, totals: controller.totals, failed: controller.failed),
+                          if (controller.failed && controller.data != null)
+                            TextButton.icon(
+                              onPressed: controller.loadShipments,
+                              icon: const Icon(Icons.refresh),
+                              label: Text(tr('shipment_snapshot')),
+                            ),
                           const SizedBox(height: 16),
                           Container(
                             decoration: BoxDecoration(
@@ -152,6 +165,7 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                             padding: const EdgeInsets.all(4),
                             child: Row(children: [
                               for (final filter in ShipmentTabFilter.values)
+                                if (incoming || filter != ShipmentTabFilter.received)
                                 Expanded(
                                     child: Semantics(
                                         selected:
@@ -197,13 +211,13 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                           const SizedBox(height: 14),
                           if (controller.busy)
                             const LinearProgressIndicator()
-                          else if (items.isEmpty)
+                          else if (items.isEmpty && !controller.hasMore)
                             RequestFeedback(loc,
                                 retry: controller.failed
                                     ? controller.loadShipments
                                     : null),
                           if (!AppEnv.demo &&
-                              controller.data != null &&
+                              controller.data != null && !controller.hasMore && !controller.failed &&
                               items.isEmpty)
                             SampleShipmentHistory(loc,
                                 tab: controller.activeTab),
@@ -218,7 +232,9 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
 }
 
 class _Summary extends StatelessWidget {
-  const _Summary(this.items, this.loc, {required this.failed});
+  const _Summary(this.items, this.loc, {required this.failed, required this.incoming, this.totals});
+  final bool incoming;
+  final Map<String, int>? totals;
   final List<ShipmentEntity>? items;
   final bool failed;
   final AppLocaleController loc;
@@ -227,11 +243,12 @@ class _Summary extends StatelessWidget {
   Widget build(BuildContext context) {
     // A zero is meaningful only after the server returned a list.
     final counts = {
-      'sent': items?.where((s) => s.direction == ShipmentDirection.sent).length,
-      'received':
+      if (!incoming) 'tab_all': totals?['sent'] ?? items?.length,
+      'sent': totals?['sent'] ?? items?.where((s) => s.direction == ShipmentDirection.sent).length,
+      if (incoming) 'received':
           items?.where((s) => s.direction == ShipmentDirection.received).length,
-      'in_progress': items?.where((s) => s.isInProgress).length,
-      'delivered': items?.where((s) => s.statusKey == 'delivered').length,
+      'in_progress': totals?['in_progress'] ?? items?.where((s) => s.isInProgress).length,
+      'delivered': totals?['delivered'] ?? items?.where((s) => s.statusKey == 'delivered').length,
     };
     return Card(
         margin: EdgeInsets.zero,
@@ -239,7 +256,7 @@ class _Summary extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 14),
           child: Row(children: [
             for (final entry in counts.entries) ...[
-              if (entry.key != 'sent')
+              if (entry.key != counts.keys.first)
                 const SizedBox(height: 36, child: VerticalDivider(width: 1)),
               Expanded(
                   child: Column(children: [

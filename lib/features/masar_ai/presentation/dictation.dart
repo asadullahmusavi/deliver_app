@@ -105,8 +105,11 @@ class VoiceInput {
       onResult: (result) {
         if (result.recognizedWords.trim().isEmpty) return;
         update(result.recognizedWords);
-        if (result.finalResult) finalized?.call();
-        if (result.resultTypeValue == ResultType.intermediate) commit?.call();
+        if (result.resultTypeValue == ResultType.intermediate) {
+          commit?.call();
+        } else if (result.finalResult) {
+          finalized?.call();
+        }
       },
     );
   }
@@ -252,6 +255,7 @@ class Dictation extends ChangeNotifier {
     final turn = ++_turn;
     final prefix = input.text;
     var received = false;
+    var finalized = false;
     var segment = '';
     // Android can finalize an intermediate phrase without ending the session.
     // The next callback can contain either the whole utterance or just its tail.
@@ -285,6 +289,8 @@ class Dictation extends ChangeNotifier {
         _silence?.cancel();
         _silence = Timer(const Duration(seconds: 8), stop);
         _resume();
+      } else if (conversation && received && !finalized) {
+        _finish('voice_incomplete');
       } else {
         _finish(input.text == _before.text ? 'voice_empty' : null);
       }
@@ -294,7 +300,9 @@ class Dictation extends ChangeNotifier {
     // Some engines deliver the corrected final transcript immediately but
     // delay the done event. Only shorten the wait after an explicit stop.
     voice.onFinal = () {
-      if (turn == _turn && conversation && state == MicState.stopping) {
+      if (turn != _turn || !received) return;
+      finalized = true;
+      if (conversation && state == MicState.stopping) {
         _timeout?.cancel();
         _timeout = Timer(const Duration(milliseconds: 280), complete);
       }
@@ -305,7 +313,11 @@ class Dictation extends ChangeNotifier {
         case 'error_no_match':
         case 'error_speech_timeout':
         case 'no-speech':
-          complete();
+          if (conversation && received) {
+            _finish('voice_incomplete');
+          } else {
+            complete();
+          }
         case 'error_language_not_supported':
         case 'error_language_unavailable':
         case 'error_language_not_available':
@@ -332,6 +344,9 @@ class Dictation extends ChangeNotifier {
         if (turn != _turn || words.trim().isEmpty) return;
         _silence?.cancel();
         received = true;
+        // Every update needs its own final result. A corrected phrase can
+        // arrive after an earlier final result on some platforms.
+        finalized = false;
         final next = words.trim();
         final cumulative = next == segment || next.startsWith('$segment ');
         final text = [prefix.trimRight(), if (!cumulative) segment, next]
@@ -418,7 +433,8 @@ class Dictation extends ChangeNotifier {
   void cancel({bool discard = false}) {
     if (!active) return;
     unawaited(voice.cancel().catchError((Object _) {}));
-    _finish(null, discard: discard);
+    final interrupted = conversation && !discard && input.text.isNotEmpty;
+    _finish(interrupted ? 'voice_incomplete' : null, discard: discard);
   }
 
   @override

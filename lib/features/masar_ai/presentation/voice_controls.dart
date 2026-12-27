@@ -138,8 +138,7 @@ class _VoiceButtonState extends State<VoiceButton> {
           builder: (context, value, _) {
             final text = value.text.trim();
             final send = !mic.active && text.isNotEmpty;
-            final valid =
-                !send || !AppEnv.useChat || text.length <= CloudChat.maxInput;
+            final valid = !send || text.length <= CloudChat.maxInput;
             final icon = widget.busy || mic.state == MicState.stopping
                 ? Icons.more_horiz_rounded
                 : discardOnRelease

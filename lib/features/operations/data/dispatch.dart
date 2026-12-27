@@ -7,6 +7,7 @@ class DispatchItem {
         city = row['city'] as String,
         area = row['area'] as String,
         service = row['service'] as String? ?? '',
+        options = (row['options'] as List?)?.cast<Map<String, dynamic>>(),
         branchId = row['branch_id'] as int? {
     if (tracking.trim().isEmpty || !row.containsKey('branch_id')) {
       throw const FormatException('Incomplete shipment');
@@ -15,6 +16,20 @@ class DispatchItem {
 
   final String tracking, city, area, service;
   final int? branchId;
+  final List<Map<String, dynamic>>? options;
+
+  Map<int, String> eligibleDrivers(Map<int, String> drivers) {
+    final choices = options;
+    if (choices == null) return drivers;
+    return {
+      for (final option in choices)
+        if (drivers.containsKey(option['id']))
+          option['id'] as int: drivers[option['id']]!,
+    };
+  }
+
+  Map<String, dynamic>? quoteFor(int? id) =>
+      options?.where((option) => option['id'] == id).singleOrNull;
 
   Future<void> assign(ApiClient client,
       {required int driver, required int branch}) async {
@@ -22,7 +37,11 @@ class DispatchItem {
       throw const FormatException('The requested pickup branch is fixed');
     }
     final result = await client.postJson(ApiEndpoints.assignDriver(tracking),
-        data: {'driver_id': driver, 'branch_id': branch});
+        data: {
+          'driver_id': driver,
+          'branch_id': branch,
+          if (quoteFor(driver) case final quote?) 'expected_rate': quote['rate'],
+        });
     if (result['status'] != 'assigned_to_driver' ||
         result['tracking_number'] != tracking) {
       throw const FormatException('Assignment not confirmed');

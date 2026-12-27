@@ -1,5 +1,6 @@
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/location/location_fix.dart';
 import 'checkout_input.dart';
 
 /// A chosen location has a localized label and the same coordinates in both
@@ -10,16 +11,89 @@ class Place {
   final LatLng point;
   final String? alternative;
 
-  static Place? parse(String value) {
-    final text =
-        CheckoutInput.decimal(value).replaceAll(RegExp('%2[cC]|،'), ',');
-    final match =
-        RegExp(r'(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)').firstMatch(text);
-    if (match == null) return null;
-    final lat = double.parse(match[1]!);
-    final lng = double.parse(match[2]!);
-    if (lat < 16.3 || lat > 26.4 || lng < 51.8 || lng > 59.9) return null;
-    return Place('$lat, $lng', LatLng(lat, lng));
+  static bool inRegion(LatLng point) => inPlannerRegion(point);
+
+  static final _pair = RegExp(
+      r'(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)');
+  static final _selectedPin =
+      RegExp(r'!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)');
+
+  /// A route contains more than one point. Never silently use an origin,
+  /// a waypoint or a viewport instead of an explicitly selected destination.
+  static List<Place> coordinates(String value) =>
+      _candidates(value).where((place) => inRegion(place.point)).toList();
+
+  static bool outsideRegion(String value) =>
+      _candidates(value).any((place) => !inRegion(place.point));
+
+  static List<Place> _candidates(String value) {
+    final text = CheckoutInput.decimal(value.trim()).replaceAll('،', ',');
+    if (text.isEmpty || text.length > 8192) return const [];
+    final uri = Uri.tryParse(text);
+    var raw = text;
+    try {
+      if (text.contains('%')) raw = Uri.decodeComponent(text);
+      if (uri != null && uri.hasQuery) {
+        final query = uri.queryParametersAll;
+        for (final key in ['destination', 'daddr', 'q', 'query']) {
+          if (query.containsKey(key)) {
+            return _points(_pair.allMatches(query[key]!.join(' ')));
+          }
+        }
+        if (query.containsKey('origin') || query.containsKey('saddr')) {
+          return const [];
+        }
+      }
+    } on FormatException {
+      return const [];
+    } on ArgumentError {
+      return const [];
+    }
+    final directions = raw.contains('/dir/');
+    if (directions) {
+      final steps = raw
+          .split('/dir/')
+          .last
+          .split(RegExp(r'/@|/data=|\?'))
+          .first
+          .split('/')
+          .where((step) => step.isNotEmpty)
+          .toList();
+      if (steps.length >= 2 && _pair.hasMatch(steps.last)) {
+        return _points(_pair.allMatches(steps.last));
+      }
+    }
+    if (_selectedPin.hasMatch(raw)) {
+      return _points(_selectedPin.allMatches(raw));
+    }
+    if (directions) return const [];
+    return _points(_pair.allMatches(raw));
+  }
+
+  static List<Place> _points(Iterable<RegExpMatch> matches) {
+    final places = <String, Place>{};
+    for (final match in matches) {
+      final lat = double.parse(match[1]!);
+      final lng = double.parse(match[2]!);
+      if (lat.abs() > 90 || lng.abs() > 180) continue;
+      final point = LatLng(lat, lng);
+      final label = '$lat, $lng';
+      places[label] = Place(label, point);
+    }
+    return places.values.toList();
+  }
+
+  static Place? parse(String value) => coordinates(value).singleOrNull;
+
+  // Include the other spelling or script when matching a live directory row.
+  static Set<String> aliasesFor(String value) {
+    final term = _normalize(value);
+    if (term.isEmpty) return const {};
+    return {
+      for (final area in _areas)
+        if (area.searchNames.any((name) => name.contains(term)))
+          ...area.labels.map((s) => s.toLowerCase()),
+    };
   }
 
   static List<Place> search(String query, {required bool arabic}) {
@@ -47,11 +121,12 @@ class _Area {
   _Area(this.en, this.ar, double lat, double lng,
       [List<String> aliases = const []])
       : point = LatLng(lat, lng),
+        labels = [en, ar, ...aliases],
         searchNames = [en, ar, ...aliases].map(_normalize).toList();
 
   final String en, ar;
   final LatLng point;
-  final List<String> searchNames;
+  final List<String> labels, searchNames;
 }
 
 // Offline area suggestions only. The map allows a precise doorstep pin.

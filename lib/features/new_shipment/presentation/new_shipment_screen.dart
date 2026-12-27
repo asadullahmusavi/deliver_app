@@ -10,11 +10,13 @@ import '../../../shared/widgets/oman_route_map.dart';
 import '../../../shared/widgets/portal_brand.dart';
 import '../../../shared/widgets/preview_badge.dart';
 import '../../branches/data/branches_repository_impl.dart';
+import '../../branches/domain/branch.dart';
 import '../../engagement/presentation/merchant_signup.dart';
 import '../../engagement/presentation/shipment_actions.dart';
 import '../../shipments/domain/shipments_repository.dart';
 import '../../shipments/presentation/booking_history_screen.dart';
 import '../../shipments/presentation/tracking_field.dart';
+import '../data/booking_recovery.dart';
 import '../data/cash_checkout.dart';
 import '../domain/booking_estimate.dart';
 import '../domain/checkout_draft.dart';
@@ -40,10 +42,12 @@ class NewShipmentScreen extends StatefulWidget {
       required this.shipments,
       required this.openAi,
       required this.openBranches,
+      this.secureCheckout = false,
       super.key});
   final VoidCallback openAi, openBranches;
   final ShipmentsRepository shipments;
   final ApiClient client;
+  final bool secureCheckout;
   final AppLocaleController loc;
   final BranchesRepositoryImpl branches;
 
@@ -58,19 +62,73 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   var pickupDraft = PickupDraft();
   CashCheckout? pendingBooking;
   bool reviewing = false;
+  bool recoveryPending = false;
+  int get _parcelCount =>
+      draft.orders.fold(0, (sum, order) => sum + order.parcelCount);
   final removed =
       <({int index, OrderDraft order, RateSelection? choice, LatLng origin})>[];
   final selections = <OrderDraft, RateSelection>{};
-  final branches = LoadState<List<String>>();
+  final branches = LoadState<List<Branch>>();
   OmanRouteResult? route;
 
   @override
   void initState() {
     super.initState();
-    if (!widget.branches.demo) loadBranches();
+    if (!widget.branches.demo) {
+      loadBranches();
+      if (widget.secureCheckout) _checkUnfinished();
+    }
   }
 
-  Future<void> loadBranches() => branches.run(widget.branches.fetchBranches);
+  Future<void> loadBranches() => branches.run(widget.branches.directory);
+
+  Future<void> _checkUnfinished() async {
+    try {
+      final account = await BookingRecovery.open(widget.client);
+      if (await account.pending() != null && mounted && !reviewing) {
+        setState(() => recoveryPending = true);
+      }
+    } on Exception {
+      // An unavailable account service must not prevent planning. Check again
+      // before opening checkout, even if this startup read failed.
+    }
+  }
+
+  Future<void> _resolvePrevious(BookingRecovery account, String id) async {
+    final batch = await account.receipt(id);
+    if (!mounted) return;
+    final tr = widget.loc.tr;
+    final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          scrollable: true,
+          title: Text(tr('recover_heading')),
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(tr(batch == null ? 'recover_missing' : 'recover_existing')),
+              if (batch != null) SelectableText(batch, textDirection: TextDirection.ltr),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false),
+                child: Text(tr('close'))),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true),
+                child: Text(tr(batch == null ? 'recover_continue' : 'booking_history'))),
+          ],
+        ));
+    if (confirmed != true || !mounted) return;
+    await account.clear(id);
+    if (!mounted) return;
+    setState(() => recoveryPending = false);
+    if (batch != null) {
+      await Navigator.push<void>(context,
+          MaterialPageRoute<void>(builder: (_) =>
+              BookingHistoryScreen(client: widget.client, loc: widget.loc,
+                  batchId: batch)));
+    }
+  }
 
   final targets = ShippingTargets();
   DemoBasket? example;
@@ -288,6 +346,12 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
 
   void undoRemoval() {
     if (removed.isEmpty) return;
+    if (!widget.branches.demo &&
+        _parcelCount + removed.last.order.parcelCount > NewShipmentController.maxOrders) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(widget.loc.tr('checkout_limit'))));
+      return;
+    }
     setState(() {
       final last = removed.removeLast();
       basket.orders.insert(last.index, last.order);
@@ -302,16 +366,43 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
 
   Future<void> reviewBooking(ApiClient client) async {
     if (reviewing) return;
-    reviewing = true;
-    // A timeout may hide a successful booking. Resume the very same quote,
-    // immutable request body and retry ID, even after Back or a tab switch.
-    final checkout = pendingBooking ??
-        CashCheckout.forStops(client,
-            from: origin,
-            pickup: pickup!,
-            stops: [for (final order in draft.orders) selections[order]!.stop]);
+    setState(() => reviewing = true);
+    late final CashCheckout checkout;
     int? editPoint;
     try {
+      BookingRecovery? account;
+      if (pendingBooking == null && widget.secureCheckout) {
+        try {
+          account = await BookingRecovery.open(client);
+          final previous = await account.pending();
+          if (!mounted) return;
+          if (previous != null) {
+            setState(() => recoveryPending = true);
+            await _resolvePrevious(account, previous);
+            return;
+          }
+          if (recoveryPending) {
+            setState(() => recoveryPending = false);
+            return;
+          }
+        } on Exception {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(widget.loc.tr('recovery_failed'))));
+          }
+          return;
+        }
+      }
+      // Account recovery may finish after the customer changed the route.
+      if (!mounted || (pendingBooking == null &&
+          (pickup == null || movingOrigin || incompleteOrder >= 0 ||
+              draft.orders.any((o) => !selections.containsKey(o))))) return;
+      checkout = pendingBooking ??
+          CashCheckout.forStops(client,
+              recovery: account,
+              from: origin,
+              pickup: pickup!,
+              stops: [for (final order in draft.orders) selections[order]!.stop]);
       await Navigator.push<void>(
           context,
           MaterialPageRoute(
@@ -323,7 +414,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 onChangePoint: (index) => editPoint = index ?? -1),
           ));
     } finally {
-      reviewing = false;
+      if (mounted) setState(() => reviewing = false);
     }
     if (!mounted) return;
     setState(() {
@@ -386,6 +477,15 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
 
   Widget bookingFooter(ApiClient client) {
     final tr = widget.loc.tr;
+    if (recoveryPending && pendingBooking == null) {
+      return ReviewFooter(
+        loc: widget.loc,
+        count: 0,
+        hint: tr('recover_heading'),
+        actionLabel: tr('recover_check'),
+        onReview: reviewing ? null : () => reviewBooking(client),
+      );
+    }
     if (pendingBooking != null) {
       return ReviewFooter(
         loc: widget.loc,
@@ -419,7 +519,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
       label = tr('parcel_limit');
       action = null;
     } else {
-      action = () => reviewBooking(client);
+      action = reviewing ? null : () => reviewBooking(client);
     }
     final estimate = hint == null
         ? BookingEstimate.fromStops(
@@ -513,6 +613,9 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     final wide = PortalStyle.sidePanel(MediaQuery.sizeOf(context));
     final touring = example != null;
     final live = !widget.branches.demo && !touring;
+    final branch = live ? order.liveBranch : null;
+    final branchPoint = branch?.point;
+    final canAdd = !live || _parcelCount < NewShipmentController.maxOrders;
     final from = touring ? const LatLng(23.556, 58.405) : origin;
     final client = live ? LiveScope.maybeOf(context) : null;
     final pickupName = (touring ? null : pickup) ??
@@ -549,18 +652,27 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 setPoint(value);
               },
               onToChanged: destination,
-              branches: point != null && order.pickup
+              routeToBranch: branch != null,
+              branches: !live && point != null && order.pickup
                   ? demoPins(point, order.carrier)
-                  : const [],
-              onSelectBranch: (name) => setState(() => order.carrier = name),
+                  : [
+                      if (branch != null && point != null && branchPoint != null)
+                        OmanBranchPin(
+                          id: branch.choiceKey,
+                          code: 'B',
+                          name: branch.choiceLabel,
+                          point: branchPoint,
+                          color: PortalStyle.blue,
+                          isSelected: true,
+                          distanceKm: const Distance().as(
+                              LengthUnit.Kilometer, point, branchPoint),
+                        ),
+                    ],
+              onSelectBranch: live ? null :
+                  (name) => setState(() => order.carrier = name),
               onRouteComputed:
                   live ? (value) => setState(() => route = value) : null,
             ),
-            if (live && point != null && order.pickup)
-              PositionedDirectional(
-                  top: PortalStyle.header + 8,
-                  start: 16,
-                  child: IgnorePointer(child: PreviewBadge(widget.loc))),
           ])),
       content: (inlineFooter) => SingleChildScrollView(
         controller: panel,
@@ -597,7 +709,9 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
               edit: edit,
               pick: pick,
               onMap: () => edit(movingOrigin),
+              canAdd: canAdd,
               add: () {
+                if (!canAdd) return;
                 resetRoute();
                 basket.add();
                 edit(false);
@@ -623,7 +737,14 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                   to: point,
                   address: order.address,
                   initialCount: order.parcelCount,
-                  onCountChanged: (value) => order.parcelCount = value,
+                  initialBranch: order.liveBranch,
+                  maxCount: NewShipmentController.maxOrders - _parcelCount +
+                      order.parcelCount,
+                  onBranchChanged: (branch) => setState(() {
+                    order.liveBranch = branch;
+                    route = null;
+                  }),
+                  onCountChanged: (value) => setState(() => order.parcelCount = value),
                   route: route,
                   branches: branches,
                   retryBranches: loadBranches,

@@ -22,6 +22,7 @@ class ShipmentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final date = shipmentDate(context, item);
     final incoming = item.direction == ShipmentDirection.received;
     final delivered = item.statusKey == 'delivered';
     final cities =
@@ -79,8 +80,8 @@ class ShipmentCard extends StatelessWidget {
                               ? const Color(0xFF147342)
                               : AppColors.navy,
                         )),
-                    Text(item.dateLabel,
-                        textDirection: Bidi.hasAnyRtl(item.dateLabel)
+                    Text(date,
+                        textDirection: Bidi.hasAnyRtl(date)
                             ? TextDirection.rtl
                             : TextDirection.ltr,
                         style: const TextStyle(
@@ -171,6 +172,7 @@ class _ShipmentDetailSheetState extends State<ShipmentDetailSheet> {
       final changed = widget.onChanged;
       try {
         await live.cancelShipment(shipment.trackingNumber);
+        shipment = shipment.asCancelled();
         notice = 'shipment_cancel_success';
       } on Exception {
         notice = 'shipment_cancel_error';
@@ -187,6 +189,9 @@ class _ShipmentDetailSheetState extends State<ShipmentDetailSheet> {
       }
       if (!cancel && latest.statusKey != shipment.statusKey) {
         widget.onChanged?.call();
+      }
+      if (shipment.statusKey == 'cancelled' && latest.statusKey != 'cancelled') {
+        throw const FormatException('Cancellation has not propagated');
       }
       shipment = latest;
       stale = false;

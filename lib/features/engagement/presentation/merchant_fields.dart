@@ -26,6 +26,7 @@ class MerchantFields extends StatefulWidget {
       required this.phone,
       required this.preferences,
       this.regions,
+      this.restoreRegion = false,
       this.personal = false,
       this.preview = false,
       this.next = false,
@@ -35,7 +36,7 @@ class MerchantFields extends StatefulWidget {
   final TextEditingController name, phone;
   final MerchantPreferences preferences;
   final Map<int, String>? regions;
-  final bool personal, preview, next;
+  final bool personal, preview, next, restoreRegion;
 
   @override
   State<MerchantFields> createState() => _MerchantFieldsState();
@@ -48,7 +49,7 @@ class _MerchantFieldsState extends State<MerchantFields> {
     // The signed-in form must use the ID from this server. If Muscat
     // isn't listed, leave the choice open until the user picks a region.
     final regions = widget.regions;
-    if (regions != null) {
+    if (regions != null && !widget.restoreRegion) {
       widget.preferences.governorateId = regions.entries
           .where((e) => e.value == widget.loc.tr('Muscat'))
           .firstOrNull

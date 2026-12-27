@@ -43,7 +43,7 @@ class _DeliveryScreenState extends State<DeliveryScreen>
       DeliveryTask.load(widget.client, widget.account, number);
 
   @override
-  bool isEmpty(DeliveryPage data) => data.items.isEmpty;
+  bool isEmpty(DeliveryPage data) => data.items.isEmpty && !data.more && data.unavailable == 0;
 
   Future<void> advance(DeliveryTask task) async {
     if (pending != null || confirming) return;
@@ -120,13 +120,16 @@ class _DeliveryScreenState extends State<DeliveryScreen>
                     key: ValueKey(page),
                     padding: const EdgeInsets.all(16),
                     children: [
-                      if (data == null) ...[
+                      if (data != null && (data.unavailable > 0 || data.items.isEmpty && data.more))
+                      Padding(padding: const EdgeInsets.only(bottom: 16),
+                          child: Text(tr('ops_unavailable'))),
+                    if (data == null) ...[
                         Text(tr('request_failed'), textAlign: TextAlign.center),
                         TextButton(
                           onPressed: () => load(page),
                           child: Text(tr('retry')),
                         ),
-                      ] else if (data.items.isEmpty) ...[
+                      ] else if (isEmpty(data)) ...[
                         const Icon(Icons.task_alt_rounded,
                             size: 44, color: PortalStyle.blue),
                         const SizedBox(height: 12),

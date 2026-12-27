@@ -44,6 +44,7 @@ class _MerchantSignupState extends State<MerchantSignup> {
   final form = GlobalKey<FormState>();
   final locations = LoadState<Map<int, String>>();
   final preferences = MerchantPreferences();
+  String? status;
   final name = TextEditingController();
   final phone = TextEditingController();
 
@@ -53,8 +54,26 @@ class _MerchantSignupState extends State<MerchantSignup> {
     if (widget.repository != null) loadLocations();
   }
 
-  Future<void> loadLocations() => locations
-      .run(() => widget.repository!.governorates(arabic: widget.loc.isArabic));
+  Future<void> loadLocations() => locations.run(() async {
+        final repository = widget.repository!;
+        final saved = await repository.merchantApplication();
+        if (!mounted) return <int, String>{};
+        status = saved['status'] as String?;
+        if (status == 'approved') return <int, String>{};
+        final regions = await repository.governorates(arabic: widget.loc.isArabic);
+        if (!mounted) return regions;
+        name.text = saved['name'] as String? ?? '';
+        phone.text = OmanPhone.local(saved['phone'] as String? ?? '') ?? '';
+        if (status == 'pending' || status == 'rejected') {
+          final id = saved['governorate_id'];
+          preferences.governorateId =
+              id is int && regions.containsKey(id) ? id : null;
+          preferences.channel = saved['channel'] as String;
+          preferences.monthly = saved['monthly'] as String;
+          preferences.callback = saved['callback'] as String;
+        }
+        return regions;
+      });
 
   @override
   void dispose() {
@@ -81,7 +100,7 @@ class _MerchantSignupState extends State<MerchantSignup> {
       Navigator.pop(context, 'merchant_done');
       return;
     }
-    final status = await repository.apply(
+    final submitted = await repository.apply(
       name: name.text,
       phone: OmanPhone.local(phone.text)!,
       governorateId: preferences.governorateId!,
@@ -92,9 +111,11 @@ class _MerchantSignupState extends State<MerchantSignup> {
     if (!mounted) return;
     Navigator.pop(
         context,
-        status == MerchantStatus.approved
+        submitted == MerchantStatus.approved
             ? 'merchant_approved'
-            : 'merchant_pending');
+            : status == 'pending'
+                ? 'merchant_updated'
+                : 'merchant_pending');
   }
 
   @override
@@ -102,27 +123,53 @@ class _MerchantSignupState extends State<MerchantSignup> {
     final preview = widget.repository == null;
     return ListenableBuilder(
       listenable: locations,
-      builder: (context, _) => ActionDialog(
-        widget.loc,
-        title: 'merchant_title',
-        wideForm: true,
-        action: 'submit',
-        preview: preview,
-        submit: preview || locations.data != null ? submit : null,
-        content: locations.busy
-            ? const LinearProgressIndicator()
-            : locations.failed
-                ? RequestFeedback(widget.loc, retry: loadLocations)
-                : Form(
-                    key: form,
-                    child: MerchantFields(widget.loc,
-                        name: name,
-                        phone: phone,
-                        preferences: preferences,
-                        regions: locations.data,
-                        preview: preview),
-                  ),
-      ),
+      builder: (context, _) {
+        if (status == 'approved' && !locations.busy) {
+          return AlertDialog(
+            title: Text(widget.loc.tr('merchant_title')),
+            content: Text(widget.loc.tr('merchant_approved')),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(widget.loc.tr('close'))),
+            ],
+          );
+        }
+        return ActionDialog(
+          widget.loc,
+          title: 'merchant_title',
+          wideForm: true,
+          action: status == 'pending' ? 'merchant_update' : 'submit',
+          preview: preview,
+          submit: preview || locations.data != null ? submit : null,
+          content: locations.busy
+              ? const LinearProgressIndicator()
+              : locations.failed
+                  ? RequestFeedback(widget.loc, retry: loadLocations)
+                  : Form(
+                      key: form,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (status == 'pending' || status == 'rejected')
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: Text(widget.loc.tr(status == 'pending'
+                                  ? 'merchant_pending_edit'
+                                  : 'merchant_rejected')),
+                            ),
+                          MerchantFields(widget.loc,
+                              name: name,
+                              phone: phone,
+                              preferences: preferences,
+                              restoreRegion: status != null,
+                              regions: locations.data,
+                              preview: preview),
+                        ],
+                      ),
+                    ),
+        );
+      },
     );
   }
 }

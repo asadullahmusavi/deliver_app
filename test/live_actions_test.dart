@@ -19,7 +19,9 @@ class _Api extends Fake implements ApiClient {
   Future<Map<String, dynamic>> getJson(String path,
       {Map<String, dynamic>? queryParameters}) async {
     gets.add(path);
+    if (path == ApiEndpoints.ratings) return {'id': 0, 'score': null};
     if (failure == path) throw const FormatException();
+    if (path == ApiEndpoints.merchantApplications) return {'status': null};
     if (path == ApiEndpoints.locations) {
       return {
         'governorates': [
@@ -119,10 +121,12 @@ void main() {
     expect(find.text(loc.tr('action_unconfirmed')), findsOneWidget);
     expect(find.text(loc.tr('rating_saved')), findsNothing);
     expect(api.posts.single.$1, ApiEndpoints.ratings);
-    expect(api.posts.single.$2, {'score': 4});
+    expect(api.posts.single.$2, {'score': 4, 'previous_id': 0});
     api.failure = null;
     await tester.tap(find.text(loc.tr('send_rating')));
     await tester.pumpAndSettle();
+    expect(api.gets.where((p) => p == ApiEndpoints.ratings), hasLength(1));
+    expect(api.posts.last.$2, api.posts.first.$2);
     expect(find.text(loc.tr('rating_saved')), findsOneWidget);
     expect(find.text(loc.tr('star_score', params: {'n': '4'})), findsOneWidget);
   });

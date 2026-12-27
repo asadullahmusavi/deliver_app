@@ -137,7 +137,9 @@ class DeliveryTaskCard extends StatelessWidget {
             _stop(
               icon: Icons.trip_origin,
               title: task.from,
-              address: collecting ? task.pickup : null,
+              address: collecting
+                  ? [task.pickup, task.pickupPin].whereType<String>().toSet().join('\n')
+                  : null,
               contact: collecting ? task.sender : null,
               phone: collecting ? task.senderPhone : null,
             ),
@@ -151,7 +153,7 @@ class DeliveryTaskCard extends StatelessWidget {
                   ? task.branch
                   : task.staffConfirmation
                       ? null
-                      : task.destination,
+                      : [task.destination, task.destinationPin].whereType<String>().toSet().join('\n'),
               contact: showRecipient ? task.recipient : null,
               phone: showRecipient ? task.recipientPhone : null,
             ),

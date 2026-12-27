@@ -6,11 +6,11 @@ class LoadState<T> extends ChangeNotifier {
   bool failed = false;
   bool _disposed = false;
 
-  Future<void> run(Future<T> Function() request) async {
+  Future<void> run(Future<T> Function() request, {bool keepData = false}) async {
     if (busy || _disposed) return;
     busy = true;
     failed = false;
-    data = null;
+    if (!keepData) data = null;
     notifyListeners();
     try {
       data = await request();

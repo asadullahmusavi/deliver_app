@@ -23,6 +23,7 @@ class ShipmentEntity {
     required this.recipient,
     required this.contents,
     required this.pickupBranch,
+    this.createdAt,
     this.deliveryMethod,
     this.paidBySender = true,
     this.isSample = false,
@@ -39,6 +40,7 @@ class ShipmentEntity {
   final String carrier;
   final double? priceOmr;
   final String dateLabel;
+  final DateTime? createdAt;
   final String recipient;
   final String contents;
   final String pickupBranch;
@@ -66,6 +68,14 @@ class ShipmentEntity {
     'failed',
     'unknown',
   };
+
+  ShipmentEntity asCancelled() => ShipmentEntity(
+    trackingNumber: trackingNumber, direction: direction, statusKey: 'cancelled',
+    stepIndex: -1, fromCity: fromCity, toCity: toCity, carrier: carrier,
+    priceOmr: priceOmr, dateLabel: dateLabel, createdAt: createdAt,
+    recipient: recipient, contents: contents, pickupBranch: pickupBranch,
+    deliveryMethod: deliveryMethod, paidBySender: paidBySender, isSample: isSample,
+  );
 
   bool get isInProgress => !_inactiveStatuses.contains(statusKey);
 }

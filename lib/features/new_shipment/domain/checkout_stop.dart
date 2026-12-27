@@ -10,10 +10,12 @@ class CheckoutStop {
       required this.to,
       required this.count,
       required this.branch,
+      this.branchConfirmed = false,
       this.address = ''});
   final CarrierQuote rate;
   final LatLng to;
   final String? branch;
   final int count;
+  final bool branchConfirmed;
   final String address;
 }

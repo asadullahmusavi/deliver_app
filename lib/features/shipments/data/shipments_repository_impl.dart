@@ -7,6 +7,9 @@ class ShipmentsRepositoryImpl extends ObservableShipmentsRepository {
 
   final ShipmentsApi _api;
 
+  Future<({List<ShipmentEntity> items, int? cursor, Map<String, int>? totals})>
+      page([int? before]) => _api.page(before);
+
   @override
   Future<List<ShipmentEntity>> fetchShipments() => _api.fetchShipments();
 

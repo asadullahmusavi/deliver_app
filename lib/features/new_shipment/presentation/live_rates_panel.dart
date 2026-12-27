@@ -6,6 +6,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../../core/utils/load_state.dart';
 import '../../../shared/widgets/oman_route_map.dart';
+import '../../branches/domain/branch.dart';
 import '../data/cash_checkout.dart';
 import '../domain/carrier_quote.dart';
 import 'cash_checkout_screen.dart';
@@ -33,6 +34,9 @@ class LiveRatesPanel extends StatefulWidget {
     required this.retryBranches,
     this.choosePickup,
     this.initialCount = 1,
+    this.maxCount = NewShipmentController.maxOrders,
+    this.initialBranch,
+    this.onBranchChanged,
     this.onCountChanged,
     this.selection,
     this.onSelect,
@@ -45,7 +49,10 @@ class LiveRatesPanel extends StatefulWidget {
   final LatLng from, to;
   final String address;
   final OmanRouteResult? route;
-  final LoadState<List<String>> branches;
+  final LoadState<List<Branch>> branches;
+  final Branch? initialBranch;
+  final ValueChanged<Branch?>? onBranchChanged;
+  final int maxCount;
   final VoidCallback retryBranches;
 
   /// The default Bawshar pin is fine for comparisons, never for booking.
@@ -69,17 +76,20 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
       NewShipmentController(widget.client, from: widget.from, to: widget.to);
   final _resultTarget = GlobalKey();
   bool _choiceChanged = false;
+  late Branch? _branch = widget.initialBranch;
   bool get _automatic => widget.onSelect != null && widget.choosePickup == null;
 
   @override
   void initState() {
     super.initState();
     if (widget.selection case final selection?) {
-      model.change(count: selection.stop.count, pickup: selection.stop.branch);
+      model.change(count: selection.stop.count, pickup: selection.stop.branch,
+          pickupId: selection.stop.rate.branchId);
       model.data = List.of(selection.options);
       model.sort(selection.fastest);
     } else {
-      model.change(count: widget.initialCount, pickup: null);
+      model.change(count: widget.initialCount, pickup: _branch?.choiceLabel,
+          pickupId: _branch?.numericId);
       if (_automatic) model.scheduleComparison();
     }
     model.addListener(_reconcileSelection);
@@ -90,6 +100,10 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
   void _reconcileSelection() {
     final old = widget.selection?.stop.rate;
     final quotes = model.data;
+    if (model.outsideArea && old != null) {
+      widget.onInvalidate?.call();
+      return;
+    }
     if (!_automatic || old == null || quotes == null || quotes.contains(old)) {
       return;
     }
@@ -200,6 +214,9 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
               const LinearProgressIndicator()
             else
               _method(branches.data ?? const []),
+            if (_branch case final branch?)
+              Text(_branchSummary(branch), style: const TextStyle(
+                  fontSize: 13, color: PortalStyle.ink)),
             const SizedBox(height: 6),
             Row(children: [
               Expanded(
@@ -218,10 +235,18 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
               ),
             ]),
             const SizedBox(height: 6),
+            if (model.orders >= widget.maxCount)
+              Text(tr('checkout_limit'))
+            else if (widget.maxCount < NewShipmentController.maxOrders ||
+                model.orders >= 90)
+              Text(widget.loc.tr('parcel_capacity_remaining',
+                  params: {'count': '${widget.maxCount - model.orders}'})),
             if (model.busy || model.scheduled)
               LinearProgressIndicator(
                   semanticsLabel: tr('loading_rates'),
                   borderRadius: BorderRadius.circular(8))
+            else if (model.outsideArea)
+              Text(tr('outside_booking_area'), key: _resultTarget)
             else if (model.failed)
               _retry(model.compare,
                   key: model.data == null ? _resultTarget : null,
@@ -238,11 +263,27 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
     );
   }
 
-  Widget _method(List<String> branches) {
+  String _branchSummary(Branch branch) {
+    final point = branch.point;
+    final distance = point == null
+        ? widget.loc.tr('branch_no_pin')
+        : '${const Distance().as(LengthUnit.Kilometer, widget.to, point).toStringAsFixed(1)} ${widget.loc.tr('km')}';
+    return widget.loc.tr('branch_route_summary', params: {
+      'branch': branch.choiceLabel,
+      'address': widget.address,
+      'distance': distance,
+    });
+  }
+
+  Widget _method(List<Branch> branches) {
     final tr = widget.loc.tr;
+    final byKey = {
+      for (final branch in branches) branch.choiceKey: branch,
+      if (_branch case final branch?) branch.choiceKey: branch,
+    };
     return DropdownButtonFormField<String>(
       isExpanded: true,
-      initialValue: model.branch ?? '',
+      initialValue: _branch?.choiceKey ?? '',
       decoration: InputDecoration(
         labelText: tr('delivery_method'),
         prefixIcon: Icon(
@@ -255,17 +296,36 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
         DropdownMenuItem(
             value: '',
             child: Text(tr('home_delivery'), overflow: TextOverflow.ellipsis)),
-        for (final name in <String>{
-          ...branches,
-          if (model.branch case final branch?) branch
-        })
+        for (final branch in byKey.values)
           DropdownMenuItem(
-              value: name,
-              child: Text('${tr('branch_pickup')} · $name',
+              value: branch.choiceKey,
+              child: Text('${tr('branch_pickup')} · ${branch.choiceLabel}',
                   overflow: TextOverflow.ellipsis)),
       ],
-      onChanged: (value) => _change(model.orders, value == '' ? null : value),
+      onChanged: (value) => _change(model.orders, byKey[value]),
     );
+  }
+
+  Future<void> _chooseRate(CarrierQuote quote) async {
+    final branch = _branch;
+    if (branch != null) {
+      final tr = widget.loc.tr;
+      final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            scrollable: true,
+            title: Text(tr('confirm_branch_pickup')),
+            content: Text(_branchSummary(branch)),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog),
+                  child: Text(tr('close'))),
+              FilledButton(onPressed: () => Navigator.pop(dialog, true),
+                  child: Text(tr('use_branch'))),
+            ],
+          ));
+      if (!mounted || confirmed != true || _branch != branch) return;
+    }
+    _checkout(quote);
   }
 
   List<Widget> _results(List<CarrierQuote> quotes) {
@@ -317,6 +377,8 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
             icon: const Icon(Icons.pin_drop_outlined),
             label: Text(tr('choose_live_pickup')),
           ),
+        if (quotes.any((quote) => !quote.supportsPrecision(model.orders)))
+          Text(tr('checkout_precision'), style: const TextStyle(fontSize: 12)),
         if (!hasRates)
           Text(tr('preview_only'), style: const TextStyle(fontSize: 12))
         else if (_choiceChanged && widget.selection == null)
@@ -327,18 +389,23 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
           selected: widget.selection?.stop.rate,
           available: (quote) =>
               widget.choosePickup == null && _canCheckout(quote),
-          onSelected: _checkout,
+          onSelected: _chooseRate,
         ),
       ],
     ];
   }
 
-  void _change(int count, String? branch) {
-    if (model.orders == count && model.branch == branch) return;
+  void _change(int count, Branch? branch) {
+    if (model.orders == count && _branch == branch) return;
     _choiceChanged = false;
+    if (_branch != branch) {
+      _branch = branch;
+      widget.onBranchChanged?.call(branch);
+    }
     if (model.orders != count) widget.onCountChanged?.call(count);
     widget.onInvalidate?.call();
-    model.change(count: count, pickup: branch);
+    model.change(count: count, pickup: branch?.choiceLabel,
+        pickupId: branch?.numericId);
     if (_automatic) model.scheduleComparison();
   }
 
@@ -346,9 +413,9 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
     final count = model.orders + delta;
     return IconButton(
       tooltip: widget.loc.tr(delta < 0 ? 'remove_parcel' : 'add_parcel'),
-      onPressed: count < 1 || count > NewShipmentController.maxOrders
+      onPressed: count < 1 || (delta > 0 && count > widget.maxCount)
           ? null
-          : () => _change(count, model.branch),
+          : () => _change(count, _branch),
       icon:
           Icon(delta < 0 ? Icons.remove_rounded : Icons.add_rounded, size: 20),
       color: PortalStyle.blue,
@@ -369,6 +436,8 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
 
   bool _canCheckout(CarrierQuote quote) =>
       quote.priceBaisa != null &&
+      quote.supportsPrecision(model.orders) &&
+      (model.branchId == null || model.branchId == quote.branchId) &&
       quote.canCheckout(pickup: model.branch != null);
 
   void _checkout(CarrierQuote quote) {
@@ -383,6 +452,7 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
     final stop = CheckoutStop(
         rate: quote,
         branch: model.branch,
+        branchConfirmed: _branch != null,
         count: model.orders,
         to: widget.to,
         address: widget.address);

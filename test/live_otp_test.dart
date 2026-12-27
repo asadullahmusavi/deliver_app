@@ -18,6 +18,13 @@ class _Api extends Fake implements ApiClient {
   AppException? verifyFailure;
 
   @override
+  Future<Map<String, dynamic>> getJson(String path,
+      {Map<String, dynamic>? queryParameters}) async {
+    expect(path, ApiEndpoints.capabilities);
+    return {'registration': true, 'sms': true};
+  }
+
+  @override
   Future<Map<String, dynamic>> postJson(String path, {Object? data}) async {
     requests.add((path, data));
     if (path == ApiEndpoints.requestOtp) {

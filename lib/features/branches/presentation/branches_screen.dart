@@ -212,7 +212,7 @@ class _BranchesScreenState extends State<BranchesScreen> {
         options([...data.map((b) => b.governorate), filter.governorate]);
     final towns = options(
         [...data.where(filter.inRegion).map((b) => b.wilayat), filter.wilayat]);
-    final companies = options([...data.map((b) => b.company), filter.company]);
+    final companies = options([...data.expand((b) => b.companies), filter.company]);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       TextField(
           controller: search,
@@ -267,7 +267,7 @@ class _BranchesScreenState extends State<BranchesScreen> {
             child: Text(
                 [
                   if (companies.isNotEmpty)
-                    "${tr('companies')} · ${options(matches.map((b) => b.company)).length}",
+                    "${tr('companies')} · ${options(matches.expand((b) => b.companies)).length}",
                   "${tr('branches')} · ${matches.length}"
                 ].join('    '),
                 style: const TextStyle(fontWeight: FontWeight.w800))),

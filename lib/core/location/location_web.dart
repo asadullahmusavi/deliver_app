@@ -5,16 +5,22 @@ import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:web/web.dart' as web;
 
-Future<LatLng> readPosition() {
+import 'location_fix.dart';
+
+Future<LocationFix> readPosition() {
   if (!web.window.isSecureContext) {
     throw PlatformException(code: 'insecure');
   }
-  final result = Completer<LatLng>();
+  final result = Completer<LocationFix>();
   try {
     web.window.navigator.geolocation.getCurrentPosition(
       ((web.GeolocationPosition position) {
         final coords = position.coords;
-        result.complete(LatLng(coords.latitude, coords.longitude));
+        result.complete(LocationFix(
+          LatLng(coords.latitude, coords.longitude),
+          DateTime.fromMillisecondsSinceEpoch(position.timestamp.toInt()),
+          accuracy: coords.accuracy,
+        ));
       }).toJS,
       ((web.GeolocationPositionError error) {
         final code = switch (error.code) {

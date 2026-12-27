@@ -54,6 +54,12 @@ class BookingRequestCard extends StatelessWidget {
           ]),
           if (working) const LinearProgressIndicator(),
           const Divider(height: 24),
+          if (item.parcels.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text('${item.parcels.first.recipient} · ${item.parcels.first.destination} · ${item.parcels.length} ${tr('quote_parcels')}',
+                maxLines: 2, overflow: TextOverflow.ellipsis),
+            ),
           Text(tr('booking_id'), style: text.labelMedium),
           SelectableText(item.id, textDirection: TextDirection.ltr),
           const SizedBox(height: 12),

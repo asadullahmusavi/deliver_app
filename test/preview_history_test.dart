@@ -18,6 +18,11 @@ class _EmptyApi extends Fake implements ShipmentsApi {
   String? tracked;
 
   @override
+  Future<({List<ShipmentEntity> items, int? cursor, Map<String, int>? totals})>
+      page([int? before]) async =>
+          (items: const <ShipmentEntity>[], cursor: null, totals: null);
+
+  @override
   Future<List<ShipmentEntity>> fetchShipments() async => [];
 
   @override

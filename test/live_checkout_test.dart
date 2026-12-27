@@ -326,7 +326,9 @@ void main() {
   test('Arabic COD input keeps the exact amount and rejects ambiguous values',
       () {
     expect(CashCheckout.normalizeGoods('۰٫۰۱'), '0.010');
-    expect(CashCheckout.normalizeGoods('١٢٣.٤٥٦'), '123.456');
+    expect(CashCheckout.normalizeGoods('١٢٣.٤٥٠'), '123.450');
+    expect(CashCheckout.normalizeGoods('١٢٣.٤٥٦'), isNull);
+    expect(CashCheckout.normalizeGoods('0.001'), isNull);
     for (final bad in ['١٬٢٣٤', '۰٫۰۰۰', '۱٫۲۳۴۵', '١٢٫٣.٤', '۱۰۰۰۰۰۰۰۰']) {
       expect(CashCheckout.normalizeGoods(bad), isNull, reason: bad);
     }

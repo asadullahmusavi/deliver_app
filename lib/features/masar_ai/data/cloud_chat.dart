@@ -80,6 +80,8 @@ class CloudChat implements ChatApi {
             if (text.isNotEmpty) return text;
           }
           throw ChatProblem.invalid;
+        case 504:
+          throw ChatProblem.timeout;
         case 429:
           throw ChatProblem.quota;
         case 400:

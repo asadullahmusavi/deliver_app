@@ -3,7 +3,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../account/data/account_repository.dart';
 
-typedef DeliveryPage = ({List<DeliveryTask> items, bool more});
+typedef DeliveryPage = ({List<DeliveryTask> items, bool more, int unavailable});
 typedef _Json = Map<String, dynamic>;
 
 String _required(Object? value) {
@@ -28,6 +28,8 @@ class DeliveryTask {
         driver = _required(row['driver']),
         branch = _optional(row['branch']),
         pickup = _optional(row['pickup_address']),
+        pickupPin = _optional(row['pickup_pin']),
+        destinationPin = _optional(row['destination_pin']),
         destination = _optional(row['destination']),
         recipient = _optional(row['recipient']),
         recipientPhone = _optional(row['recipient_phone']),
@@ -64,6 +66,7 @@ class DeliveryTask {
   }
 
   final String tracking, status, next, method, from, to, area, driver;
+  final String? pickupPin, destinationPin;
   final String? branch, pickup, destination, sender, senderPhone;
   final String? recipient, recipientPhone, cod;
 
@@ -87,7 +90,7 @@ class DeliveryTask {
         }
         items.add(task);
       }
-      return (items: items, more: more);
+      return (items: items, more: more, unavailable: data['unavailable'] as int? ?? 0);
     }
     throw const FormatException('Invalid delivery queue');
   }

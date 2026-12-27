@@ -280,6 +280,12 @@ void main() {
     expect(find.text(loc.tr('rate_total_changed')), findsOneWidget);
     expect(find.text('3.600 OMR'), findsOneWidget);
     expect(find.text('Complete order').hitTestable(), findsOneWidget);
+    final consent = find.text(loc.tr('accept_revised_terms'));
+    expect(consent, findsOneWidget);
+    await tester.ensureVisible(consent);
+    await tester.pumpAndSettle();
+    await tester.tap(consent);
+    await tester.pumpAndSettle();
     await press('checkout_submit');
     expect(api.posts, isNot(contains(ApiEndpoints.shipments)));
     expect(find.text(loc.tr('required')).hitTestable(), findsWidgets);

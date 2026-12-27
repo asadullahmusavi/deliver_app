@@ -19,6 +19,16 @@ class _Api extends Fake implements ApiClient {
   Future<Map<String, dynamic>> getJson(String path,
           {Map<String, dynamic>? queryParameters}) async =>
       switch (path) {
+        ApiEndpoints.me => {
+            'id': 7,
+            'name': 'Test',
+            'phone': '+96891234567',
+            'cod_enabled': false,
+          },
+        ApiEndpoints.ratings => {
+            'id': ratings.length,
+            'score': ratings.isEmpty ? null : ratings.last,
+          },
         ApiEndpoints.branches => {'branches': []},
         ApiEndpoints.notifications => {'items': []},
         ApiEndpoints.shipments => {'shipments': []},

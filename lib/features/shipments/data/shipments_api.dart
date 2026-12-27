@@ -17,9 +17,21 @@ class ShipmentsApi {
     throw const AppException(message: 'Invalid shipment');
   }
 
-  Future<List<ShipmentEntity>> fetchShipments() async {
-    final json = await _apiClient.getJson(ApiEndpoints.shipments);
-    return responseList(json, 'shipments').map(_parse).toList();
+  Future<List<ShipmentEntity>> fetchShipments() async => (await page()).items;
+
+  Future<({List<ShipmentEntity> items, int? cursor, Map<String, int>? totals})>
+      page([int? before]) async {
+    final json = await _apiClient.getJson(ApiEndpoints.shipments,
+        queryParameters: {'limit': 40, if (before != null) 'before': before});
+    final next = json['next_before'] as int?;
+    if (next != null && (next <= 0 || before != null && next >= before)) {
+      throw const FormatException('Invalid shipment page');
+    }
+    return (
+      items: responseList(json, 'shipments').map(_parse).toList(),
+      cursor: next,
+      totals: (json['totals'] as Map<String, dynamic>?)?.cast<String, int>(),
+    );
   }
 
   Future<void> cancelShipment(String trackingNumber) async {

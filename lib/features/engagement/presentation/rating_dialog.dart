@@ -16,10 +16,22 @@ class RatingDialog extends StatefulWidget {
 
 class _RatingDialogState extends State<RatingDialog> {
   late int score = widget.initial;
+  int? previousId;
+  int? sentScore;
 
   Future<void> submit() async {
     final value = score;
-    await widget.repository?.rate(value);
+    final repository = widget.repository;
+    if (repository != null) {
+      // An ambiguous POST retry must reuse the original precondition, even
+      // when a successful response was lost after the server committed.
+      if (sentScore != value || previousId == null) {
+        previousId = (await repository.ratingSnapshot()).id;
+        sentScore = value;
+      }
+      if (!mounted) return;
+      await repository.rate(value, previousId: previousId!);
+    }
     if (mounted) Navigator.pop(context, value);
   }
 

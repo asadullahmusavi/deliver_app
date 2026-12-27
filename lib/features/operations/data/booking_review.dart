@@ -2,7 +2,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 
 typedef _Json = Map<String, dynamic>;
-typedef ReviewPage = ({List<PendingBooking> items, bool more});
+typedef ReviewPage = ({List<PendingBooking> items, bool more, int unavailable});
 
 class ReviewParcel {
   ReviewParcel._fromJson(_Json json)
@@ -26,6 +26,7 @@ class PendingBooking {
         orders = (json['orders'] as List)
             .map((e) => ReviewParcel._fromJson(e as _Json))
             .toList(),
+        block = json['blocked_reason'] as String?,
         canApprove = json['can_approve'] == true {
     if (orders.isEmpty || id.isEmpty) {
       throw const FormatException('Incomplete booking');
@@ -34,6 +35,7 @@ class PendingBooking {
 
   final String id, date, total, origin;
   final List<ReviewParcel> orders;
+  final String? block;
   final bool canApprove;
 
   static Future<ReviewPage> load(ApiClient client, int page) async {
@@ -44,6 +46,7 @@ class PendingBooking {
           .map((e) => PendingBooking._fromJson(e as _Json))
           .toList(),
       more: json['has_more'] as bool,
+      unavailable: json['unavailable'] as int? ?? 0,
     );
   }
 

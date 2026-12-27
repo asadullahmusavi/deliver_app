@@ -1,21 +1,25 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
-import 'package:latlong2/latlong.dart';
 
 import 'location_android.dart' if (dart.library.js_interop) 'location_web.dart'
     as platform;
+import 'location_fix.dart';
 
 /// One foreground fix requested by the user. No location is retained here.
-Future<LatLng> currentLocation() async {
+Future<LocationFix> currentLocation() async {
   try {
     // Also bound a browser permission prompt that was left unanswered.
-    final point =
+    final fix =
         await platform.readPosition().timeout(const Duration(seconds: 45));
+    final point = fix.point;
     if (!point.latitude.isFinite || !point.longitude.isFinite) {
       throw const LocationFailure('map_location_unavailable');
     }
-    return point;
+    if (DateTime.now().difference(fix.time).abs() >= const Duration(minutes: 2)) {
+      throw const LocationFailure('map_stale_fix');
+    }
+    return fix;
   } on TimeoutException {
     throw const LocationFailure('map_location_timeout');
   } on PlatformException catch (e) {

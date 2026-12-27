@@ -4,6 +4,7 @@ import '../../../core/network/api_endpoints.dart';
 import '../../../core/storage/token_storage.dart';
 import '../../../core/utils/oman_phone.dart';
 import '../domain/auth_repository.dart';
+import 'account_access.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
   AuthRepositoryImpl({
@@ -14,6 +15,7 @@ class AuthRepositoryImpl implements AuthRepository {
 
   final ApiClient _apiClient;
   final TokenStorage _tokenStorage;
+  AccountAccess get access => AccountAccess(_apiClient);
 
   @override
   Future<String> login({
