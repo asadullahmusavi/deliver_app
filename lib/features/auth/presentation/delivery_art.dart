@@ -47,7 +47,7 @@ class LoginBanner extends StatelessWidget {
                           color: Colors.white,
                           borderRadius: BorderRadius.circular(16),
                         ),
-                        child: Image.asset('assets/brand/logo.png',
+                        child: Image.asset('assets/brand/masar_app_icon.png',
                             height: 156,
                             fit: BoxFit.contain,
                             semanticLabel: loc.tr('sub_brand')),

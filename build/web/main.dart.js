@@ -55108,7 +55108,7 @@ m=g?24:0
 l=g?4:30
 k=A.br(16)
 j=i.c
-q.push(new A.d_(p,h,h,new A.av(new A.cK(o,0,n,m),A.c7(h,A.b7E("assets/brand/logo.png",B.ns,156,j.T("sub_brand"),h),B.p,h,h,new A.bg(B.h,h,h,k,h,h,B.H),h,h,h,new A.a0(0,6,0,l),B.v8,h,h,h),h),h))
+q.push(new A.d_(p,h,h,new A.av(new A.cK(o,0,n,m),A.c7(h,A.b7E("assets/brand/masar_app_icon.png",B.ns,156,j.T("sub_brand"),h),B.p,h,h,new A.bg(B.h,h,h,k,h,h,B.H),h,h,h,new A.a0(0,6,0,l),B.v8,h,h,h),h),h))
 g=g?16:10
 p=A.Ad(h,h,B.RN,h,h,h,h,h,h,B.h,h,B.ajH,B.v5,h,h,h,h,h,h,h)
 q.push(new A.jz(h,g,14,h,h,h,A.mN(B.Z9,h,A.l(j.c.gcD(0)==="ar"?"English":"\u0627\u0644\u0639\u0631\u0628\u064a\u0629",h,h,h,h,h,h,h),j.gRW(),p),h))
@@ -62756,7 +62756,7 @@ A.aSa.prototype={
 $0(){return this.a.a2T(-1)},
 $S:0}
 A.a_4.prototype={
-G(a){return A.b7E("assets/brand/logo.png",B.ns,50,this.c.T("sub_brand"),50)}}
+G(a){return A.b7E("assets/brand/masar_app_icon.png",B.ns,50,this.c.T("sub_brand"),50)}}
 A.uz.prototype={
 G(a){var s=null,r=this.c,q=A.lV(B.h,3)
 return A.c7(s,A.cU(B.vE,B.h,s,s,r*0.36),B.p,s,s,new A.bg(s,s,q,s,B.a3o,B.agh,B.cR),s,r,s,s,s,s,s,r)}}

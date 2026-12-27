@@ -12,7 +12,7 @@ class PortalWordmark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Image.asset(
-        'assets/brand/logo.png',
+        'assets/brand/masar_app_icon.png',
         width: 50,
         height: 50,
         fit: BoxFit.contain,
