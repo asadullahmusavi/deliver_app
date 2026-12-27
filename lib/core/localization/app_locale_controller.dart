@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../storage/session_platform.dart'
+    if (dart.library.js_interop) '../storage/session_platform_web.dart';
+
 class AppLocaleController extends ChangeNotifier {
   static const _key = 'masar_ui_language';
   static const _storage = FlutterSecureStorage();
@@ -108,8 +111,10 @@ class AppLocaleController extends ChangeNotifier {
   Future<void> restore() async {
     String? saved;
     try {
-      saved = await _storage.read(key: _key);
-    } on Exception {
+      saved = useMemorySession
+          ? readLanLanguage(_key)
+          : await _storage.read(key: _key);
+    } catch (_) {
       // Storage can be unavailable in a private browser or on a locked device.
     }
     await load(Locale(saved == 'ar' ? 'ar' : 'en'));
@@ -150,8 +155,12 @@ class AppLocaleController extends ChangeNotifier {
     // Serialize rapid toggles so a slow write cannot restore an older choice.
     _saving = _saving.then((_) async {
       try {
-        await _storage.write(key: _key, value: next.languageCode);
-      } on Exception {
+        if (useMemorySession) {
+          writeLanLanguage(_key, next.languageCode);
+        } else {
+          await _storage.write(key: _key, value: next.languageCode);
+        }
+      } catch (_) {
         // The current session still uses the selected translation.
       }
     });

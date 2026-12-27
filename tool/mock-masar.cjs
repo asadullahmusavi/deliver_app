@@ -86,4 +86,4 @@ async function start(clientOrigin) {
   return { calls, close: () => server.close() };
 }
 
-module.exports = { origin, credentials, start };
+module.exports = { origin, credentials, token, start };

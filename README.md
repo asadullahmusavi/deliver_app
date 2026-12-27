@@ -9,17 +9,23 @@ Use a Flutter installation compatible with pubspec.lock (Flutter 3.47+, Dart 3.1
 ```sh
 flutter pub get
 flutter analyze
-flutter test
-flutter run
+flutter test --dart-define=MASAR_DEMO=true
+flutter run -d web-server --web-hostname=127.0.0.1 --web-port=8080
 ```
 
-With no API_BASE_URL the app opens a prefilled demo login (test / test123). Demo access lasts only for the current session. It never creates an API token or contacts the login server. Try MSR-2612-4710. Shipments, branches and quotes use samples. Masar AI can connect to a Cloudflare Worker. New Shipment opens an interactive map. Choose a destination by name, paste coordinates or tap the map. Compare carriers, add orders and use sample recipient data to review. Finish preview closes the review without asking for sender details or a verification code. Recipient payment on delivery and donations are previews only. No account, tracking record, charge or shipment is created. The planner loads OpenStreetMap tiles. Route previews use local estimates by default. An explicitly enabled OSRM request uses coordinates rounded to three decimals. Use sample locations for testing.
+By default the web and Android apps use `https://api.mshwaar.cloud/api/v1/masar`. Open [the local web app](http://127.0.0.1:8080) manually after starting the server. Sign in again the first time you change servers. Sessions are stored separately for each API address. Run `node tool/check-hosted-api.cjs` to check the public capabilities response and browser CORS headers without sending credentials.
+
+For a trusted private Wi-Fi network, run `powershell.exe -NoProfile -File .\tool\run-lan.ps1 -Address 192.168.1.10` from the project. Substitute your PC's LAN address and open the printed URL on the other device. The launcher checks the hosted API before starting. Add `-Demo` to use sample data if the API is offline. Use test accounts on plain HTTP. You must sign in after each page reload. Use the APK or HTTPS for microphone and GPS access.
+
+Use `--dart-define-from-file=tool/masar-local.json` only when testing against your local Laravel server. A custom `API_BASE_URL` must include the complete Masar route prefix. The repository ignores all generated build folders except `build/web/`. Review generated files before committing them.
+
+With `--dart-define=MASAR_DEMO=true` the app opens a prefilled demo login (test / test123). Demo access lasts only for the current session. It never creates an API token or contacts the login server. Try MSR-2612-4710. Shipments, branches and quotes use samples. Masar AI can connect to a Cloudflare Worker. New Shipment opens an interactive map. Choose a destination by name, paste coordinates or tap the map. Compare carriers, add orders and use sample recipient data to review. Finish preview closes the review without asking for sender details or a verification code. Recipient payment on delivery and donations are previews only. No account, tracking record, charge or shipment is created. The planner loads OpenStreetMap tiles. Route previews use local estimates by default. An explicitly enabled OSRM request uses coordinates rounded to three decimals. Use sample locations for testing.
 
 ### Check parcel tracking in Chrome
 
-Run `flutter run --debug -d chrome` for a demo. Sign in with the prefilled account, open **All shipments** and search for **MSR-2612-4688**. Completed steps have solid blue dots. The blue ring marks the current stage. Gray dots show possible next steps. On a live shipment, use the clock to show or hide recorded timestamps.
+Run `flutter run --debug -d chrome --dart-define=MASAR_DEMO=true` for a demo. Sign in with the prefilled account, open **All shipments** and search for **MSR-2612-4688**. Completed steps have solid blue dots. The blue ring marks the current stage. Gray dots show possible next steps. On a live shipment, use the clock to show or hide recorded timestamps.
 
-For a Chrome check without packaging, add `[chrome only]` to a push commit message. The Flutter workflow launches the debug app in headless Chrome and tests tracking in English and Arabic. The existing verification suite still runs. This option skips both packaging steps for that push only.
+For a Chrome check without packaging, add `[chrome only]` to a push commit message. The Flutter workflow launches the debug app in headless Chrome and tests tracking in English and Arabic. The existing verification suite still runs. This option skips the regular packaging steps for that push only. Add `[masar apk]` on main to separately upload a universal debug APK using the preview package ID. Add `[check hosted api]` for a read-only API and browser access check.
 
 ## Voice and text in Masar AI
 
@@ -127,8 +133,8 @@ The `--no-reload` option passes the PowerShell setting to the PHP server even wh
 
 ### Optional configuration
 
-- Email registration uses `--dart-define=REGISTRATION_PATH=/register` when registration is enabled on the server.
-- Phone sign-in uses `--dart-define=MASAR_PHONE_LOGIN=true` only with an SMS provider configured in Laravel and verified phone bindings. Live phone sign-in requires a six-digit code.
+- The hosted API uses `/register` when registration is enabled on the server. For custom APIs set `--dart-define=REGISTRATION_PATH=/register`.
+- Phone sign-in follows the hosted SMS capability. For custom APIs use `--dart-define=MASAR_PHONE_LOGIN=true` only with an SMS provider configured in Laravel and verified phone bindings. Live phone sign-in requires a six-digit code.
 - Add `--dart-define=MASAR_AI_URL=https://YOUR-WORKER.workers.dev` for direct voice and text chat, or set the Worker URL in Laravel and use `--dart-define=MASAR_API_CHAT=true` for the authenticated chat proxy. The direct Worker takes precedence. With neither option the live app requests drafts through Laravel.
 - Reward balances, referral bonuses and invite links come from the server. An unset policy can legitimately display zero points or a code without a share URL.
 
