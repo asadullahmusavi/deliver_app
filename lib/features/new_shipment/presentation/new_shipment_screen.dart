@@ -14,6 +14,7 @@ import '../../engagement/presentation/merchant_signup.dart';
 import '../../engagement/presentation/shipment_actions.dart';
 import '../../shipments/domain/shipments_repository.dart';
 import '../../shipments/presentation/booking_history_screen.dart';
+import '../../shipments/presentation/tracking_field.dart';
 import '../data/cash_checkout.dart';
 import '../domain/booking_estimate.dart';
 import '../domain/checkout_draft.dart';
@@ -75,34 +76,23 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   DemoBasket? example;
   DemoBasket get basket => example ?? draft;
 
+  final guideKey = GlobalKey();
+  bool guideVisible = true;
+
   Future<void> showGuide() async {
-    final action = await showModalBottomSheet<VoidCallback>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      constraints: const BoxConstraints(maxWidth: 560),
-      builder: (sheet) => SafeArea(
-        top: false,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            ShippingGuide(widget.loc,
-                start: () => Navigator.pop<VoidCallback>(sheet, startTour),
-                dismiss: () => Navigator.pop(sheet)),
-            if (basket.current.destination == null && !movingOrigin) ...[
-              const SizedBox(height: 12),
-              PlannerAnnouncements(
-                  widget.loc,
-                  (item) => Navigator.pop<VoidCallback>(
-                      sheet, () => openAnnouncement(item))),
-            ],
-            const SizedBox(height: 12),
-            _DonationBanner(widget.loc),
-          ]),
-        ),
-      ),
-    );
-    if (mounted) action?.call();
+    FocusScope.of(context).unfocus();
+    setState(() {
+      guideVisible = true;
+      expanded = true;
+    });
+    await WidgetsBinding.instance.endOfFrame;
+    final target = guideKey.currentContext;
+    if (target != null && target.mounted) {
+      await Scrollable.ensureVisible(target,
+          duration: MediaQuery.disableAnimationsOf(target)
+              ? Duration.zero
+              : const Duration(milliseconds: 260));
+    }
   }
 
   Widget plannerHeading(bool wide, bool touring) {
@@ -682,6 +672,39 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
             const SizedBox(height: 8),
             Text(tr('map_help'),
                 style: const TextStyle(fontSize: 12, color: PortalStyle.muted)),
+            // Keep tracking input and loaded rewards intact during a tour.
+            Visibility(
+              key: const ValueKey('planner-extras'),
+              visible: !touring,
+              maintainState: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Divider(height: 28),
+                  TrackingField(repository: widget.shipments, loc: widget.loc),
+                  RewardsCard(widget.loc,
+                      key: const ValueKey('planner-rewards')),
+                  OutlinedButton.icon(
+                    key: const ValueKey('planner-merchant'),
+                    icon: const Icon(Icons.storefront_outlined),
+                    label:
+                        Text(tr('merchant_title'), textAlign: TextAlign.center),
+                    onPressed: () => showMerchantSignup(context, widget.loc),
+                  ),
+                  if (guideVisible)
+                    ShippingGuide(widget.loc,
+                        key: guideKey,
+                        start: startTour,
+                        dismiss: () => setState(() => guideVisible = false)),
+                  if (point == null && !movingOrigin) ...[
+                    const SizedBox(height: 12),
+                    PlannerAnnouncements(widget.loc, openAnnouncement),
+                  ],
+                  const SizedBox(height: 12),
+                  _DonationBanner(widget.loc),
+                ],
+              ),
+            ),
           ],
         ]),
       ),

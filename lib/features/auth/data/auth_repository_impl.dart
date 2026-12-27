@@ -2,6 +2,7 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/storage/token_storage.dart';
+import '../../../core/utils/oman_phone.dart';
 import '../domain/auth_repository.dart';
 
 class AuthRepositoryImpl implements AuthRepository {
@@ -82,7 +83,10 @@ class AuthRepositoryImpl implements AuthRepository {
   bool get canRegister => _registrationPath.hasMatch(ApiEndpoints.register);
 
   @override
-  Future<bool> register({
+  Future<RegistrationResult> register({
+    required String phone,
+    required String locale,
+    Map<String, dynamic>? merchant,
     required String name,
     required String email,
     required String password,
@@ -92,17 +96,25 @@ class AuthRepositoryImpl implements AuthRepository {
     }
     final payload = await _apiClient.postJson(ApiEndpoints.register, data: {
       'name': name.trim(),
+      'phone': OmanPhone.international(phone),
+      'locale': locale,
+      if (merchant != null) 'merchant': merchant,
       'email': email.trim(),
       'password': password,
       'password_confirmation': password,
     });
     final token = _token(payload);
-    if (token == null) {
-      if (payload['success'] == true || payload['user'] is Map) return false;
+    if (token != null) {
+      await _storeToken(token);
+    } else if (payload['success'] != true && payload['user'] is! Map) {
       throw const AppException(message: 'Unrecognized registration response');
     }
-    await _storeToken(token);
-    return true;
+    // Older servers may accept the account while ignoring the application.
+    return (
+      signedIn: token != null,
+      merchantPending:
+          merchant != null && payload['merchant_status'] == 'pending',
+    );
   }
 
   String? _token(Map<String, dynamic> payload) {

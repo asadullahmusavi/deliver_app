@@ -6,6 +6,7 @@ import 'package:delivery_portal/core/network/api_endpoints.dart';
 import 'package:delivery_portal/core/network/live_scope.dart';
 import 'package:delivery_portal/core/theme/app_theme.dart';
 import 'package:delivery_portal/features/branches/data/branches_repository_impl.dart';
+import 'package:delivery_portal/features/engagement/presentation/merchant_signup.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/carrier_panel.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/live_rates_panel.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/new_shipment_controller.dart';
@@ -470,17 +471,22 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      expect(find.byType(TrackingField), findsNothing);
-      expect(find.byType(RewardsCard), findsNothing);
-      expect(find.byType(ShippingGuide), findsNothing);
-      expect(find.byType(ShipmentAnnouncements), findsNothing);
+      // No disclosure control or separate sheet is needed to see these.
       expect(find.byKey(const ValueKey('planner-tools')), findsNothing);
+      expect(find.byType(ExpansionTile), findsNothing);
       expect(find.text(loc.tr('rate_now')).hitTestable(), findsOneWidget);
-      await tester.tap(find.byTooltip(loc.tr('guide_title')));
-      await tester.pumpAndSettle();
+      expect(find.byType(TrackingField), findsOneWidget);
+      expect(find.byType(RewardsCard), findsOneWidget);
       expect(find.byType(ShippingGuide), findsOneWidget);
       expect(find.byType(ShipmentAnnouncements), findsOneWidget);
-      await tester.tap(find.byTooltip(loc.tr('close')).first);
+      expect(find.text(loc.tr('kindness')), findsOneWidget);
+      final merchant = find.byKey(const ValueKey('planner-merchant'));
+      await tester.ensureVisible(merchant);
+      await tester.pumpAndSettle();
+      await tester.tap(merchant);
+      await tester.pumpAndSettle();
+      expect(find.byType(MerchantSignup), findsOneWidget);
+      Navigator.pop(tester.element(find.byType(MerchantSignup)));
       await tester.pumpAndSettle();
 
       Future<void> press(String key) async {
@@ -498,7 +504,12 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      final tracking = find.descendant(
+          of: find.byType(TrackingField), matching: find.byType(TextField));
+      await tester.enterText(tracking, 'MSR-2612');
       await choose(const LatLng(23.613, 58.484));
+      expect(find.text('MSR-2612'), findsOneWidget);
+      expect(find.byType(RewardsCard), findsOneWidget);
       expect(find.byType(LiveRatesPanel), findsOneWidget);
       expect(find.byType(CarrierPanel), findsOneWidget);
       expect(find.text(loc.tr('preview_prices')), findsOneWidget);

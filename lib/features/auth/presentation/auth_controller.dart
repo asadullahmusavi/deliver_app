@@ -81,18 +81,31 @@ class AuthController extends ChangeNotifier {
         401: 'otp_verify_problem',
       });
 
-  Future<void> register(String name, String email, String password) => _update(
-          () => _repository.register(
-                name: name,
-                email: email,
-                password: password,
-              ),
-          errors: const {
-            404: 'auth_unavailable',
-            405: 'auth_unavailable',
-            422: 'auth_registration_invalid',
-            503: 'auth_unavailable',
-          });
+  Future<RegistrationResult?> register(
+      String name, String email, String password,
+      {required String phone,
+      required String locale,
+      Map<String, dynamic>? merchant}) async {
+    RegistrationResult? result;
+    await _update(() async {
+      final account = await _repository.register(
+        name: name,
+        email: email,
+        password: password,
+        phone: phone,
+        locale: locale,
+        merchant: merchant,
+      );
+      result = account;
+      return account.signedIn;
+    }, errors: const {
+      404: 'auth_unavailable',
+      405: 'auth_unavailable',
+      422: 'auth_registration_invalid',
+      503: 'auth_unavailable',
+    });
+    return result;
+  }
 
   Future<void> expire() {
     isAuthenticated = false;

@@ -4,19 +4,20 @@ import '../../core/theme/portal_style.dart';
 
 class PortalChoices extends StatelessWidget {
   const PortalChoices(this.values, this.selected, this.onSelect, this.label,
-      {this.color, super.key});
+      {this.color, this.labelDirection, super.key});
   final Iterable<String> values;
   final String selected;
   final ValueChanged<String> onSelect;
   final String Function(String) label;
   final Color Function(String)? color;
+  final TextDirection? labelDirection;
 
   @override
   Widget build(BuildContext context) =>
       Wrap(spacing: 7, runSpacing: 2, children: [
         for (final value in values)
           ChoiceChip(
-              label: Text(label(value)),
+              label: Text(label(value), textDirection: labelDirection),
               selected: value == selected,
               showCheckmark: false,
               avatar: color != null && value.isNotEmpty

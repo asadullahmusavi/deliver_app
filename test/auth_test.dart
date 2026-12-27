@@ -241,19 +241,96 @@ void main() {
   test('Registration accepts a Masar session only after saving its token',
       () async {
     if (!auth.canRegister) {
-      await auth.register('Test', 'test@example.com', 'password');
+      await auth.register('Test', 'test@example.com', 'password',
+          phone: '91234567', locale: 'en');
       expect(auth.failed, isTrue);
       expect(auth.isAuthenticated, isFalse);
       return;
     }
     storage.token = 'old-session';
     response = {'token': 'new-session', 'token_type': 'Bearer'};
-    await auth.register('Test', 'test@example.com', 'password');
+    await auth.register('Test', 'test@example.com', 'password',
+        phone: '91234567', locale: 'en');
     expect(request.path, ApiEndpoints.register);
     expect(request.headers.containsKey('Authorization'), isFalse);
     expect(auth.isAuthenticated, isTrue);
     expect(storage.token, 'new-session');
+    expect(request.data['phone'], '+96891234567');
+    expect(request.data.containsKey('merchant'), isFalse);
   });
+
+  test(
+      'An older registration response never implies merchant approval or submission',
+      () async {
+    if (!auth.canRegister) return;
+    response = {'token': 'old-api-session'};
+    final result = await auth.register(
+        'Store', 'store@example.test', 'password',
+        phone: '٩١٢٣٤٥٦٧',
+        locale: 'ar',
+        merchant: {
+          'governorate_id': 2,
+          'channel': 'shop',
+          'monthly': '101+',
+          'callback': 'evening',
+        });
+    expect(result, (signedIn: true, merchantPending: false));
+    expect(request.data['phone'], '+96891234567');
+  });
+
+  for (final personal in [true, false]) {
+    testWidgets(
+        'Signup at 320px creates a ${personal ? 'personal' : 'merchant'} account with a contact number',
+        (tester) async {
+      if (!auth.canRegister) return;
+      tester.view.physicalSize = const Size(320, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final loc = AppLocaleController();
+      addTearDown(loc.dispose);
+      addTearDown(() => rootBundle.evict('assets/translations/en.json'));
+      await loc.load(const Locale('en'));
+      await tester.pumpWidget(MaterialApp(
+        builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.45)),
+            child: child!),
+        home: LoginScreen(auth: auth, loc: loc),
+      ));
+      Future<void> tap(Finder target) async {
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.text(loc.tr('auth_new')));
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'Example');
+      await tester.enterText(fields.at(1), '00968 9123 4567');
+      if (personal) {
+        await tap(find.byKey(const ValueKey('registration-mode')));
+        expect(find.text(loc.tr('monthly')), findsNothing);
+        expect(find.text('91234567'), findsOneWidget);
+      }
+      await tester.enterText(fields.at(2), 'example@example.test');
+      await tester.enterText(fields.at(3), 'example password');
+      await tester.enterText(fields.at(4), 'example password');
+      response = {
+        'token': 'signup-session',
+        if (!personal) 'merchant_status': 'pending'
+      };
+      await tap(find.byType(FilledButton));
+      expect(auth.isAuthenticated, isTrue);
+      expect(storage.token, 'signup-session');
+      expect(request.data['phone'], '+96891234567');
+      expect(request.data.containsKey('merchant'), !personal);
+      expect(find.text(loc.tr('merchant_pending')),
+          personal ? findsNothing : findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final language in ['en', 'ar']) {
     testWidgets('account forms in $language', (tester) async {
@@ -261,6 +338,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final loc = AppLocaleController();
+      addTearDown(() => rootBundle.evict('assets/translations/$language.json'));
       await loc.load(Locale(language));
       await tester.pumpWidget(MaterialApp(
           home: Directionality(
@@ -279,7 +357,21 @@ void main() {
       }
       await tester.tap(find.text(loc.tr('auth_new')));
       await tester.pumpAndSettle();
-      expect(find.byType(TextFormField), findsNWidgets(4));
+      expect(find.byType(TextFormField), findsNWidgets(5));
+      expect(find.text(loc.tr('merchant_title')), findsOneWidget);
+      expect(find.text(loc.tr('merchant_mobile')), findsOneWidget);
+      expect(find.text('+968'), findsOneWidget);
+      for (final key in [
+        'free_signup',
+        'no_registration',
+        'no_fees',
+        'governorate',
+        'channel',
+        'monthly',
+        'callback'
+      ]) {
+        expect(find.text(loc.tr(key)), findsOneWidget);
+      }
       final fields = find.byType(TextFormField);
       final button = find.byType(FilledButton);
       Future<void> submit() async {
@@ -290,12 +382,14 @@ void main() {
       }
 
       await tester.enterText(fields.at(0), 'م' * 101);
-      await tester.enterText(fields.at(1), '${'x' * 244}@example.com');
-      await tester.enterText(fields.at(2), 'test123');
+      await tester.enterText(fields.at(1), '+968 9123 45678');
+      await tester.enterText(fields.at(2), '${'x' * 244}@example.com');
       await tester.enterText(fields.at(3), 'test123');
+      await tester.enterText(fields.at(4), 'test123');
       await submit();
       for (final key in [
         'auth_name_length',
+        'eight_digits',
         'auth_email_length',
         'auth_password_length',
       ]) {
@@ -305,9 +399,9 @@ void main() {
       expect(auth.isAuthenticated, isFalse);
 
       await tester.enterText(fields.at(0), ' ${'م' * 100} ');
-      await tester.enterText(fields.at(1), 'missing-domain');
-      await tester.enterText(fields.at(2), 'x' * 73);
+      await tester.enterText(fields.at(2), 'missing-domain');
       await tester.enterText(fields.at(3), 'x' * 73);
+      await tester.enterText(fields.at(4), 'x' * 73);
       await submit();
       expect(find.text(loc.tr('auth_name_length')), findsNothing);
       expect(find.text(loc.tr('auth_invalid')), findsOneWidget);
@@ -315,13 +409,20 @@ void main() {
       expect(auth.isAuthenticated, isFalse);
 
       await tester.enterText(fields.at(0), ' Test ');
-      await tester.enterText(fields.at(1), 'test@example.com');
+      await tester.enterText(
+          fields.at(1), language == 'en' ? '+968 9123 4567' : '٠٠٩٦٨٩١٢٣٤٥٦٧');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(loc.tr('online_store')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(loc.tr('online_store')));
+      await tester.pumpAndSettle();
+      await tester.enterText(fields.at(2), 'test@example.com');
       final validPassword = language == 'en' ? ' 123456 ' : 'x' * 72;
-      await tester.enterText(fields.at(2), validPassword);
-      await tester.enterText(fields.at(3), 'different');
+      await tester.enterText(fields.at(3), validPassword);
+      await tester.enterText(fields.at(4), 'different');
       await submit();
       expect(find.text(loc.tr('auth_mismatch')), findsOneWidget);
-      await tester.enterText(fields.at(3), validPassword);
+      await tester.enterText(fields.at(4), validPassword);
       failure = DioExceptionType.badResponse;
       for (final rejected in {
         503: 'auth_unavailable',
@@ -336,16 +437,24 @@ void main() {
         expect(storage.token, isNull);
       }
       failure = null;
-      response = {'success': true};
+      response = {'success': true, 'merchant_status': 'pending'};
       await submit();
       expect(request.path, ApiEndpoints.register);
       expect(request.data, {
         'name': 'Test',
+        'phone': '+96891234567',
+        'locale': language,
+        'merchant': {
+          'governorate_id': 1,
+          'channel': 'online_store',
+          'monthly': '1–20',
+          'callback': 'afternoon',
+        },
         'email': 'test@example.com',
         'password': validPassword,
         'password_confirmation': validPassword
       });
-      expect(find.text(loc.tr('auth_created')), findsOneWidget);
+      expect(find.text(loc.tr('auth_merchant_created')), findsOneWidget);
       expect(find.text('test@example.com'), findsOneWidget);
       expect(auth.isAuthenticated, isFalse);
     });

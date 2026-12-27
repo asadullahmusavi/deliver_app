@@ -1,5 +1,7 @@
 typedef OtpChallenge = ({String id, int resendAfter});
 
+typedef RegistrationResult = ({bool signedIn, bool merchantPending});
+
 abstract class AuthRepository {
   bool get canRegister;
 
@@ -13,7 +15,10 @@ abstract class AuthRepository {
   });
 
   /// A successful registration can require a separate sign-in.
-  Future<bool> register({
+  Future<RegistrationResult> register({
+    required String phone,
+    required String locale,
+    Map<String, dynamic>? merchant,
     required String name,
     required String email,
     required String password,

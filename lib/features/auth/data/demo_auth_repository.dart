@@ -32,8 +32,11 @@ class DemoAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<bool> register(
+  Future<RegistrationResult> register(
       {required String name,
+      required String phone,
+      required String locale,
+      Map<String, dynamic>? merchant,
       required String email,
       required String password}) async {
     throw const AppException(message: 'Registration requires a live API');

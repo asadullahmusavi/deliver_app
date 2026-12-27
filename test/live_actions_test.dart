@@ -141,9 +141,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, ' متجر ');
     await tester.enterText(find.byType(TextFormField).last, '٩٠٠٠٠٠٠٠');
-    await tester.tap(find.byType(DropdownButtonFormField<int>));
+    expect(tester.widget<Text>(find.text('1–20')).textDirection,
+        TextDirection.ltr);
+    // No implicit region if the authenticated directory lacks Muscat.
+    final region = find.byType(DropdownButtonFormField<int>);
+    expect(tester.state<FormFieldState<int>>(region).value, isNull);
+    expect(tester.getCenter(find.text('+968')).dx,
+        lessThan(tester.getCenter(find.byType(EditableText).last).dx));
+    await tester.tap(region);
     await tester.pumpAndSettle();
     await tester.tap(find.text('جنوب الشرقية').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text(loc.tr('submit')));
     await tester.pumpAndSettle();
     await tester.tap(find.text(loc.tr('submit')));
     await tester.pumpAndSettle();
@@ -154,7 +163,7 @@ void main() {
       'governorate_id': 8,
       'channel': 'social',
       'monthly': '1–20',
-      'callback': 'morning',
+      'callback': 'afternoon',
     });
     expect(find.text(loc.tr('merchant_pending')), findsOneWidget);
   });
@@ -168,6 +177,8 @@ void main() {
     expect(find.text(loc.tr('local_preview')), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).first, 'Preview');
     await tester.enterText(find.byType(TextFormField).last, '90000000');
+    await tester.ensureVisible(find.text(loc.tr('submit')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(loc.tr('submit')));
     await tester.pumpAndSettle();
     expect(find.text(loc.tr('merchant_done')), findsOneWidget);

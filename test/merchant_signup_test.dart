@@ -87,11 +87,20 @@ void main() {
         find.byKey(const ValueKey('merchant_name')), ' Oman Store ');
     final phone = find.byKey(const ValueKey('merchant_phone'));
     await tester.enterText(phone, '+968 9123 45678');
-    await tap(find.byType(DropdownButtonFormField<int>));
-    await tap(find.text('Muscat').last);
+    // Muscat is the second API entry, with an ID distinct from the offline one.
+    final region = find.byType(DropdownButtonFormField<int>);
+    expect(tester.state<FormFieldState<int>>(region).value, 45);
+    await tap(region);
+    await tap(find.text('Dhofar').last);
     await tap(find.text(loc.tr('online_store')));
     await tap(find.text('21–100'));
-    await tap(find.text(loc.tr('afternoon')));
+    expect(
+        tester
+            .widget<ChoiceChip>(
+                find.widgetWithText(ChoiceChip, loc.tr('afternoon')))
+            .selected,
+        isTrue);
+    await tap(find.text(loc.tr('evening')));
     await tap(submit);
     expect(api.requests, isEmpty);
     expect(find.text(loc.tr('eight_digits')).hitTestable(), findsOneWidget);
@@ -100,10 +109,10 @@ void main() {
     expect(api.requests.single, {
       'name': 'Oman Store',
       'phone': '+96891234567',
-      'governorate_id': 45,
+      'governorate_id': 81,
       'channel': 'online_store',
       'monthly': '21–100',
-      'callback': 'afternoon',
+      'callback': 'evening',
     });
     expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
         isNull);
