@@ -1,3 +1,5 @@
+import '../config/env.dart';
+
 class ApiEndpoints {
   const ApiEndpoints._();
 
@@ -7,7 +9,8 @@ class ApiEndpoints {
   static const requestRecovery = '/password/request';
   static const resetPassword = '/password/reset';
   static const String login = '/login';
-  static const register = String.fromEnvironment('REGISTRATION_PATH');
+  static const register = String.fromEnvironment('REGISTRATION_PATH',
+      defaultValue: AppEnv.hosted ? '/register' : '');
   static const me = '/me';
   static const logout = '/logout';
   static const requestOtp = '/otp/request';

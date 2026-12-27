@@ -468,7 +468,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         onPressed: busy ? null : recover,
                         child: Text(tr('auth_forgot'))),
                   if (AppEnv.phoneLogin && !signup && !widget.demo &&
-                      options?.sms != false)
+                      (AppEnv.hosted ? options?.sms == true : options?.sms != false))
                     OutlinedButton.icon(
                       onPressed: busy
                           ? null
