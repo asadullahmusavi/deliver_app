@@ -198,7 +198,9 @@ void main() {
     expect(auth.failureKey, 'auth_connection');
     expect(auth.isAuthenticated, isFalse);
     if (AppEnv.apiBaseUrl == 'http://127.0.0.1:8000/api/v1/masar') {
-      expect(find.textContaining('127.0.0.1:8000'), findsOneWidget);
+      expect(find.text(AppEnv.endpointLabel), findsOneWidget);
+      expect(find.text(loc.tr('auth_local_connection',
+          params: {'address': '127.0.0.1:8000'})), findsOneWidget);
     } else if (AppEnv.demo) {
       expect(find.text(loc.tr('auth_connection')), findsOneWidget);
     }

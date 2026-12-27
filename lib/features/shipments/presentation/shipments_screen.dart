@@ -183,6 +183,7 @@ class _ShipmentsScreenState extends State<ShipmentsScreen> {
                                           borderRadius:
                                               BorderRadius.circular(12),
                                           child: InkWell(
+                                              key: ValueKey(filter),
                                               onTap: () =>
                                                   controller.setTab(filter),
                                               borderRadius:

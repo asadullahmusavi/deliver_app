@@ -70,7 +70,9 @@ class InboxController extends LoadState<List<ShipmentAlert>> {
     final repo = repository;
     final before = _cursor;
     if (repo is! PagedAccountRepository || before == null ||
-        _opening.isNotEmpty || busy || _closed) return;
+        _opening.isNotEmpty || busy || _closed) {
+      return;
+    }
     _revision++;
     await run(() async {
       final page = await repo.page(before: before);

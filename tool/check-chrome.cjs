@@ -99,9 +99,17 @@ async function check() {
         await page.setViewportSize({width: 390, height: 844});
       }
       await click(page.getByRole('textbox').last());
-      await page.locator('input:focus, textarea:focus').first().waitFor({state: 'attached'});
-      await page.keyboard.press('Control+a');
-      await page.keyboard.type('MSR-2612-4688', { delay: 40 });
+      const editor = page.locator('input:focus, textarea:focus').first();
+      await editor.waitFor({state: 'attached'});
+      const trackingCode = 'MSR-2612-4688';
+      // The existing controller survives a locale change. Web accessibility
+      // focus may restore the old selection after a resize, so verify the value.
+      if (lang === en) {
+        await page.keyboard.type(trackingCode, { delay: 40 });
+      } else if (await editor.inputValue() !== trackingCode) {
+        await editor.fill(trackingCode);
+      }
+      assert.equal(await editor.inputValue(), trackingCode);
       await page.keyboard.press('Enter');
       const close = button(lang === en ? 'Close' : 'إغلاق');
       await close.waitFor();

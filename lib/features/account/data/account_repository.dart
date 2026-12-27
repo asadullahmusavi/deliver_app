@@ -105,7 +105,7 @@ class AccountRepository {
 typedef AlertPage = ({List<ShipmentAlert> items, int? cursor, int? unread});
 
 class PagedAccountRepository extends AccountRepository {
-  const PagedAccountRepository(ApiClient client) : super(client);
+  const PagedAccountRepository(super.client);
 
   Future<AlertPage> page({int? before, int? after}) async {
     final json = await _client.getJson(ApiEndpoints.notifications,

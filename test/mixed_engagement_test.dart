@@ -5,6 +5,7 @@ import 'package:delivery_portal/features/shipments/data/shipment_dto.dart';
 import 'package:delivery_portal/features/shipments/domain/shipment_entity.dart';
 import 'package:delivery_portal/features/shipments/domain/shipments_repository.dart';
 import 'package:delivery_portal/features/shipments/presentation/shipment_detail_sheet.dart';
+import 'package:delivery_portal/features/shipments/presentation/shipments_controller.dart';
 import 'package:delivery_portal/features/shipments/presentation/shipments_screen.dart';
 import 'package:delivery_portal/shared/widgets/preview_badge.dart';
 import 'package:flutter/material.dart';
@@ -81,7 +82,7 @@ void main() {
         expect(find.byType(ShipmentCard), findsNothing);
       } else {
         expect(received, findsNothing);
-        await tester.tap(find.text(loc.tr('tab_sent')).last);
+        await tester.tap(find.byKey(const ValueKey(ShipmentTabFilter.sent)));
         await tester.pumpAndSettle();
         expect(find.byType(ShipmentCard), findsOneWidget);
         expect(find.text('ACCOUNT-42'), findsOneWidget);
