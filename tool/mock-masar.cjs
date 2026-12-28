@@ -9,6 +9,7 @@ const token = '1|local-smoke-session';
 
 async function start(clientOrigin) {
   const calls = [];
+  let quoteAttempts = 0;
   const server = createServer(async (request, response) => {
     const { method, headers } = request;
     const { pathname } = new URL(request.url, origin);
@@ -46,6 +47,13 @@ async function start(clientOrigin) {
         return send(200, { items: [] });
       case 'GET /api/v1/masar/branches':
         return send(200, { branches: [] });
+      case 'GET /api/v1/masar/carriers':
+        return send(200, { carriers: [
+          { id: 1, name: 'Oasis Express', services: ['standard', 'vip'],
+            home_delivery: false, branch_pickup: true, cod: false },
+          { id: 2, name: 'Coast Express', services: ['standard'],
+            home_delivery: false, branch_pickup: true, cod: false },
+        ] });
       case 'GET /api/v1/masar/me':
         return send(200, { id: 7, name: 'Chrome Customer', phone: '+96891234567', cod_enabled: false });
       case 'GET /api/v1/masar/ratings':
@@ -61,11 +69,17 @@ async function start(clientOrigin) {
         let raw = '';
         for await (const chunk of request) raw += chunk;
         const quote = JSON.parse(raw);
-        if (quote.from !== '23.61300, 58.48400' || quote.to !== '22.93300, 57.53300' ||
+        if (quote.rate_check !== true || quote.sort !== 'cheapest' ||
+            quote.from !== '23.61300, 58.48400' || quote.to !== '22.93300, 57.53300' ||
             quote.branch !== null || quote.branch_pickup !== false || quote.orders !== 1) {
           return send(422);
         }
-        return send(200, { quotes: [
+        // Duplicate prices exclude both services until the manual refresh.
+        if (++quoteAttempts === 1) {
+          return send(200, { quotes: [],
+            rate_check: { matching_rows: 4, duplicate_groups: 2, other_options: 3 } });
+        }
+        return send(200, { rate_check: { matching_rows: 2, duplicate_groups: 0, other_options: 3 }, quotes: [
           { carrier: 'Oasis Express', carrier_id: 1, service: 'standard',
             price_omr: '2.300', pickup_fee_omr: '0.500', eta_hours: 36 },
           { carrier: 'Coast Express', carrier_id: 2, service: 'standard',

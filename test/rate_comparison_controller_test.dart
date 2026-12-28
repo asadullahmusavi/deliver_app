@@ -102,8 +102,11 @@ void main() {
     await second;
     expect(rates.failed, isFalse);
     expect(rates.data!.single.carrier, 'Current');
+    expect(rates.lastQuery!.quotes!.single['carrier'], 'Current');
+    expect(rates.lastQuery!.request['branch'], 'Depot');
     rates.change(count: 2, pickup: null);
     expect(rates.data, isNull);
+    expect(rates.lastQuery, isNull);
   });
 
   test('Invalid data allows a fresh comparison', () async {
@@ -119,9 +122,12 @@ void main() {
     expect(rates.busy, isFalse);
     final retry = rates.compare();
     expect(rates.failed, isFalse);
+    expect(rates.lastQuery, isNull);
     api.replies.last.complete({'quotes': []});
     await retry;
     expect(rates.data, isEmpty);
+    expect(rates.lastQuery!.quotes, isEmpty);
+    expect(rates.lastQuery!.check, isNull);
   });
 
   testWidgets('Disposal cancels timers and ignores late results',

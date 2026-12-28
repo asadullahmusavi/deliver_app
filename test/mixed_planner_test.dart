@@ -146,6 +146,7 @@ void main() {
       'branch_pickup': true,
       'orders': 3,
       'sort': 'fastest',
+      'rate_check': true,
     });
     expect(rates.data!.single.service, 'vip');
     rates.change(count: 1, pickup: null);
@@ -699,6 +700,7 @@ void main() {
         'branch_pickup': false,
         'orders': 1,
         'sort': 'cheapest',
+        'rate_check': true,
       });
       expect(find.text(loc.tr('no_live_rates')), findsOneWidget);
       expect(find.text('Daleeli'), findsOneWidget);

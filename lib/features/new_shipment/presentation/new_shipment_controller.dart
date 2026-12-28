@@ -8,6 +8,7 @@ import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/response_list.dart';
 import '../domain/carrier_quote.dart';
+import '../domain/rate_query.dart';
 
 /// One query compares parcels travelling between the same two stops.
 /// Sample recipients and checkout prices never enter this request.
@@ -24,6 +25,7 @@ class NewShipmentController extends ChangeNotifier {
   bool fastest = false;
   List<CarrierQuote>? data;
   bool failed = false;
+  RateQuery? lastQuery;
 
   Timer? _debounce;
   Future<void>? _pending;
@@ -68,6 +70,7 @@ class NewShipmentController extends ChangeNotifier {
     if (_disposed || busy || from == to) return;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 260), compare);
+    lastQuery = null;
     failed = false;
     notifyListeners();
   }
@@ -80,6 +83,7 @@ class NewShipmentController extends ChangeNotifier {
     // Only an input change invalidates prices. A same-route refresh replaces
     // the previous cards once a complete, valid response has arrived.
     if (data?.isEmpty == true) data = null;
+    lastQuery = null;
     failed = false;
     final request = _pending = _fetch(_revision);
     notifyListeners();
@@ -94,18 +98,29 @@ class NewShipmentController extends ChangeNotifier {
       'branch_pickup': branch != null,
       'orders': orders,
       'sort': fastest ? 'fastest' : 'cheapest',
+      if (kDebugMode) 'rate_check': true,
     };
+    var receivedResponse = false;
     try {
       final json = await Future.sync(
           () => _client.postJson(ApiEndpoints.quotes, data: payload));
       if (revision != _revision) return;
       outsideArea = false;
-      data = responseList(json, 'quotes').map(CarrierQuote.fromJson).toList();
+      receivedResponse = true;
+      final rows = responseList(json, 'quotes');
+      data = rows.map(CarrierQuote.fromJson).toList();
+      if (kDebugMode) {
+        lastQuery = RateQuery.result(payload, rows, json['rate_check']);
+      }
       _sortRates();
     } catch (error) {
       if (revision != _revision) return;
       if (error is! Exception) rethrow;
       outsideArea = error is AppException && error.code == 'outside_service_area';
+      if (kDebugMode) {
+        lastQuery = RateQuery.failure(payload, error,
+            receivedResponse: receivedResponse);
+      }
       if (outsideArea) data = null;
       failed = true;
     } finally {
@@ -122,6 +137,7 @@ class NewShipmentController extends ChangeNotifier {
     outsideArea = false;
     _debounce?.cancel();
     _pending = null;
+    lastQuery = null;
     failed = false;
     data = null;
   }

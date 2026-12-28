@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -12,6 +13,7 @@ import '../domain/carrier_quote.dart';
 import 'cash_checkout_screen.dart';
 import 'new_shipment_controller.dart';
 import 'rate_card.dart';
+import 'rate_query_details.dart';
 
 /// Keep the alternatives when switching recipients. Only the selected stop
 /// goes to checkout, where the server checks the price again.
@@ -290,6 +292,10 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
               FilledButton(
                   onPressed: model.compare, child: Text(tr('compare'))),
             if (model.data case final quotes?) ..._results(quotes),
+            if (kDebugMode)
+              if (model.lastQuery case final query?)
+                RateQueryDetails(widget.loc, widget.client, query,
+                    model.data?.where(_canCheckout).length ?? 0),
           ],
         ]),
       ),
