@@ -57,13 +57,21 @@ async function start(clientOrigin) {
       case 'GET /api/v1/masar/rewards':
         return send(200, { points: 0, free_shipments: 0, points_per_shipment: 0,
           free_shipment_threshold: 0, referral_bonus: 0 });
-      case 'POST /api/v1/masar/shipments/quotes':
+      case 'POST /api/v1/masar/shipments/quotes': {
+        let raw = '';
+        for await (const chunk of request) raw += chunk;
+        const quote = JSON.parse(raw);
+        if (quote.from !== '23.61300, 58.48400' || quote.to !== '22.93300, 57.53300' ||
+            quote.branch !== null || quote.branch_pickup !== false || quote.orders !== 1) {
+          return send(422);
+        }
         return send(200, { quotes: [
           { carrier: 'Oasis Express', carrier_id: 1, service: 'standard',
             price_omr: '2.300', pickup_fee_omr: '0.500', eta_hours: 36 },
           { carrier: 'Coast Express', carrier_id: 2, service: 'standard',
             price_omr: '2.600', pickup_fee_omr: '0.500', eta_hours: 24 },
         ] });
+      }
       case 'POST /api/v1/masar/checkout/quotes': {
         let raw = '';
         for await (const chunk of request) raw += chunk;

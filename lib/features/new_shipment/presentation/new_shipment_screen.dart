@@ -28,7 +28,6 @@ import 'new_shipment_controller.dart';
 import 'order_review.dart';
 import 'place_picker.dart';
 import 'planner_layout.dart';
-import 'recipient_fields.dart';
 import 'review_footer.dart';
 import 'route_editor.dart';
 import 'shipment_announcements.dart';
@@ -236,6 +235,10 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   LatLng origin = const LatLng(23.556, 58.405);
   String? pickup;
   bool movingOrigin = false;
+  // The starting camera position is never a confirmed stop. Only the
+  // isolated tutorial has a preset route.
+  bool get needsPickup => example == null && pickup == null;
+  bool get editingPickup => needsPickup || movingOrigin;
   bool expanded = false;
   final panel = ScrollController();
   final offers = GlobalKey();
@@ -260,42 +263,35 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     super.dispose();
   }
 
-  void setPoint(LatLng point, [String? name]) {
-    final placingPickup = movingOrigin;
-    final liveBooking = !widget.branches.demo &&
-        example == null &&
-        LiveScope.maybeOf(context) != null;
+  void setPoint(LatLng point, {required bool isPickup, String? name}) {
+    if (!isPickup && needsPickup) return;
+    final order = basket.current;
+    final label = name ?? NewShipmentController.coordinates(point);
     setState(() {
-      if (point != (movingOrigin ? origin : basket.current.destination)) {
-        resetRoute();
-      }
-      final label = name ?? NewShipmentController.coordinates(point);
-      if (movingOrigin) {
+      if (isPickup) {
         if (origin != point) {
+          resetRoute();
           selections.clear();
           pickupDraft.details = '';
         }
         origin = point;
         pickup = label;
-        movingOrigin = false;
       } else {
-        if (basket.current.destination != point) {
-          basket.current.liveRecipient.details = '';
+        if (order.destination != point) {
+          resetRoute();
+          order.liveRecipient.details = '';
         }
-        if (basket.current.destination != point ||
-            basket.current.address != label) {
-          selections.remove(basket.current);
+        if (order.destination != point || order.address != label) {
+          selections.remove(order);
         }
-        basket.current.destination = point;
-        basket.current.address = label;
-        // On a live order the map center is not a pickup. After the first
-        // destination tap, the next tap should fill the remaining stop.
-        if (liveBooking && pickup == null) movingOrigin = true;
+        order.destination = point;
+        order.address = label;
       }
+      movingOrigin = false;
     });
-    if (liveBooking && (pickup == null || basket.current.destination == null)) {
-      edit(pickup == null);
-    } else if (!placingPickup || liveBooking) {
+    if (order.destination == null || order.destination == origin) {
+      edit(false);
+    } else {
       reveal();
     }
   }
@@ -308,22 +304,18 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     if (panel.hasClients) panel.jumpTo(0);
   }
 
-  void destination(LatLng value, [String? label]) {
-    movingOrigin = false;
-    setPoint(value, label);
-  }
+  void destination(LatLng value, [String? label]) =>
+      setPoint(value, isPickup: false, name: label);
 
-  Future<void> pick(bool link, {String? title}) async {
+  Future<void> pick(bool link) async {
+    final isPickup = editingPickup;
+    final title = widget.loc.tr(isPickup ? 'set_pickup' : 'set_destination');
     final result = await showDialog<Place>(
       context: context,
       builder: (_) => PlacePicker(widget.loc, link, title: title),
     );
     if (!mounted || result == null) return;
-    if (movingOrigin) {
-      setPoint(result.point, result.name);
-    } else {
-      destination(result.point, result.name);
-    }
+    setPoint(result.point, isPickup: isPickup, name: result.name);
   }
 
   Future<void> review({bool chooseSampleCarrier = false}) async {
@@ -440,6 +432,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
         selections.clear();
         removed.clear();
         draft = DemoBasket();
+        pickup = null;
         pickupDraft = PickupDraft();
         resetRoute();
         expanded = false;
@@ -457,24 +450,27 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
 
   // Keep the action visible and lead the customer to the first missing detail.
   int get incompleteOrder {
-    final hasPickup = pickup != null || widget.branches.demo || example != null;
     return basket.orders.indexWhere((order) =>
         order.destination == null ||
-        (hasPickup && order.destination == origin));
+        (!needsPickup && order.destination == origin));
   }
 
   void chooseDestination() {
+    if (needsPickup) {
+      choosePickup();
+      return;
+    }
     final index = incompleteOrder;
     if (index < 0) return;
     if (index != basket.active) resetRoute();
     basket.active = index;
     edit(false);
-    pick(false, title: widget.loc.tr('set_destination'));
+    pick(false);
   }
 
   void choosePickup() {
     edit(true);
-    pick(false, title: widget.loc.tr('set_pickup'));
+    pick(false);
   }
 
   Future<void> showRates(int index, {bool refresh = false}) async {
@@ -519,15 +515,15 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     final incomplete = incompleteOrder;
     String? hint, label;
     final VoidCallback? action;
-    if (incomplete >= 0) {
+    if (needsPickup) {
+      label = hint = tr('set_pickup');
+      action = choosePickup;
+    } else if (incomplete >= 0) {
       hint = tr(draft.orders[incomplete].destination == null
           ? 'set_destination'
           : 'same_points');
       label = tr('set_destination');
       action = chooseDestination;
-    } else if (pickup == null) {
-      label = hint = tr('set_pickup');
-      action = choosePickup;
     } else if (missingRate >= 0) {
       // Selecting a pin for editing does not erase the confirmed address.
       final number = {'n': '${missingRate + 1}'};
@@ -590,6 +586,10 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     switch (item) {
       case Announcement.start:
       case Announcement.vip:
+        if (needsPickup) {
+          choosePickup();
+          return;
+        }
         if (LiveScope.maybeOf(context) != null) {
           pick(false);
           return;
@@ -651,21 +651,31 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     final live = !widget.branches.demo && !touring;
     final branch = live ? order.liveBranch : null;
     final branchPoint = branch?.point;
-    final canAdd = !live || _parcelCount < NewShipmentController.maxOrders;
+    final hasPickup = !needsPickup;
+    final canAdd = hasPickup &&
+        (!live || _parcelCount < NewShipmentController.maxOrders);
     final from = touring ? const LatLng(23.556, 58.405) : origin;
     final client = live ? LiveScope.maybeOf(context) : null;
-    final pickupName = (touring ? null : pickup) ??
-        tr(client == null ? 'home_bawshar' : 'set_pickup');
+    final pickupName = touring ? tr('home_bawshar') : pickup ?? tr('choose_stop');
     final pending = client != null && pendingBooking != null;
     final panelKey = ratesKey;
-    final hasPickup = client == null || pickup != null;
-    final footer = client != null
-        ? bookingFooter(client)
-        : ReviewBar(widget.loc, basket,
-            basket.orders.any((o) => o.destination == from), review,
-            preview: live,
-            actionKey: targets[ShippingStep.review],
-            onMissingStop: chooseDestination);
+    final Widget footer;
+    if (client != null) {
+      footer = bookingFooter(client);
+    } else if (!hasPickup) {
+      footer = ReviewFooter(
+          loc: widget.loc,
+          count: 0,
+          hint: tr('set_pickup'),
+          actionLabel: tr('set_pickup'),
+          onReview: choosePickup);
+    } else {
+      footer = ReviewBar(widget.loc, basket,
+          basket.orders.any((o) => o.destination == from), review,
+          preview: live,
+          actionKey: targets[ShippingStep.review],
+          onMissingStop: chooseDestination);
+    }
     return PlannerLayout(
       expanded: expanded,
       onExpand: (value) => setState(() => expanded = value),
@@ -680,17 +690,14 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
               toPoint: point ?? from,
               hasPickup: hasPickup,
               hasDestination: point != null,
-              selectionMode: movingOrigin ? 'from' : 'to',
-              selectedPinId: movingOrigin ? 'from' : 'to',
+              selectionMode: editingPickup ? 'from' : 'to',
+              selectedPinId: editingPickup ? 'from' : 'to',
               fromLabel: tr('from_label'),
               toLabel: '${basket.active + 1}',
               onSelectionModeChanged: (mode) {
-                if (movingOrigin != (mode == 'from')) edit(mode == 'from');
+                if (editingPickup != (mode == 'from')) edit(mode == 'from');
               },
-              onFromChanged: (value) {
-                movingOrigin = true;
-                setPoint(value);
-              },
+              onFromChanged: (value) => setPoint(value, isPickup: true),
               onToChanged: destination,
               routeToBranch: branch != null,
               branches: !live && point != null && order.pickup
@@ -745,10 +752,11 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
               loc: widget.loc,
               pickup: pickupName,
               basket: basket,
-              originSelected: movingOrigin,
+              originSelected: editingPickup,
+              destinationEnabled: hasPickup,
               edit: edit,
               pick: pick,
-              onMap: () => edit(movingOrigin),
+              onMap: () => edit(editingPickup),
               canAdd: canAdd,
               add: () {
                 if (!canAdd) return;
@@ -761,11 +769,11 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
               choose: (i) {
                 if (basket.active != i) resetRoute();
                 basket.active = i;
-                edit(!hasPickup && basket.current.destination != null);
+                edit(false);
               },
             ),
             if (inlineFooter) footer,
-            if (point != null) ...[
+            if (hasPickup && point != null) ...[
               SizedBox(key: offers, height: 12),
               if (live)
                 LiveRatesPanel(
@@ -818,28 +826,16 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 ),
               if (client == null)
                 sampleCarriers(order, live)
-              else if (hasPickup && point != from) ...[
-                if (needsRateHelp) ...[
-                  const SizedBox(height: 16),
-                  Text(tr('recipient_draft'),
-                      style: Theme.of(context).textTheme.titleMedium),
-                  const SizedBox(height: 4),
-                  Text(tr('recipient_draft_help'),
-                      style: const TextStyle(fontSize: 13, color: PortalStyle.muted)),
-                  RecipientFields(widget.loc, order.liveRecipient,
-                      key: ObjectKey(order)),
-                ],
-                if (basket.ready && incompleteOrder < 0)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: OutlinedButton.icon(
-                      key: const ValueKey('open-order-preview'),
-                      onPressed: () => review(chooseSampleCarrier: true),
-                      icon: PreviewBadge(widget.loc, compact: true),
-                      label: Text(tr('preview_review')),
-                    ),
+              else if (basket.ready && incompleteOrder < 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('open-order-preview'),
+                    onPressed: () => review(chooseSampleCarrier: true),
+                    icon: PreviewBadge(widget.loc, compact: true),
+                    label: Text(tr('preview_review')),
                   ),
-              ],
+                ),
             ],
             const SizedBox(height: 8),
             Text(tr('map_help'),
@@ -868,7 +864,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                         key: guideKey,
                         start: startTour,
                         dismiss: () => setState(() => guideVisible = false)),
-                  if (point == null && !movingOrigin) ...[
+                  if (point == null) ...[
                     const SizedBox(height: 12),
                     PlannerAnnouncements(widget.loc, openAnnouncement),
                   ],

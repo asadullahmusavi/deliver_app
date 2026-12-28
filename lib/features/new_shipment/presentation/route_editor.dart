@@ -16,6 +16,7 @@ class RouteEditor extends StatelessWidget {
       required this.onMap,
       required this.add,
       this.canAdd = true,
+      this.destinationEnabled = true,
       required this.remove,
       required this.choose,
       this.onUndo,
@@ -31,7 +32,7 @@ class RouteEditor extends StatelessWidget {
   final ValueChanged<bool> pick;
   final VoidCallback onMap;
   final VoidCallback add;
-  final bool canAdd;
+  final bool canAdd, destinationEnabled;
   final VoidCallback? onUndo;
   final ValueChanged<int> remove;
   final ValueChanged<int> choose;
@@ -63,12 +64,14 @@ class RouteEditor extends StatelessWidget {
                 child: Divider(height: 1)),
             _Stop(
                 label: tr('destination'),
-                value: order.destination == null
-                    ? tr('choose_stop')
-                    : order.address,
+                value: !destinationEnabled
+                    ? tr('pickup_first')
+                    : order.destination == null
+                        ? tr('choose_stop')
+                        : order.address,
                 selected: !originSelected,
                 icon: Icons.location_on_outlined,
-                onTap: () => edit(false)),
+                onTap: destinationEnabled ? () => edit(false) : null),
           ]),
         ]),
       ),
@@ -148,11 +151,13 @@ class _Stop extends StatelessWidget {
   final String value;
   final bool selected;
   final IconData icon;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? PortalStyle.blue : PortalStyle.ink;
+    final color = onTap == null
+        ? PortalStyle.muted
+        : selected ? PortalStyle.blue : PortalStyle.ink;
     return Material(
         color: Colors.transparent,
         child: InkWell(
@@ -186,7 +191,7 @@ class _Stop extends StatelessWidget {
                               fontWeight: FontWeight.w700, fontSize: 15)),
                     ])),
                 const SizedBox(width: 6),
-                const Icon(Icons.edit_outlined,
+                Icon(onTap == null ? Icons.lock_outline : Icons.edit_outlined,
                     size: 17, color: PortalStyle.muted),
               ])),
         ));

@@ -163,9 +163,14 @@ void main() {
         ),
       ));
       await tester.pumpAndSettle();
-      tester
-          .widget<OmanRouteMap>(find.byType(OmanRouteMap))
-          .onToChanged!(const LatLng(23.613, 58.484));
+      OmanRouteMap map() => tester.widget(find.byType(OmanRouteMap));
+      expect(map().selectionMode, 'from');
+      expect(map().hasPickup, isFalse);
+      map().onFromChanged!(const LatLng(23.556, 58.405));
+      await tester.pumpAndSettle();
+      expect(map().selectionMode, 'to');
+      expect(map().hasPickup, isTrue);
+      map().onToChanged!(const LatLng(23.613, 58.484));
       await tester.pumpAndSettle();
       await tester.tap(find.text(loc.tr('review_confirm')));
       await tester.pumpAndSettle();

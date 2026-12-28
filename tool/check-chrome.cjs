@@ -98,8 +98,9 @@ async function check() {
         await place.scrollIntoViewIfNeeded();
         await click(place);
       };
-      await choosePlace(en.set_destination, 'Nizwa');
-      await expectApi('shipments/quotes', () => choosePlace(en.set_pickup, 'Al Qurum, Bawshar'));
+      await choosePlace(en.set_pickup, 'Al Qurum, Bawshar');
+      assert(!api.calls.includes('POST /api/v1/masar/shipments/quotes'));
+      await expectApi('shipments/quotes', () => choosePlace(en.set_destination, 'Nizwa'));
       const rate = page.getByRole('radio', { name: /Coast Express/ });
       await rate.scrollIntoViewIfNeeded();
       await click(rate);

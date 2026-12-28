@@ -96,7 +96,14 @@ class _Planner {
       ),
     ));
     await tester.pumpAndSettle();
+    expect(map.selectionMode, 'from');
+    expect(map.hasPickup, isFalse);
     map.onFromChanged!(const LatLng(23.556, 58.405));
+    await settle();
+    expect(map.selectionMode, 'to');
+    expect(map.hasPickup, isTrue);
+    expect(map.hasDestination, isFalse);
+    expect(api.requests, isEmpty);
     map.onToChanged!(const LatLng(23.613, 58.484));
     await settle();
   }
@@ -118,6 +125,29 @@ class _Planner {
 }
 
 void main() {
+  testWidgets('Editing the pickup retains the destination and reprices the route',
+      (tester) async {
+    final planner = _Planner(tester);
+    await planner.open();
+    await planner.tap(find.text('Courier 8'));
+    expect(planner.panel.selection, isNotNull);
+    final destination = planner.map.toPoint;
+    planner.editor.edit(true);
+    await planner.settle();
+    expect(planner.map.selectionMode, 'from');
+    expect(planner.panel.selection, isNotNull);
+    planner.map.onFromChanged!(const LatLng(23.57440, 58.40954));
+    await planner.settle();
+    expect(planner.map.toPoint, destination);
+    expect(planner.map.hasDestination, isTrue);
+    expect(planner.map.fromPoint, const LatLng(23.57440, 58.40954));
+    expect(planner.api.requests, hasLength(2));
+    expect(planner.api.requests.last['from'], '23.57440, 58.40954');
+    expect(planner.api.requests.last['to'], '23.61300, 58.48400');
+    expect(planner.panel.selection, isNull);
+    expect(planner.cards.single.selected, isFalse);
+  });
+
   testWidgets('A branch survives changing orders and pickup before pricing',
       (tester) async {
     final planner = _Planner(tester);

@@ -12,9 +12,11 @@ import 'package:delivery_portal/features/new_shipment/presentation/live_rates_pa
 import 'package:delivery_portal/features/new_shipment/presentation/new_shipment_controller.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/new_shipment_screen.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/order_review.dart';
-import 'package:delivery_portal/features/new_shipment/presentation/shipment_announcements.dart';
-import 'package:delivery_portal/features/new_shipment/presentation/review_footer.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/rate_card.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/recipient_fields.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/review_footer.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/route_editor.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/shipment_announcements.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/shipping_guide.dart';
 import 'package:delivery_portal/features/shipments/domain/shipments_repository.dart';
 import 'package:delivery_portal/features/shipments/presentation/tracking_field.dart';
@@ -151,14 +153,50 @@ void main() {
     expect(rates.data, isNull);
   });
 
-  testWidgets('Two map taps set real stops and an empty response keeps a draft',
+  testWidgets(
+      'Pasted links set pickup first and use both pins in the rate request',
+      (tester) async {
+    final api = _Api();
+    final loc = await _openPlanner(tester, api);
+    OmanRouteMap map() => tester.widget(find.byType(OmanRouteMap));
+    RouteEditor editor() => tester.widget(find.byType(RouteEditor));
+    Future<void> paste(String coordinates) async {
+      await tester.tap(find.text(loc.tr('link')));
+      await tester.pumpAndSettle();
+      final dialog = find.byType(AlertDialog);
+      final input = find.descendant(of: dialog, matching: find.byType(TextField));
+      await tester.enterText(input, 'https://maps.google.com/?q=$coordinates');
+      await tester.pumpAndSettle();
+      await tester.tap(
+          find.descendant(of: dialog, matching: find.byType(ListTile)));
+      await tester.pumpAndSettle();
+    }
+
+    expect(editor().originSelected, isTrue);
+    await paste('23.57440,58.40954');
+    expect(map().hasPickup, isTrue);
+    expect(map().fromPoint, const LatLng(23.57440, 58.40954));
+    expect(map().hasDestination, isFalse);
+    expect(editor().originSelected, isFalse);
+    expect(api.posts, isEmpty);
+    await paste('23.58456,58.42273');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(api.requests.single['from'], '23.57440, 58.40954');
+    expect(api.requests.single['to'], '23.58456, 58.42273');
+    expect(find.byType(RecipientFields), findsNothing);
+  });
+
+  testWidgets(
+      'Map taps set pickup first and retry keeps recipient entry in checkout',
       (tester) async {
     final api = _Api();
     final loc = await _openPlanner(tester, api, size: const Size(390, 820));
     final tr = loc.tr;
     OmanRouteMap map() => tester.widget(find.byType(OmanRouteMap));
     final footer = find.byType(ReviewFooter);
-    final next = find.descendant(of: footer, matching: find.byType(FilledButton));
+    final next =
+        find.descendant(of: footer, matching: find.byType(FilledButton));
     Future<void> settle() async {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -171,18 +209,43 @@ void main() {
       await settle();
     }
 
+    void expectPlannerOnly() {
+      expect(find.byType(RecipientFields), findsNothing);
+      for (final field in [
+        'detail_recipient',
+        'checkout_recipient_phone',
+        'detail_contents',
+      ]) {
+        expect(find.byKey(ValueKey(field)), findsNothing);
+      }
+    }
+
     expect(map().hasPickup, isFalse);
-    map().onToChanged!(const LatLng(23.58456, 58.42273));
-    await settle();
+    expect(map().hasDestination, isFalse);
     expect(map().selectionMode, 'from');
-    expect(map().hasPickup, isFalse);
-    expect(api.posts, isEmpty);
-    map().onFromChanged!(const LatLng(23.57440, 58.40954));
+    expectPlannerOnly();
+    final center = tester.getCenter(find.byType(OmanRouteMap));
+    // Tap the map itself so a misrouted first tap cannot pass this test.
+    await tester.tapAt(center + const Offset(-48, -20));
     await settle();
     expect(map().hasPickup, isTrue);
+    expect(map().hasDestination, isFalse);
+    expect(map().selectionMode, 'to');
+    final pickup = map().fromPoint;
+    expect(api.posts, isEmpty);
+    expect(find.byType(LiveRatesPanel), findsNothing);
+    await tester.tapAt(center + const Offset(70, -34));
+    // FlutterMap first waits for a possible double tap, then rates debounce.
+    await tester.pump(const Duration(milliseconds: 350));
+    await settle();
+    expect(map().fromPoint, pickup);
     expect(map().hasDestination, isTrue);
-    expect(api.requests.single['from'], '23.57440, 58.40954');
-    expect(api.requests.single['to'], '23.58456, 58.42273');
+    expect(map().toPoint, isNot(pickup));
+    expect(api.requests.single['from'],
+        NewShipmentController.coordinates(pickup));
+    expect(api.requests.single['to'],
+        NewShipmentController.coordinates(map().toPoint));
+    expectPlannerOnly();
     expect(find.text(tr('no_live_rates')), findsOneWidget);
     expect(find.text(tr('choose_rate_for', params: {'n': '1'})), findsNothing);
     expect(find.text(tr('review_confirm')), findsNothing);
@@ -196,17 +259,14 @@ void main() {
     expect(find.byType(OrderReview), findsOneWidget);
     expect(find.byType(CarrierPanel), findsOneWidget);
     expect(api.posts, [ApiEndpoints.quotes]);
+    await tester.enterText(find.byType(TextFormField).first, 'Preview customer');
     await tester.pageBack();
     await settle();
-
-    await tester.enterText(find.byKey(const ValueKey('detail_recipient')), 'Salim');
-    await tester.enterText(find.byKey(const ValueKey('checkout_recipient_phone')),
-        '+968 9123 4567');
-    await tester.enterText(find.byKey(const ValueKey('detail_contents')), 'Books');
+    expectPlannerOnly();
     api.fail = true;
     await press(next);
     expect(find.text(tr('rates_failed_short')), findsOneWidget);
-    expect(find.text('Salim'), findsOneWidget);
+    expectPlannerOnly();
 
     api.fail = false;
     api.rows = [
@@ -216,23 +276,36 @@ void main() {
     expect(find.text(tr('rate_unavailable')), findsOneWidget);
     expect(find.text(tr('review_confirm')), findsNothing);
     expect(find.text(tr('rates_empty_short')), findsOneWidget);
+    expectPlannerOnly();
     api.rows = [
-      {'carrier': 'Courier', 'price_omr': '3.600', 'eta_hours': 8,
-       'service': 'standard', 'carrier_id': 9, 'pickup_fee_omr': '0.500'}
+      {
+        'carrier': 'Courier',
+        'price_omr': '3.600',
+        'eta_hours': 8,
+        'service': 'standard',
+        'carrier_id': 9,
+        'pickup_fee_omr': '0.500',
+      },
     ];
     await press(next);
     expect(api.posts, List.filled(4, ApiEndpoints.quotes));
-    expect(api.requests.toString(), isNot(contains('Salim')));
+    expect(api.requests.toString(), isNot(contains('Preview customer')));
+    expectPlannerOnly();
     await press(find.text('Courier'));
+    expectPlannerOnly();
     // Tapping a pin to edit must not invalidate a confirmed stop.
     map().onSelectionModeChanged!('from');
     await settle();
     expect(find.text(tr('review_confirm')), findsOneWidget);
     await press(next);
     expect(api.posts.last, ApiEndpoints.checkoutQuotes);
-    expect(find.text('Salim'), findsOneWidget);
-    expect(find.text('91234567'), findsOneWidget);
-    expect(find.text('Books'), findsOneWidget);
+    expect(find.byType(RecipientFields), findsOneWidget);
+    expect(find.text('Preview customer'), findsNothing);
+    expect(api.requests.toString(), isNot(contains('Preview customer')));
+    expect(find.byKey(const ValueKey('detail_recipient')), findsOneWidget);
+    expect(find.byKey(const ValueKey('checkout_recipient_phone')),
+        findsOneWidget);
+    expect(find.byKey(const ValueKey('detail_contents')), findsOneWidget);
     expect(api.posts, isNot(contains(ApiEndpoints.shipments)));
   });
 
@@ -283,18 +356,23 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await nextStep('set_destination');
-    expect(find.byType(AlertDialog), findsOneWidget);
-    await tester.tap(find.text('Nizwa'));
-    await tester.pumpAndSettle();
-    expect(find.text(loc.tr('rates_pickup')), findsOneWidget);
-    expect(api.posts, isEmpty);
     await nextStep('set_pickup');
+    expect(find.byType(AlertDialog), findsOneWidget);
     await tester.tap(find.text('Al Qurum, Bawshar'));
+    await tester.pumpAndSettle();
+    expect(map().fromPoint, const LatLng(23.613, 58.484));
+    expect(map().hasDestination, isFalse);
+    expect(find.byType(LiveRatesPanel), findsNothing);
+    expect(api.posts, isEmpty);
+    await nextStep('set_destination');
+    await tester.tap(find.text('Nizwa'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
     expect(api.posts, [ApiEndpoints.quotes]);
+    expect(api.requests.single['from'], '23.61300, 58.48400');
+    expect(api.requests.single['to'], '22.93300, 57.53300');
+    expect(find.byType(RecipientFields), findsNothing);
     expect(find.text(loc.tr('compare')), findsNothing);
     expect(find.byType(CarrierPanel), findsNothing);
     expect(find.text('Courier B').hitTestable(), findsOneWidget);
@@ -463,9 +541,9 @@ void main() {
     }
 
     await tap(footer);
-    await tap(find.text('Nizwa'));
-    await tap(footer);
     await tap(find.text('Al Qurum, Bawshar'));
+    await tap(footer);
+    await tap(find.text('Nizwa'));
     await chooseRate();
     expect(api.requests.last['orders'][0]['destination'], {
       'address': 'Nizwa',
@@ -598,6 +676,13 @@ void main() {
       final tracking = find.descendant(
           of: find.byType(TrackingField), matching: find.byType(TextField));
       await tester.enterText(tracking, 'MSR-2612');
+      final map = tester.widget<OmanRouteMap>(find.byType(OmanRouteMap));
+      expect(map.hasPickup, isFalse);
+      expect(map.selectionMode, 'from');
+      map.onFromChanged!(const LatLng(23.556, 58.405));
+      await tester.pumpAndSettle();
+      expect(find.byType(LiveRatesPanel), findsNothing);
+      expect(api.requests, isEmpty);
       await choose(const LatLng(23.613, 58.484));
       expect(find.text('MSR-2612'), findsOneWidget);
       expect(find.byType(RewardsCard), findsOneWidget);
@@ -640,17 +725,15 @@ void main() {
       expect(tester.getTopLeft(find.text('Courier B')).dy,
           lessThan(tester.getTopLeft(find.text('Courier A')).dy));
 
-      // A price can be compared from the example pin, never submitted.
-      expect(find.text(loc.tr('choose_live_pickup')), findsOneWidget);
+      // With an explicit pickup only identified services are actionable.
+      expect(find.text(loc.tr('choose_live_pickup')), findsNothing);
       Iterable<RateCard> liveCards() =>
           tester.widgetList<RateCard>(find.descendant(
               of: find.byType(LiveRatesPanel),
               matching: find.byType(RateCard)));
-      expect(liveCards().every((card) => card.onTap == null), isTrue);
-      tester
-          .widget<OmanRouteMap>(find.byType(OmanRouteMap))
-          .onFromChanged!(const LatLng(23.556, 58.405));
-      await tester.pumpAndSettle();
+      final unavailable =
+          liveCards().singleWhere((card) => card.quote.carrier == 'Courier A');
+      expect(unavailable.onTap, isNull);
       expect(
           liveCards().where((card) => card.onTap != null).single.quote.carrier,
           'Courier B');
