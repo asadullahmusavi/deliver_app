@@ -179,7 +179,6 @@
   "checkout_invalid": "Check your route and details, then try again.",
   "checkout_unavailable": "This service is currently unavailable. Try again later.",
   "checkout_retry": "We couldn’t confirm the result. Retry here to avoid a duplicate request.",
-  "checkout_disabled": "You can compare prices now. The carrier booking service is currently disabled.",
   "checkout_terms": "Send these details to Masar for review. Payment is in cash. Pickup is subject to approval.",
   "checkout_submit": "Complete order",
   "checkout_pending": "Request received for review. Pickup is still unconfirmed. Save this reference.",
