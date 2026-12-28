@@ -24,13 +24,25 @@ if not exist "%MASAR_BACKEND_DIR%\artisan" (
   exit /b 1
 )
 pushd "%MASAR_BACKEND_DIR%" || exit /b 1
-php.exe "%~dp0check-local-rates.php"
+rem Only the preflight and Laravel inherit these settings. Laravel resolves
+rem relative cache paths from its project root, including on Windows.
+setlocal
+set "MASAR_ACCEPT_BOOKING_REQUESTS=true"
+set "CACHE_DRIVER=file"
+set "APP_CONFIG_CACHE=bootstrap/cache/masar-local-%RANDOM%-%RANDOM%.php"
+if exist "%APP_CONFIG_CACHE%" (
+  echo Local configuration path already exists. Run the launcher again.
+  popd
+  exit /b 1
+)
+php.exe "%~dp0check-local-rates.php" --require-booking
 if errorlevel 1 (
   popd
   exit /b 1
 )
 echo Starting local Laravel on http://%MASAR_HOST%:8000. Use test accounts only.
 start "Masar local API" php.exe artisan serve --no-reload --host=%MASAR_HOST% --port=8000
+endlocal
 popd
 set "MASAR_API=http://%MASAR_HOST%:8000/api/v1/masar"
 set "MASAR_WEB=http://%MASAR_HOST%:8080"

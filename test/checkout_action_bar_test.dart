@@ -11,6 +11,8 @@ class _Price extends Fake implements CheckoutPrice {
   DateTime get expiresAt => DateTime.now().add(remaining);
   @override
   bool get bookingEnabled => true;
+  @override
+  String get total => '3.500';
 }
 
 Widget _page(
@@ -98,6 +100,7 @@ void main() {
     final price = _Price(const Duration(seconds: 61));
     await tester.pumpWidget(page(price));
     expect(find.textContaining('01:01'), findsOneWidget);
+    expect(find.text('Total · 3.500 OMR'), findsOneWidget);
     price.remaining = const Duration(milliseconds: 450);
     await tester.pump(const Duration(seconds: 1));
     expect(find.textContaining('00:01'), findsOneWidget);

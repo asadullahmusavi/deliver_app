@@ -5,7 +5,7 @@ import '../../../core/localization/app_locale_controller.dart';
 import '../domain/checkout_draft.dart';
 import '../domain/checkout_input.dart';
 
-/// The planner and checkout edit the same session-only recipient draft.
+/// Keep the checkout draft in memory across price refreshes and map edits.
 /// Checkout owns the form and validates the fields before submission.
 class RecipientFields extends StatelessWidget {
   const RecipientFields(

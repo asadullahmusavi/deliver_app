@@ -321,14 +321,14 @@ class _LoginScreenState extends State<LoginScreen> {
                                   height: 1.25,
                                   fontWeight: FontWeight.w900,
                                   color: PortalStyle.ink))),
-                      if (widget.demo || kDebugMode)
+                      if (widget.demo)
                         Flexible(child: Container(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 3),
                             decoration: BoxDecoration(
                                 color: const Color(0xFFFFF3DC),
                                 borderRadius: BorderRadius.circular(20)),
-                            child: Text(widget.demo ? tr('demo_tag') : AppEnv.endpointLabel,
+                            child: Text(tr('demo_tag'),
                                 style: const TextStyle(
                                     color: Color(0xFF914409),
                                     fontSize: 12,

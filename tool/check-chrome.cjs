@@ -107,6 +107,9 @@ async function check() {
       await page.getByRole('radio', { name: /Coast Express/, checked: true }).waitFor();
       await expectApi('checkout/quotes', () => click(button(en.review_confirm)));
       await button(en.checkout_submit).waitFor();
+      assert.equal(await button(en.checkout_price).count(), 0);
+      assert.equal(api.calls.filter(x => x === 'POST /api/v1/masar/checkout/quotes').length, 1);
+      assert.equal(await page.getByText(/^API ·/).count(), 0);
       assert(!api.calls.includes('POST /api/v1/masar/shipments'));
       console.log('Verified rate selection and price review without making a booking.');
       await expectApi('notifications', loadApp);

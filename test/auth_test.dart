@@ -7,6 +7,7 @@ import 'package:delivery_portal/core/storage/token_storage.dart';
 import 'package:delivery_portal/features/auth/data/auth_repository_impl.dart';
 import 'package:delivery_portal/features/auth/presentation/auth_controller.dart';
 import 'package:delivery_portal/features/auth/presentation/login_screen.dart';
+import 'package:delivery_portal/shell/portal_header.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -41,6 +42,8 @@ void main() {
     await loc.load(const Locale('en'));
     await tester.pumpWidget(
         MaterialApp(home: LoginScreen(auth: controller, loc: loc, demo: true)));
+    expect(find.text(loc.tr('demo_tag')), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^API ')), findsNothing);
     final fields = find.byType(TextFormField);
     expect(tester.widget<TextFormField>(fields.first).controller!.text, 'test');
     expect(
@@ -175,6 +178,29 @@ void main() {
     expect(storage.token, isNull);
   });
 
+  testWidgets('Portal headers show only the demo badge in demo mode',
+      (tester) async {
+    final loc = AppLocaleController();
+    addTearDown(loc.dispose);
+    for (final dark in [false, true]) {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: PortalHeader(
+            loc: loc,
+            dark: dark,
+            branches: () {},
+            logout: () {},
+            inbox: null,
+            openInbox: () {},
+          ),
+        ),
+      ));
+      expect(find.textContaining(RegExp(r'^API ')), findsNothing);
+      expect(find.text(loc.tr('demo_tag')),
+          AppEnv.demo ? findsOneWidget : findsNothing);
+    }
+  });
+
   testWidgets('unreachable API keeps inputs and allows a successful retry',
       (tester) async {
     final loc = AppLocaleController();
@@ -182,6 +208,8 @@ void main() {
     await loc.load(const Locale('en'));
     await tester
         .pumpWidget(MaterialApp(home: LoginScreen(auth: auth, loc: loc)));
+    expect(find.text(loc.tr('demo_tag')), findsNothing);
+    expect(find.textContaining(RegExp(r'^API ')), findsNothing);
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.first, 'sender');
     await tester.enterText(fields.last, 'passphrase');
@@ -198,7 +226,6 @@ void main() {
     expect(auth.failureKey, 'auth_connection');
     expect(auth.isAuthenticated, isFalse);
     if (AppEnv.apiBaseUrl == 'http://127.0.0.1:8000/api/v1/masar') {
-      expect(find.text(AppEnv.endpointLabel), findsOneWidget);
       expect(find.text(loc.tr('auth_local_connection',
           params: {'address': '127.0.0.1:8000'})), findsOneWidget);
     } else if (AppEnv.demo) {

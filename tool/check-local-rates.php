@@ -42,6 +42,16 @@ try {
         throw new RuntimeException();
     }
 
+    $booking = $app['config']->get('masar_checkout.accept_requests') === true;
+    if (in_array('--require-booking', $argv, true)) {
+        $error = 'Local launch requires uncached Laravel settings, booking enabled and the file cache. Check backend main.';
+        if ($app->configurationIsCached() || !$booking
+            || $app['config']->get('cache.default') !== 'file'
+            || $app['config']->get('cache.stores.file.driver') !== 'file') {
+            throw new RuntimeException();
+        }
+    }
+
     $error = 'Local POST api/v1/masar/shipments/quotes missing. Check backend main and the Laravel route cache.';
     Facade::setFacadeApplication($app);
     if ($app->routesAreCached()) {
@@ -71,7 +81,7 @@ try {
     $pdo->exec('ROLLBACK');
 
     echo "Local delivery_system has $home home and $branch branch rates.", PHP_EOL;
-    echo $app['config']->get('masar_checkout.accept_requests') === true
+    echo $booking
         ? 'Local booking requests are enabled.' : 'Local booking requests are disabled. Rates are for comparison only.', PHP_EOL;
     if (!$home && !$branch) {
         $error = 'No eligible rates. Check active OM carriers, active rates, service, ETA, prices and duplicate options.';

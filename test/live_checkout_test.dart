@@ -4,6 +4,7 @@ import 'package:delivery_portal/core/error/app_exception.dart';
 import 'package:delivery_portal/core/localization/app_locale_controller.dart';
 import 'package:delivery_portal/core/network/api_client.dart';
 import 'package:delivery_portal/core/network/api_endpoints.dart';
+import 'package:delivery_portal/features/new_shipment/data/booking_recovery.dart';
 import 'package:delivery_portal/features/new_shipment/data/cash_checkout.dart';
 import 'package:delivery_portal/features/new_shipment/domain/carrier_quote.dart';
 import 'package:delivery_portal/features/new_shipment/domain/checkout_draft.dart';
@@ -72,6 +73,9 @@ class _Client extends Fake implements ApiClient {
   @override
   Future<Map<String, dynamic>> getJson(String path,
       {Map<String, dynamic>? queryParameters}) async {
+    if (path == ApiEndpoints.me) {
+      return {'id': 7, 'name': 'Sender', 'phone': '+96891234567'};
+    }
     calls.add(path);
     expect(path, ApiEndpoints.paymentStatus(_payment));
     return {
@@ -371,6 +375,11 @@ void main() {
     final client = _Client()..quoteGate = Completer<void>();
     final loc = await _openReview(tester, _mapped(client));
     expect(find.text(loc.tr('checkout_pricing')), findsOneWidget);
+    expect(find.text(loc.tr('recipient_heading')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pickup_address_details')), findsNothing);
+    expect(find.byKey(const ValueKey('checkout_destination_details')), findsNothing);
+    await _enter(tester, 'detail_contents', 'Books');
+    expect(client.bodies.single.toString(), isNot(contains('Books')));
     expect(find.text(loc.tr('checkout_price')), findsNothing);
     expect(find.text(loc.tr('checkout_submit')), findsNothing);
     addTearDown(tester.view.reset);
@@ -379,6 +388,8 @@ void main() {
     expect(client.calls, [ApiEndpoints.checkoutQuotes]);
     client.quoteGate!.complete();
     await tester.pumpAndSettle();
+    expect(find.text('Books'), findsOneWidget);
+    await _enter(tester, 'detail_contents', '');
     expect(client.bodies.single['origin']['address'], 'Muscat');
     expect(client.bodies.single['orders'][0]['destination']['address'], 'Sur');
     expect(find.text('3.500 OMR'), findsOneWidget);
@@ -394,6 +405,47 @@ void main() {
     expect(client.calls, [ApiEndpoints.checkoutQuotes, ApiEndpoints.shipments]);
     expect(client.bodies.last.containsKey('sender'), isFalse);
     expect(find.text(loc.tr('checkout_pending')), findsOneWidget);
+  });
+
+  testWidgets('A precise pickup opens recipient entry without address confirmation',
+      (tester) async {
+    final client = _Client();
+    final route = _mapped(client, destination: '23.55832, 58.38226');
+    final model = CashCheckout.forStops(client,
+        from: const LatLng(23.58870, 58.45830),
+        pickup: '23.58870, 58.45830',
+        stops: route.stops,
+        recovery: await BookingRecovery.open(client));
+    final loc = await _openReview(tester, model);
+    await tester.pumpAndSettle();
+    expect(client.calls, [ApiEndpoints.checkoutQuotes]);
+    expect(find.text(loc.tr('checkout_price')), findsNothing);
+    expect(find.byKey(const ValueKey('detail_recipient')), findsOneWidget);
+    expect(find.text('23.58870, 58.45830'), findsOneWidget);
+    await _tap(tester, find.text(loc.tr('edit_delivery')));
+    expect(find.text('23.58870, 58.45830'), findsOneWidget);
+    expect(find.byKey(const ValueKey('detail_recipient')), findsOneWidget);
+    expect(client.calls, [ApiEndpoints.checkoutQuotes]);
+  });
+
+  testWidgets('City pickup requests only missing directions beside recipient details',
+      (tester) async {
+    final client = _Client();
+    final route = _mapped(client);
+    final model = CashCheckout.forStops(client,
+        from: route.from, pickup: 'Nizwa', stops: route.stops,
+        recovery: await BookingRecovery.open(client));
+    final loc = await _openReview(tester, model);
+    expect(client.calls, isEmpty);
+    expect(find.byKey(const ValueKey('detail_recipient')), findsOneWidget);
+    expect(find.byKey(const ValueKey('checkout_destination_details')), findsNothing);
+    await _enter(tester, 'detail_recipient', 'Saeed');
+    await _enter(tester, 'pickup_address_details', 'Gate 4');
+    await _tap(tester, find.text(loc.tr('checkout_price')));
+    expect(client.bodies.single['origin']['address'], 'Nizwa, Gate 4');
+    expect(client.bodies.single.toString(), isNot(contains('Saeed')));
+    expect(find.text('Saeed'), findsOneWidget);
+    expect(find.text(loc.tr('checkout_submit')), findsOneWidget);
   });
 
   testWidgets(
@@ -429,6 +481,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(loc.tr('checkout_quote_retry')), findsOneWidget);
     expect(find.text('Muscat'), findsOneWidget);
+    expect(find.byKey(const ValueKey('detail_recipient')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pickup_address_details')), findsNothing);
     expect(client.calls, [ApiEndpoints.checkoutQuotes]);
     client.fail = null;
     await _tap(tester, find.text(loc.tr('checkout_price')));
@@ -467,7 +521,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(client.bodies.single['donation'], isFalse);
     expect(client.bodies.single['orders'][0]['cod'], isFalse);
-    expect(find.text(loc.tr('back_edit')).hitTestable(), findsOneWidget);
+    expect(find.text(loc.tr('edit_delivery')).hitTestable(), findsOneWidget);
     final edit = find.byType(ListTile);
     for (final label in [
       'pickup_address',
@@ -481,7 +535,7 @@ void main() {
           findsOneWidget);
     }
     await _enter(tester, 'detail_recipient', 'سالم');
-    await _tap(tester, find.text(loc.tr('back_edit')));
+    await _tap(tester, find.text(loc.tr('edit_delivery')));
     expect(find.byKey(const ValueKey('checkout_destination')), findsNothing);
     expect(find.text('Sur'), findsOneWidget);
     await _enter(tester, 'checkout_destination_details', 'مبنى ٥');

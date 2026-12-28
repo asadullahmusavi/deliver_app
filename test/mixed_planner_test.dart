@@ -559,7 +559,7 @@ void main() {
     expect(find.text(loc.tr('checkout_submit')).hitTestable(), findsOneWidget);
     tester.view.resetViewInsets();
     await tester.pumpAndSettle();
-    await press('back_edit');
+    await press('edit_delivery');
     expect(find.byKey(const ValueKey('checkout_destination')), findsNothing);
     await enter('checkout_destination_details', 'Unit 3');
     await tap(find.text(loc.tr('change_pin')).last);
@@ -593,7 +593,7 @@ void main() {
     expect(find.text('Salim'), findsOneWidget);
     expect(find.text('91234567'), findsOneWidget);
     expect(find.text('Books'), findsOneWidget);
-    expect(find.text(loc.tr('back_edit')), findsNothing);
+    expect(find.text(loc.tr('edit_delivery')), findsNothing);
     expect(find.text(loc.tr('checkout_submit')), findsNothing);
     api.timeout = false;
     await press('retry');

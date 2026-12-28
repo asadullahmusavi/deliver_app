@@ -133,7 +133,18 @@ class _CheckoutActionBarState extends State<CheckoutActionBar>
     final compact = box.maxHeight < 300;
     Widget controls = action;
     if (seconds != null) {
-      final status = _status(seconds);
+      final status = seconds == 0 || compact
+          ? _status(seconds)
+          : Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 16,
+              children: [
+                Text("${widget.loc.tr('total')} · ${widget.price!.total} OMR",
+                    style: const TextStyle(fontWeight: FontWeight.w800)),
+                _status(seconds),
+              ],
+            );
       controls = compact && box.maxWidth >= 440
           ? Row(children: [
               Expanded(child: status),
