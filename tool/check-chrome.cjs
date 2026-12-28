@@ -106,10 +106,12 @@ async function check() {
       assert(!api.calls.includes('GET /api/v1/masar/carriers'));
       await expectApi('carriers', () => click(viewQuery));
       const matching = /matching_rows\D*4/;
-      await page.getByText(matching).or(page.getByLabel(matching)).first().waitFor();
-      const closeQuery = button(en.close);
-      await click(closeQuery);
-      await closeQuery.waitFor({ state: 'hidden' });
+      const queryResult = page.getByText(matching).or(page.getByLabel(matching)).first();
+      await queryResult.waitFor();
+      await click(button(en.close));
+      // The shipment tutorial also has a Close button after the dialog exits.
+      await queryResult.waitFor({ state: 'hidden' });
+      await viewQuery.waitFor();
       assert.equal(api.calls.filter(x => x === 'GET /api/v1/masar/carriers').length, 1);
       assert(!api.calls.includes('POST /api/v1/masar/checkout/quotes'));
       const refresh = page.getByRole('button', { name: en.refresh_rates, exact: true }).last();
