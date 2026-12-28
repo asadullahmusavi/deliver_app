@@ -151,6 +151,91 @@ void main() {
     expect(rates.data, isNull);
   });
 
+  testWidgets('Two map taps set real stops and an empty response keeps a draft',
+      (tester) async {
+    final api = _Api();
+    final loc = await _openPlanner(tester, api, size: const Size(390, 820));
+    final tr = loc.tr;
+    OmanRouteMap map() => tester.widget(find.byType(OmanRouteMap));
+    final footer = find.byType(ReviewFooter);
+    final next = find.descendant(of: footer, matching: find.byType(FilledButton));
+    Future<void> settle() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+    }
+    Future<void> press(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await settle();
+    }
+
+    expect(map().hasPickup, isFalse);
+    map().onToChanged!(const LatLng(23.58456, 58.42273));
+    await settle();
+    expect(map().selectionMode, 'from');
+    expect(map().hasPickup, isFalse);
+    expect(api.posts, isEmpty);
+    map().onFromChanged!(const LatLng(23.57440, 58.40954));
+    await settle();
+    expect(map().hasPickup, isTrue);
+    expect(map().hasDestination, isTrue);
+    expect(api.requests.single['from'], '23.57440, 58.40954');
+    expect(api.requests.single['to'], '23.58456, 58.42273');
+    expect(find.text(tr('no_live_rates')), findsOneWidget);
+    expect(find.text(tr('choose_rate_for', params: {'n': '1'})), findsNothing);
+    expect(find.text(tr('review_confirm')), findsNothing);
+    expect(find.descendant(of: footer, matching: find.text(tr('refresh_rates'))),
+        findsOneWidget);
+
+    final preview = find.byKey(const ValueKey('open-order-preview'));
+    expect(find.ancestor(of: preview, matching: find.byType(ExpansionTile)),
+        findsNothing);
+    await press(preview);
+    expect(find.byType(OrderReview), findsOneWidget);
+    expect(find.byType(CarrierPanel), findsOneWidget);
+    expect(api.posts, [ApiEndpoints.quotes]);
+    await tester.pageBack();
+    await settle();
+
+    await tester.enterText(find.byKey(const ValueKey('detail_recipient')), 'Salim');
+    await tester.enterText(find.byKey(const ValueKey('checkout_recipient_phone')),
+        '+968 9123 4567');
+    await tester.enterText(find.byKey(const ValueKey('detail_contents')), 'Books');
+    api.fail = true;
+    await press(next);
+    expect(find.text(tr('rates_failed_short')), findsOneWidget);
+    expect(find.text('Salim'), findsOneWidget);
+
+    api.fail = false;
+    api.rows = [
+      {'carrier': 'Sample', 'price_omr': '3.600', 'eta_hours': 8}
+    ];
+    await press(next);
+    expect(find.text(tr('rate_unavailable')), findsOneWidget);
+    expect(find.text(tr('review_confirm')), findsNothing);
+    expect(find.text(tr('rates_empty_short')), findsOneWidget);
+    api.rows = [
+      {'carrier': 'Courier', 'price_omr': '3.600', 'eta_hours': 8,
+       'service': 'standard', 'carrier_id': 9, 'pickup_fee_omr': '0.500'}
+    ];
+    await press(next);
+    expect(api.posts, List.filled(4, ApiEndpoints.quotes));
+    expect(api.requests.toString(), isNot(contains('Salim')));
+    await press(find.text('Courier'));
+    // Tapping a pin to edit must not invalidate a confirmed stop.
+    map().onSelectionModeChanged!('from');
+    await settle();
+    expect(find.text(tr('review_confirm')), findsOneWidget);
+    await press(next);
+    expect(api.posts.last, ApiEndpoints.checkoutQuotes);
+    expect(find.text('Salim'), findsOneWidget);
+    expect(find.text('91234567'), findsOneWidget);
+    expect(find.text('Books'), findsOneWidget);
+    expect(api.posts, isNot(contains(ApiEndpoints.shipments)));
+  });
+
   testWidgets('Signed-in map review books the selected live rate without OTP',
       (tester) async {
     final api = _Api()

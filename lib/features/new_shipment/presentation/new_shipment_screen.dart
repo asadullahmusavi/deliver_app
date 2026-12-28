@@ -28,6 +28,7 @@ import 'new_shipment_controller.dart';
 import 'order_review.dart';
 import 'place_picker.dart';
 import 'planner_layout.dart';
+import 'recipient_fields.dart';
 import 'review_footer.dart';
 import 'route_editor.dart';
 import 'shipment_announcements.dart';
@@ -239,10 +240,16 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   final panel = ScrollController();
   final offers = GlobalKey();
   var ratesKey = GlobalKey<LiveRatesPanelState>();
+  RateAvailability availability = RateAvailability.loading;
+  bool get needsRateHelp =>
+      availability == RateAvailability.empty ||
+      availability == RateAvailability.failed ||
+      availability == RateAvailability.preview;
 
   void resetRoute() {
     // Retire in-flight rate requests whenever the active stop or pin changes.
     ratesKey = GlobalKey<LiveRatesPanelState>();
+    availability = RateAvailability.loading;
     route = null;
   }
 
@@ -254,9 +261,9 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   }
 
   void setPoint(LatLng point, [String? name]) {
-    final showRatesAfterPickup = movingOrigin &&
-        basket.current.destination != null &&
-        !widget.branches.demo &&
+    final placingPickup = movingOrigin;
+    final liveBooking = !widget.branches.demo &&
+        example == null &&
         LiveScope.maybeOf(context) != null;
     setState(() {
       if (point != (movingOrigin ? origin : basket.current.destination)) {
@@ -281,9 +288,16 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
         }
         basket.current.destination = point;
         basket.current.address = label;
+        // On a live order the map center is not a pickup. After the first
+        // destination tap, the next tap should fill the remaining stop.
+        if (liveBooking && pickup == null) movingOrigin = true;
       }
     });
-    if (showRatesAfterPickup) reveal();
+    if (liveBooking && (pickup == null || basket.current.destination == null)) {
+      edit(pickup == null);
+    } else if (!placingPickup || liveBooking) {
+      reveal();
+    }
   }
 
   void edit(bool originSelected) {
@@ -297,7 +311,6 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   void destination(LatLng value, [String? label]) {
     movingOrigin = false;
     setPoint(value, label);
-    reveal();
   }
 
   Future<void> pick(bool link, {String? title}) async {
@@ -313,12 +326,13 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     }
   }
 
-  Future<void> review() async {
+  Future<void> review({bool chooseSampleCarrier = false}) async {
     final done = await Navigator.push<bool>(
         context,
         MaterialPageRoute(
           builder: (_) => OrderReview(
-              widget.loc, basket, pickup ?? widget.loc.tr('home_bawshar')),
+              widget.loc, basket, pickup ?? widget.loc.tr('home_bawshar'),
+              chooseSampleCarrier: chooseSampleCarrier),
         ));
     if (mounted && done == true) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -395,7 +409,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
       }
       // Account recovery may finish after the customer changed the route.
       if (!mounted || (pendingBooking == null &&
-          (pickup == null || movingOrigin || incompleteOrder >= 0 ||
+          (pickup == null || incompleteOrder >= 0 ||
               draft.orders.any((o) => !selections.containsKey(o))))) {
         return;
       }
@@ -463,7 +477,8 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     pick(false, title: widget.loc.tr('set_pickup'));
   }
 
-  Future<void> showRates(int index) async {
+  Future<void> showRates(int index, {bool refresh = false}) async {
+    FocusScope.of(context).unfocus();
     final order = draft.orders[index];
     setState(() {
       if (draft.active != index) resetRoute();
@@ -474,7 +489,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     if (!mounted || basket.current != order || selections.containsKey(order)) {
       return;
     }
-    await ratesKey.currentState?.revealRates();
+    await ratesKey.currentState?.revealRates(refresh: refresh);
   }
 
   Widget bookingFooter(ApiClient client) {
@@ -510,12 +525,31 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
           : 'same_points');
       label = tr('set_destination');
       action = chooseDestination;
-    } else if (pickup == null || movingOrigin) {
+    } else if (pickup == null) {
       label = hint = tr('set_pickup');
       action = choosePickup;
     } else if (missingRate >= 0) {
-      label = hint = tr('choose_rate_for', params: {'n': '${missingRate + 1}'});
-      action = () => showRates(missingRate);
+      // Selecting a pin for editing does not erase the confirmed address.
+      final number = {'n': '${missingRate + 1}'};
+      if (missingRate != draft.active) {
+        label = hint = tr('view_rates_for', params: number);
+        action = () => showRates(missingRate);
+      } else if (availability == RateAvailability.loading) {
+        label = hint = tr('loading_rates');
+        action = null;
+      } else if (availability == RateAvailability.outside) {
+        label = hint = tr('edit_route');
+        action = () => edit(false);
+      } else if (needsRateHelp) {
+        label = tr('refresh_rates');
+        hint = tr(availability == RateAvailability.failed
+            ? 'rates_failed_short'
+            : 'rates_empty_short');
+        action = () => showRates(missingRate, refresh: true);
+      } else {
+        label = hint = tr('choose_rate_for', params: number);
+        action = () => showRates(missingRate);
+      }
     } else if (count > NewShipmentController.maxOrders) {
       hint = tr('checkout_limit');
       label = tr('parcel_limit');
@@ -623,6 +657,8 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     final pickupName = (touring ? null : pickup) ??
         tr(client == null ? 'home_bawshar' : 'set_pickup');
     final pending = client != null && pendingBooking != null;
+    final panelKey = ratesKey;
+    final hasPickup = client == null || pickup != null;
     final footer = client != null
         ? bookingFooter(client)
         : ReviewBar(widget.loc, basket,
@@ -642,13 +678,15 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
               insets: insets,
               fromPoint: from,
               toPoint: point ?? from,
+              hasPickup: hasPickup,
               hasDestination: point != null,
               selectionMode: movingOrigin ? 'from' : 'to',
               selectedPinId: movingOrigin ? 'from' : 'to',
               fromLabel: tr('from_label'),
               toLabel: '${basket.active + 1}',
-              onSelectionModeChanged: (mode) =>
-                  setState(() => movingOrigin = mode == 'from'),
+              onSelectionModeChanged: (mode) {
+                if (movingOrigin != (mode == 'from')) edit(mode == 'from');
+              },
               onFromChanged: (value) {
                 movingOrigin = true;
                 setPoint(value);
@@ -723,7 +761,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
               choose: (i) {
                 if (basket.active != i) resetRoute();
                 basket.active = i;
-                edit(false);
+                edit(!hasPickup && basket.current.destination != null);
               },
             ),
             if (inlineFooter) footer,
@@ -732,7 +770,14 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
               if (live)
                 LiveRatesPanel(
                   // Discard pending results together with the old route.
-                  key: ratesKey,
+                  key: panelKey,
+                  onAvailabilityChanged: (value) {
+                    if (!mounted || ratesKey != panelKey ||
+                        order != draft.current || availability == value) {
+                      return;
+                    }
+                    setState(() => availability = value);
+                  },
                   loc: widget.loc,
                   client: widget.client,
                   from: from,
@@ -773,24 +818,28 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 ),
               if (client == null)
                 sampleCarriers(order, live)
-              else
-                ExpansionTile(
-                  tilePadding: EdgeInsets.zero,
-                  title: Text(tr('preview_review'),
-                      style: const TextStyle(
-                          fontSize: 14, fontWeight: FontWeight.w600)),
-                  leading: PreviewBadge(widget.loc, compact: true),
-                  children: [
-                    sampleCarriers(order, true),
-                    TextButton(
-                      onPressed: basket.ready &&
-                              !basket.orders.any((o) => o.destination == from)
-                          ? review
-                          : null,
-                      child: Text(tr('preview_review')),
+              else if (hasPickup && point != from) ...[
+                if (needsRateHelp) ...[
+                  const SizedBox(height: 16),
+                  Text(tr('recipient_draft'),
+                      style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 4),
+                  Text(tr('recipient_draft_help'),
+                      style: const TextStyle(fontSize: 13, color: PortalStyle.muted)),
+                  RecipientFields(widget.loc, order.liveRecipient,
+                      key: ObjectKey(order)),
+                ],
+                if (basket.ready && incompleteOrder < 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: OutlinedButton.icon(
+                      key: const ValueKey('open-order-preview'),
+                      onPressed: () => review(chooseSampleCarrier: true),
+                      icon: PreviewBadge(widget.loc, compact: true),
+                      label: Text(tr('preview_review')),
                     ),
-                  ],
-                ),
+                  ),
+              ],
             ],
             const SizedBox(height: 8),
             Text(tr('map_help'),

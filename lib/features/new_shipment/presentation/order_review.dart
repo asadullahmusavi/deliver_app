@@ -6,10 +6,13 @@ import '../../../shared/widgets/preview_badge.dart';
 import '../../engagement/presentation/merchant_signup.dart';
 import '../domain/checkout_input.dart';
 import '../domain/order_draft.dart';
+import 'carrier_panel.dart';
 import 'demo_payment.dart';
 
 class OrderReview extends StatefulWidget {
-  const OrderReview(this.loc, this.basket, this.origin, {super.key});
+  const OrderReview(this.loc, this.basket, this.origin,
+      {this.chooseSampleCarrier = false, super.key});
+  final bool chooseSampleCarrier;
   final AppLocaleController loc;
   final DemoBasket basket;
   final String origin;
@@ -51,8 +54,23 @@ class _OrderReviewState extends State<OrderReview> {
         subtitle: Text(
             '${tr('orders')}: ${basket.orders.length} · ${tr('each_shipment_bonus')}'),
       )),
-      for (int i = 0; i < basket.orders.length; i++)
-        _Recipient(basket.orders[i], widget.loc, () => setState(() {}), i + 1),
+      for (final (i, order) in basket.orders.indexed) ...[
+        _Recipient(order, widget.loc, () => setState(() {}), i + 1),
+        // Keep sample services inside the explicitly labelled preview.
+        if (widget.chooseSampleCarrier)
+          CarrierPanel(
+            widget.loc,
+            order,
+            (branch) => setState(() {
+              order.pickup = branch;
+              if (!branch && order.carrier == 'Genakom VIP') {
+                order.carrier = 'Daleeli';
+              }
+            }),
+            (name) => setState(() => order.carrier = name),
+            preview: true,
+          ),
+      ],
     ]);
     final summary =
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

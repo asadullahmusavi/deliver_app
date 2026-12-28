@@ -135,6 +135,7 @@ class OmanRouteMap extends StatefulWidget {
   const OmanRouteMap({
     required this.fromPoint,
     required this.tr,
+    this.hasPickup = true,
     this.hasDestination = true,
     this.routeToBranch = false,
     this.insets = EdgeInsets.zero,
@@ -157,11 +158,20 @@ class OmanRouteMap extends StatefulWidget {
 
   // Pixels covered by floating controls. Fit pins to the usable map viewport.
   final EdgeInsets insets;
+  // The planner supplies an initial map center even before pickup is chosen.
+  final bool hasPickup;
   final bool hasDestination;
   final bool routeToBranch;
-  LatLng? get routeDestination => routeToBranch
-      ? branches.where((pin) => pin.isSelected).firstOrNull?.point
-      : toPoint;
+  bool get _hasBothStops => hasPickup && hasDestination;
+  LatLng get _singleCenter => !hasPickup && hasDestination ? toPoint : fromPoint;
+
+  LatLng? get routeDestination {
+    if (!_hasBothStops) return null;
+    return routeToBranch
+        ? branches.where((pin) => pin.isSelected).firstOrNull?.point
+        : toPoint;
+  }
+
   final String Function(String) tr;
   final LatLng fromPoint;
   final LatLng toPoint;
@@ -215,13 +225,14 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
   void didUpdateWidget(covariant OmanRouteMap oldWidget) {
     super.didUpdateWidget(oldWidget);
     final bool coordsChanged =
-        oldWidget.hasDestination != widget.hasDestination ||
+        oldWidget.hasPickup != widget.hasPickup ||
+            oldWidget.hasDestination != widget.hasDestination ||
             oldWidget.fromPoint != widget.fromPoint ||
             oldWidget.toPoint != widget.toPoint ||
             oldWidget.routeDestination != widget.routeDestination;
     if (coordsChanged) {
       _route = null;
-      if (!widget.hasDestination || oldWidget.toPoint != widget.toPoint) {
+      if (!widget._hasBothStops || oldWidget.toPoint != widget.toPoint) {
         _isDrawingRoute = false;
         _rubberBandEnd = null;
       }
@@ -273,7 +284,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
   Future<void> _loadRoute({bool allowNetwork = false}) async {
     final int token = ++_requestToken;
     final destination = widget.routeDestination;
-    if (!widget.hasDestination || destination == null) return;
+    if (destination == null) return;
     final OmanRouteResult result = await OsrmRouteClient.fetchRoute(
       widget.fromPoint,
       destination,
@@ -291,10 +302,10 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
   void _fitRouteCamera() {
     if (!_ready) return;
     final inset = widget.insets;
-    if (!widget.hasDestination ||
+    if (!widget._hasBothStops ||
         (widget.fromPoint == widget.toPoint &&
-            widget.routeDestination == widget.fromPoint)) {
-      _mapController.move(widget.fromPoint, 12.7,
+            (widget.routeDestination ?? widget.fromPoint) == widget.fromPoint)) {
+      _mapController.move(widget._singleCenter, 12.7,
           offset: Offset(
             (inset.left - inset.right) / 2,
             (inset.top - inset.bottom) / 2,
@@ -477,11 +488,13 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
             mapController: _mapController,
             options: MapOptions(
               backgroundColor: const Color(0xFFE8EFF8),
-              initialCenter: LatLng(
-                (widget.fromPoint.latitude + widget.toPoint.latitude) / 2,
-                (widget.fromPoint.longitude + widget.toPoint.longitude) / 2,
-              ),
-              initialZoom: widget.hasDestination ? 12.2 : 12.7,
+              initialCenter: widget._hasBothStops
+                  ? LatLng(
+                      (widget.fromPoint.latitude + widget.toPoint.latitude) / 2,
+                      (widget.fromPoint.longitude + widget.toPoint.longitude) / 2,
+                    )
+                  : widget._singleCenter,
+              initialZoom: widget._hasBothStops ? 12.2 : 12.7,
               minZoom: 5.5,
               maxZoom: 17.5,
               cameraConstraint: CameraConstraint.contain(bounds: _omanBounds),
@@ -509,8 +522,8 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                   widget.onSelectionModeChanged?.call('to');
                   widget.onSelectPin?.call('from');
                   setState(() {
-                    _isDrawingRoute = true;
-                    _rubberBandEnd = latLng;
+                    _isDrawingRoute = !widget.hasDestination;
+                    _rubberBandEnd = _isDrawingRoute ? latLng : null;
                   });
                 } else {
                   widget.onToChanged?.call(latLng);
@@ -521,8 +534,8 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
             ),
             children: <Widget>[
               const PortalTiles(),
-              if ((widget.hasDestination && widget.routeDestination != null) ||
-                  _isDrawingRoute)
+              if (widget.routeDestination != null ||
+                  (widget.hasPickup && _isDrawingRoute))
                 PolylineLayer(
                   polylines: <Polyline>[
                     Polyline(
@@ -678,54 +691,55 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                       ),
                     );
                   }),
-                  Marker(
-                    point: effectiveFrom,
-                    width: 56,
-                    height: 38,
-                    child: GestureDetector(
-                      onTap: () {
-                        widget.onSelectionModeChanged?.call('from');
-                        widget.onSelectPin?.call('from');
-                      },
-                      onPanStart: (_) => _startDrag('from', widget.fromPoint),
-                      onPanUpdate: _updateDrag,
-                      onPanEnd: (_) => _endDrag(),
-                      onPanCancel: _cancelDrag,
-                      child: AnimatedScale(
-                        scale: fromSelected ? 1.1 : 1.0,
-                        duration: const Duration(milliseconds: 140),
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: AppColors.navy,
-                            borderRadius: BorderRadius.circular(13),
-                            border: Border.all(
-                              color: fromSelected
-                                  ? const Color(0xFFF59E0B)
-                                  : Colors.white,
-                              width: fromSelected ? 2.6 : 2.0,
-                            ),
-                            boxShadow: const <BoxShadow>[
-                              BoxShadow(
-                                color: Color(0x400A1434),
-                                blurRadius: 10,
-                                offset: Offset(0, 4),
+                  if (widget.hasPickup)
+                    Marker(
+                      point: effectiveFrom,
+                      width: 56,
+                      height: 38,
+                      child: GestureDetector(
+                        onTap: () {
+                          widget.onSelectionModeChanged?.call('from');
+                          widget.onSelectPin?.call('from');
+                        },
+                        onPanStart: (_) => _startDrag('from', widget.fromPoint),
+                        onPanUpdate: _updateDrag,
+                        onPanEnd: (_) => _endDrag(),
+                        onPanCancel: _cancelDrag,
+                        child: AnimatedScale(
+                          scale: fromSelected ? 1.1 : 1.0,
+                          duration: const Duration(milliseconds: 140),
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: BoxDecoration(
+                              color: AppColors.navy,
+                              borderRadius: BorderRadius.circular(13),
+                              border: Border.all(
+                                color: fromSelected
+                                    ? const Color(0xFFF59E0B)
+                                    : Colors.white,
+                                width: fromSelected ? 2.6 : 2.0,
                               ),
-                            ],
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            widget.fromLabel,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w800,
+                              boxShadow: const <BoxShadow>[
+                                BoxShadow(
+                                  color: Color(0x400A1434),
+                                  blurRadius: 10,
+                                  offset: Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              widget.fromLabel,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
                   if (widget.hasDestination)
                     Marker(
                       point: effectiveTo,
@@ -779,7 +793,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
             ],
           ),
         ),
-        if (widget.hasDestination && widget.routeDestination != null)
+        if (widget.routeDestination != null)
           Positioned(
             right: widget.insets.right + 8,
             top: widget.insets.top + 8,

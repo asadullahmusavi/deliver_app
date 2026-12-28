@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../core/localization/app_locale_controller.dart';
@@ -11,10 +10,10 @@ import '../../shipments/presentation/booking_history_screen.dart';
 import '../data/cash_checkout.dart';
 import '../domain/booking_estimate.dart';
 import '../domain/checkout_draft.dart';
-import '../domain/checkout_input.dart';
 import 'booking_labels.dart';
 import 'checkout_action_bar.dart';
 import 'new_shipment_controller.dart';
+import 'recipient_fields.dart';
 
 /// Separate route and form state keep the practice basket out of live requests.
 class CashCheckoutScreen extends StatefulWidget {
@@ -272,40 +271,6 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     ]);
   }
 
-  Widget _field(
-      String label, int index, String value, ValueChanged<String> change,
-      {int limit = 64, bool phone = false, bool last = false}) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: TextFormField(
-        key: ValueKey(_key(label, index)),
-        initialValue: value,
-        enabled: !_busy && !checkout.submitted,
-        keyboardType: phone ? TextInputType.phone : TextInputType.text,
-        textDirection: phone ? TextDirection.ltr : null,
-        textInputAction: last ? TextInputAction.done : TextInputAction.next,
-        decoration: InputDecoration(
-          labelText: tr(label),
-          prefixText: phone ? '+968 ' : null,
-        ),
-        inputFormatters: [
-          if (phone)
-            CheckoutInput.phoneFormatter
-          else
-            LengthLimitingTextInputFormatter(limit),
-        ],
-        validator: (value) {
-          if (value == null || value.trim().isEmpty) return tr('required');
-          if (phone) {
-            return CheckoutInput.validPhone(value) ? null : tr('eight_digits');
-          }
-          return value.runes.length > limit ? tr('checkout_invalid') : null;
-        },
-        onChanged: change,
-      ),
-    );
-  }
-
   Widget _button(String label, Future<void> Function() action) => FilledButton(
         onPressed: _busy ? null : () => _run(action),
         child: Text(tr(label), textAlign: TextAlign.center),
@@ -522,10 +487,21 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             Text(tr('checkout_memory_only')),
           if (_needsContact) ...[
             Text(tr('pickup_contact_help')),
-            _field('pickup_contact_name', 0, _pickup.contactName,
-                (v) => _pickup.contactName = v),
-            _field('pickup_contact_phone', 0, _pickup.contactPhone,
-                (v) => _pickup.contactPhone = v, phone: true),
+            CheckoutContactField(
+              widget.loc,
+              'pickup_contact_name',
+              _pickup.contactName,
+              (v) => _pickup.contactName = v,
+              enabled: !_busy && !checkout.submitted,
+            ),
+            CheckoutContactField(
+              widget.loc,
+              'pickup_contact_phone',
+              _pickup.contactPhone,
+              (v) => _pickup.contactPhone = v,
+              enabled: !_busy && !checkout.submitted,
+              phone: true,
+            ),
           ] else
             Text(tr('checkout_account')),
           for (var i = 0; i < checkout.stops.length; i++) ...[
@@ -535,14 +511,14 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                   child: Text(
                       "${tr('order_prefix')} ${i + 1} · ${_destination(i)}",
                       style: Theme.of(context).textTheme.titleMedium)),
-            _field('detail_recipient', i, _recipients[i].name,
-                (v) => _recipients[i].name = v),
-            _field('checkout_recipient_phone', i, _recipients[i].phone,
-                (v) => _recipients[i].phone = v,
-                phone: true),
-            _field('detail_contents', i, _recipients[i].contents,
-                (v) => _recipients[i].contents = v,
-                limit: 500, last: i == checkout.stops.length - 1),
+            RecipientFields(
+              widget.loc,
+              _recipients[i],
+              key: ObjectKey(_recipients[i]),
+              index: i,
+              enabled: !_busy && !checkout.submitted,
+              last: i == checkout.stops.length - 1,
+            ),
           ],
           const SizedBox(height: 16),
           Text(tr('checkout_terms')),

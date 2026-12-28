@@ -21,6 +21,9 @@ typedef RateSelection = ({
   bool fastest
 });
 
+/// The action bar and the rate cards must agree on what is bookable.
+enum RateAvailability { loading, available, empty, preview, failed, outside }
+
 /// Only an identified server rate can start checkout for this route.
 class LiveRatesPanel extends StatefulWidget {
   const LiveRatesPanel({
@@ -41,6 +44,7 @@ class LiveRatesPanel extends StatefulWidget {
     this.selection,
     this.onSelect,
     this.onInvalidate,
+    this.onAvailabilityChanged,
     super.key,
   });
 
@@ -66,6 +70,7 @@ class LiveRatesPanel extends StatefulWidget {
   final RateSelection? selection;
   final ValueChanged<RateSelection>? onSelect;
   final VoidCallback? onInvalidate;
+  final ValueChanged<RateAvailability>? onAvailabilityChanged;
 
   @override
   LiveRatesPanelState createState() => LiveRatesPanelState();
@@ -93,6 +98,34 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
       if (_automatic) model.scheduleComparison();
     }
     model.addListener(_reconcileSelection);
+    model.addListener(_publishAvailability);
+    _publishAvailability();
+  }
+
+  RateAvailability get _availability {
+    final quotes = model.data;
+    if (quotes != null && quotes.any(_canCheckout)) {
+      return RateAvailability.available;
+    }
+    if (model.busy || model.scheduled) return RateAvailability.loading;
+    if (model.outsideArea) return RateAvailability.outside;
+    if (model.failed) return RateAvailability.failed;
+    if (quotes == null) return RateAvailability.loading;
+    return quotes.isEmpty ? RateAvailability.empty : RateAvailability.preview;
+  }
+
+  RateAvailability? _reported;
+  void _publishAvailability() {
+    if (widget.onAvailabilityChanged == null || !_automatic) return;
+    // A route can change while its old request is completing. Only report
+    // the result that this panel is actually displaying after the rebuild.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_automatic) return;
+      final current = _availability;
+      if (current == _reported) return;
+      _reported = current;
+      widget.onAvailabilityChanged?.call(current);
+    });
   }
 
   // Successful refreshes replace the quote objects. Keep the customer's
@@ -144,9 +177,9 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
   }
 
   /// Review joins any pending query and leaves the choice to the customer.
-  Future<void> revealRates() async {
+  Future<void> revealRates({bool refresh = false}) async {
     if (!_automatic || widget.selection != null) return;
-    if (model.data == null && !model.failed) {
+    if (refresh || (model.data == null && !model.failed)) {
       await model.compare();
       if (!mounted) return;
     }
@@ -334,7 +367,7 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
     return [
       SizedBox(key: _resultTarget, height: 2),
       if (quotes.isEmpty)
-        Text(tr('no_live_rates'), style: const TextStyle(fontSize: 13))
+        _emptyRates()
       else ...[
         if (quotes.length > 1)
           Wrap(
@@ -393,6 +426,36 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
         ),
       ],
     ];
+  }
+
+  Widget _emptyRates() {
+    final tr = widget.loc.tr;
+    final alternatives = widget.branches.data?.isNotEmpty == true;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        margin: const EdgeInsets.only(top: 6),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.info_outline, size: 20, color: PortalStyle.blue),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tr('no_live_rates'),
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 4),
+              Text(tr(_branch != null
+                  ? 'rates_try_home'
+                  : alternatives ? 'rates_try_branch' : 'rates_try_later')),
+            ]),
+          ),
+        ]),
+      ),
+    );
   }
 
   void _change(int count, Branch? branch) {
