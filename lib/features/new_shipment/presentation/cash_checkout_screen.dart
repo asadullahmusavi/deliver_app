@@ -403,7 +403,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   }
 
   bool _needsConfirmation(CheckoutPrice price) {
-    if (checkout.submitted || !price.bookingEnabled) return false;
+    if (checkout.submitted || !price.amountSupported) return false;
     // A single checkbox must cover every changed offer, even if differences
     // on two stops cancel each other out in the basket total.
     return _rateChanged(price) ||
@@ -563,8 +563,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   // One screen keeps contact fields mounted through quote retries and edits.
   // A price request can never submit a booking.
   List<Widget> _checkoutContent(CheckoutPrice? price) => [
-        if (_editor == _DeliveryEditor.closed &&
-            !checkout.submitted && price?.bookingEnabled != false)
+        if (_editor == _DeliveryEditor.closed && !checkout.submitted)
           _editOptions(),
         if (_editor != _DeliveryEditor.closed)
           Form(
@@ -588,15 +587,10 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
           Text(_pickupAddress),
           for (var i = 0; i < checkout.stops.length; i++) Text(_destination(i)),
         ],
-        if (price?.bookingEnabled != false) _recipientForm(),
+        _recipientForm(),
         if (price != null) ...[
           _summary(price),
-          if (price.bookingEnabled)
-            Text(tr('checkout_terms'))
-          else
-            Text(tr(price.amountSupported
-                ? 'checkout_disabled'
-                : 'checkout_precision')),
+          Text(tr(price.amountSupported ? 'checkout_terms' : 'checkout_precision')),
         ],
       ];
 
@@ -652,7 +646,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             ? 'retry'
             : 'checkout_submit';
     return FilledButton(
-      onPressed: _busy || _unsupportedCod || price?.bookingEnabled == false ||
+      onPressed: _busy || _unsupportedCod || price?.amountSupported == false ||
               (price != null && _needsConfirmation(price) &&
                   _confirmedQuote != price.id)
           ? null

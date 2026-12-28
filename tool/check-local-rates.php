@@ -42,10 +42,10 @@ try {
         throw new RuntimeException();
     }
 
-    $booking = $app['config']->get('masar_checkout.accept_requests') === true;
-    if (in_array('--require-booking', $argv, true)) {
-        $error = 'Local launch requires uncached Laravel settings, booking enabled and the file cache. Check backend main.';
-        if ($app->configurationIsCached() || !$booking
+    $booking = $app['config']->get('masar_checkout.accept_requests', true) === true;
+    if (in_array('--check-cache', $argv, true)) {
+        $error = 'Local launch requires uncached Laravel settings and the file cache. Check backend main.';
+        if ($app->configurationIsCached()
             || $app['config']->get('cache.default') !== 'file'
             || $app['config']->get('cache.stores.file.driver') !== 'file') {
             throw new RuntimeException();

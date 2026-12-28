@@ -10,7 +10,7 @@ class _Price extends Fake implements CheckoutPrice {
   @override
   DateTime get expiresAt => DateTime.now().add(remaining);
   @override
-  bool get bookingEnabled => true;
+  bool get amountSupported => true;
   @override
   String get total => '3.500';
 }

@@ -42,7 +42,6 @@ class CheckoutPrice {
     this.stops,
     this.donation,
     this.expiresAt,
-    this.bookingEnabled,
     this.amountSupported,
   );
 
@@ -50,7 +49,7 @@ class CheckoutPrice {
   final List<StopPrice> stops;
   final String? donation;
   final DateTime expiresAt;
-  final bool bookingEnabled, amountSupported;
+  final bool amountSupported;
 
   factory CheckoutPrice._parse(_Json json, List<CheckoutStop> stops,
       DateTime started, String? donation, List<String?> goods) {
@@ -110,8 +109,10 @@ class CheckoutPrice {
       List.unmodifiable(prices),
       donation,
       started.add(Duration(seconds: ttl)),
-      json['booking_enabled'] == true && json['amount_supported'] != false,
-      json['amount_supported'] != false,
+      // Older quotes may omit precision metadata. Validate each parcel
+      // independently since its amount must fit the shipment ledger exactly.
+      json['amount_supported'] != false &&
+          prices.every((line) => line.shipping.endsWith('0')),
     );
   }
 }
@@ -256,7 +257,7 @@ class CashCheckout {
   Future<void> bookStops(List<DeliveryContact> contacts,
       {String? pickupPhone, String? pickupName}) async {
     final offer = _price;
-    if (offer == null || !offer.bookingEnabled || _batchId != null) return;
+    if (offer == null || !offer.amountSupported || _batchId != null) return;
     if (!submitted && !DateTime.now().isBefore(offer.expiresAt)) {
       edit();
       throw const AppException(message: 'Expired quote', statusCode: 409);

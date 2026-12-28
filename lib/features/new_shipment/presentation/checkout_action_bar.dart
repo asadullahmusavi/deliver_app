@@ -68,7 +68,7 @@ class _CheckoutActionBarState extends State<CheckoutActionBar>
     if (widget.submitted ||
         widget.busy ||
         price == null ||
-        !price.bookingEnabled) {
+        !price.amountSupported) {
       _seconds = null;
       return;
     }

@@ -27,7 +27,6 @@ pushd "%MASAR_BACKEND_DIR%" || exit /b 1
 rem Only the preflight and Laravel inherit these settings. Laravel resolves
 rem relative cache paths from its project root, including on Windows.
 setlocal
-set "MASAR_ACCEPT_BOOKING_REQUESTS=true"
 set "CACHE_DRIVER=file"
 set "APP_CONFIG_CACHE=bootstrap/cache/masar-local-%RANDOM%-%RANDOM%.php"
 if exist "%APP_CONFIG_CACHE%" (
@@ -35,7 +34,7 @@ if exist "%APP_CONFIG_CACHE%" (
   popd
   exit /b 1
 )
-php.exe "%~dp0check-local-rates.php" --require-booking
+php.exe "%~dp0check-local-rates.php" --check-cache
 if errorlevel 1 (
   popd
   exit /b 1

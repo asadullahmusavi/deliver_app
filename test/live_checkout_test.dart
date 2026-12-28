@@ -27,7 +27,7 @@ class _Client extends Fake implements ApiClient {
   Completer<void>? quoteGate;
   String bookingStatus = 'pending_review';
   String paymentStatus = 'pending';
-  bool enabled = true;
+  Map<String, bool> quoteFlags = const {};
   String total = '3.500';
   String donation = '0.000';
   List<String> shipping = ['1.500', '1.500'];
@@ -44,7 +44,7 @@ class _Client extends Fake implements ApiClient {
     }
     return switch (path) {
       ApiEndpoints.checkoutQuotes => {
-          'booking_enabled': enabled,
+          ...quoteFlags,
           'quote_id': _quote,
           'currency': 'OMR',
           'expires_in': 600,
@@ -634,11 +634,38 @@ void main() {
     expect(payload['orders'][0]['cod_amount_omr'], '5.300');
   });
 
-  for (final enabled in [false, true]) {
-    testWidgets('Review requests only when enabled ($enabled)', (tester) async {
-      final client = _Client()..enabled = enabled;
+  test('Legacy quotes cannot silently round per-parcel prices', () async {
+    final client = _Client()
+      ..shipping = ['1.505', '1.505']
+      ..total = '3.510';
+    final model = _checkout(client);
+    await model.quote('Muscat', 'Sur');
+    expect(model.price!.amountSupported, isFalse);
+    await _submit(model);
+    expect(client.calls, [ApiEndpoints.checkoutQuotes]);
+  });
+
+  testWidgets('Unsupported amounts prevent submission in both the form and model',
+      (tester) async {
+    final client = _Client()..quoteFlags = {'amount_supported': false};
+    final model = _mapped(client);
+    final loc = await _openReview(tester, model);
+    await tester.pumpAndSettle();
+    expect(find.text(loc.tr('checkout_precision')), findsOneWidget);
+    final submit = find.widgetWithText(FilledButton, loc.tr('checkout_submit'));
+    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    await _submit(model);
+    expect(client.calls, [ApiEndpoints.checkoutQuotes]);
+  });
+
+  for (final legacy in [false, true]) {
+    final flag = legacy ? 'false' : 'absent';
+    testWidgets('Recipient entry and submission work with booking_enabled $flag',
+        (tester) async {
+      final client = _Client();
+      if (legacy) client.quoteFlags = {'booking_enabled': false};
       final loc = await _openReview(tester, _checkout(client),
-          language: enabled ? 'en' : 'ar');
+          language: legacy ? 'ar' : 'en');
 
       expect(client.calls, isEmpty);
       await _enter(tester, 'pickup_address', 'Muscat');
@@ -646,14 +673,7 @@ void main() {
       await _tap(tester, find.text(loc.tr('checkout_price')));
       expect(client.calls, [ApiEndpoints.checkoutQuotes]);
       expect(find.text('3.500 OMR'), findsOneWidget);
-      if (!enabled) {
-        expect(find.text(loc.tr('checkout_disabled')), findsOneWidget);
-        final submit =
-            find.widgetWithText(FilledButton, loc.tr('checkout_submit'));
-        expect(tester.widget<FilledButton>(submit).onPressed, isNull);
-        expect(find.byType(TextFormField), findsNothing);
-        return;
-      }
+      expect(find.byKey(const ValueKey('detail_recipient')), findsOneWidget);
       expect(find.byKey(const ValueKey('checkout_sender')), findsNothing);
       expect(find.byKey(const ValueKey('checkout_sender_phone')), findsNothing);
       expect(find.text(loc.tr('checkout_account')), findsOneWidget);
@@ -661,7 +681,7 @@ void main() {
       await _enter(tester, 'checkout_recipient_phone', '90000001');
       await _enter(tester, 'detail_contents', 'Books');
       await _tap(tester, find.text(loc.tr('checkout_submit')));
-      expect(client.calls.last, ApiEndpoints.shipments);
+      expect(client.calls, [ApiEndpoints.checkoutQuotes, ApiEndpoints.shipments]);
       expect(find.text(loc.tr('checkout_pending')), findsOneWidget);
       await _tap(tester, find.text(loc.tr('checkout_collection')));
       expect(client.calls.last, ApiEndpoints.payments);

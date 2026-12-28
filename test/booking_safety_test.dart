@@ -61,7 +61,7 @@ class _Api extends Fake implements ApiClient {
         'total_omr': '2.500',
         'pickup_fee_omr': '0.500',
         'donation_omr': '0.000',
-        'booking_enabled': true,
+        'amount_supported': true,
         'lines': [
           {
             'client_order_id': 'parcel-0',
@@ -156,6 +156,7 @@ void main() {
     final model = _model(api, record);
     await model.quote('Muscat', 'Nizwa');
     await expectLater(model.bookStops(_contacts), throwsA(isA<AppException>()));
+    expect(api.submitted, 1);
     expect(model.submitted, isFalse);
     expect(model.price, isNull);
     expect(await record.pending(), isNull);

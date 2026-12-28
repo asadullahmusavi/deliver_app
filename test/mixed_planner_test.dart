@@ -70,7 +70,7 @@ class _Api extends Fake implements ApiClient {
     return switch (path) {
       ApiEndpoints.quotes => {'quotes': rows},
       ApiEndpoints.checkoutQuotes => {
-          'booking_enabled': true,
+          'amount_supported': true,
           'quote_id': _quoteId,
           'currency': 'OMR',
           'expires_in': 600,

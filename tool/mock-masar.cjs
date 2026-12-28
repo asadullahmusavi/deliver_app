@@ -91,7 +91,7 @@ async function start(clientOrigin) {
         for await (const chunk of request) raw += chunk;
         const order = JSON.parse(raw).orders?.[0];
         if (order?.carrier_id !== 2 || order.service !== 'standard') return send(422);
-        return send(200, { booking_enabled: true, currency: 'OMR',
+        return send(200, { currency: 'OMR',
           quote_id: '88888888-4444-4444-8888-aaaaaaaaaaaa', expires_in: 600,
           total_omr: '2.600', pickup_fee_omr: '0.500', donation_omr: '0.000',
           lines: [{ client_order_id: 'parcel-0', shipping_omr: '2.100',
