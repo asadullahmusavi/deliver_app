@@ -87,7 +87,7 @@ Use a Cloudflare Workers Free account for quota-limited inference and Node.js 24
 
 ```powershell
 npx.cmd --yes wrangler@4 login
-npx.cmd --yes wrangler@4 deploy
+npx.cmd --yes wrangler@4 deploy --keep-vars
 ```
 
 Copy the HTTPS workers.dev URL printed by the deployment. The Worker uses the AI binding. Never put an account token or provider key into Flutter. To test the service and start the Android emulator app, run the following with the emulator already open.
@@ -98,13 +98,13 @@ node .\tool\check-cloud.mjs $worker
 flutter run -d emulator-5554 "--dart-define=MASAR_AI_URL=$worker"
 ```
 
-For Chrome use `flutter run -d chrome "--dart-define=MASAR_AI_URL=$worker"`. For an Android build include the same define in the Flutter build command. The Worker stays deployed after you close the PC. Set WEB_ORIGIN on the Worker for a deployed website's exact HTTPS origin. Local Flutter web ports are accepted by default.
+For Chrome use `flutter run -d chrome "--dart-define=MASAR_AI_URL=$worker"`. For an Android build include the same define in the Flutter build command. The Worker stays deployed after you close the PC. The Worker accepts https://masar.mshwaar.cloud and an optional extra WEB_ORIGIN. Run `node tool/check-cloud.mjs $worker --production` and repeat with `--voice` to check preflight and both languages after deploying. Test simulated browser speech events with `flutter test --platform chrome test/browser_voice_check.dart`. Local Flutter web ports are accepted by default.
 
 The public /chat route is a sample-data demo. It limits requests per client and per site per Cloudflare location. Anyone who can reach it can consume your free quota. CORS is not authentication. Require user authentication before onboarding customers. Stay on Workers Free to avoid paid overages. Delete the Worker when no longer wanted with `npx.cmd --yes wrangler@4 delete`.
 
 Sending a message shares that text and up to three previous exchanges with Cloudflare Workers AI. Avoid personal details. New chat asks before clearing the conversation, voice drafts and unsent text. Dismissing the confirmation preserves all three. Only sample quotes are used. The model cannot submit orders or payments.
 
-Edit `lib/features/masar_ai/domain/shipping_prompt.dart` for the Arabic and English examples. After changing examples or sample rates, run `dart run tool/export_prompt.dart`, commit worker/shipping.json and redeploy. Run `node --test worker/index.test.mjs` to check the Worker without using a model. The live check above uses two requests. When Gemma returns an incomplete answer or exhausts its share of the response time, the Worker tries Mistral Small once on the same Cloudflare account. Both inferences count toward usage. Without MASAR_AI_URL the demo shows a setup message and a configured live portal keeps its original authenticated draft endpoint.
+Edit `lib/features/masar_ai/domain/shipping_prompt.dart` for the Arabic and English examples. After changing examples or sample rates, run `dart run tool/export_prompt.dart`, commit worker/shipping.json and redeploy. Run `node --test worker/index.test.mjs` to check the Worker without using a model. The live check above uses two requests. When Gemma returns an incomplete answer or exhausts its share of the response time, the Worker tries Mistral Small once on the same Cloudflare account. Both inferences count toward usage. Masar AI defaults to the public masar-shipping-ai.devpro0313.workers.dev Worker. Select an example to send it immediately. To keep the legacy authenticated draft endpoint, explicitly pass an empty MASAR_AI_URL in a live build.
 
 ## Live accounts and sample features
 
@@ -169,7 +169,7 @@ The `--no-reload` option passes the PowerShell setting to the PHP server even wh
 
 - The hosted API uses `/register` when registration is enabled on the server. For custom APIs set `--dart-define=REGISTRATION_PATH=/register`.
 - Phone sign-in follows the hosted SMS capability. For custom APIs use `--dart-define=MASAR_PHONE_LOGIN=true` only with an SMS provider configured in Laravel and verified phone bindings. Live phone sign-in requires a six-digit code.
-- Add `--dart-define=MASAR_AI_URL=https://YOUR-WORKER.workers.dev` for direct voice and text chat, or set the Worker URL in Laravel and use `--dart-define=MASAR_API_CHAT=true` for the authenticated chat proxy. The direct Worker takes precedence. With neither option the live app requests drafts through Laravel.
+- Add `--dart-define=MASAR_AI_URL=https://YOUR-WORKER.workers.dev` for direct voice and text chat, or set the Worker URL in Laravel and use `--dart-define=MASAR_API_CHAT=true` for the authenticated chat proxy. The direct Worker takes precedence. With neither option the live app uses the default Masar Worker.
 - Reward balances, referral bonuses and invite links come from the server. An unset policy can legitimately display zero points or a code without a share URL.
 
 ## Android release

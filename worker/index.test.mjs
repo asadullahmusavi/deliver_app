@@ -229,3 +229,28 @@ test('Only trusted, fresh proxy signatures isolate users behind the same IP', as
   assert.deepEqual(keys.slice(2), Array(3).fill('192.0.2.7'));
   assert.deepEqual(site, Array(5).fill('masar'));
 });
+
+test('Production Masar preflight and replies allow only the exact HTTPS origin and configured sites', async () => {
+  const origin = 'https://masar.mshwaar.cloud';
+  for (const method of ['OPTIONS', 'POST']) {
+    const res = await send(sample, { AI: { run: async () => ({ response: 'Ready' }) } }, origin, method);
+    assert.equal(res.status, method === 'POST' ? 200 : 204);
+    assert.equal(res.headers.get('Access-Control-Allow-Origin'), origin);
+  }
+  for (const bad of [origin + '.example', 'http://masar.mshwaar.cloud']) {
+    assert.equal((await send(sample, {}, bad, 'OPTIONS')).status, 403);
+  }
+});
+
+test('An unavailable primary uses the backup with the same Arabic voice context', async () => {
+  const calls = [];
+  const res = await send({ ...sample, mode: 'voice', locale: 'ar' }, { AI: { async run(model, input) {
+    calls.push(input.messages);
+    if (calls.length === 1) throw Object.assign(new Error('Unavailable'), {status: 503});
+    return {response: 'من أين تريد الشحن؟'};
+  } } });
+  assert.equal(res.status, 200);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[1], calls[0]);
+  assert.equal((await res.json()).reply, 'من أين تريد الشحن؟');
+});

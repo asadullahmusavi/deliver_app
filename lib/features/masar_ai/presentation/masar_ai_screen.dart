@@ -18,12 +18,13 @@ import 'live/speech_output.dart';
 import 'live/voice_page.dart';
 import 'live/voice_session.dart';
 import 'voice_controls.dart';
+import 'voice_input.dart' if (dart.library.js_interop) 'voice_input_web.dart';
 
 class MasarAiScreen extends StatefulWidget {
   const MasarAiScreen({
     required this.repository,
     required this.loc,
-    this.createVoice = VoiceInput.new,
+    this.createVoice = platformVoiceInput,
     this.createChat = CloudChat.new,
     super.key,
   });
@@ -94,6 +95,17 @@ class _MasarAiScreenState extends State<MasarAiScreen>
     super.dispose();
   }
 
+  void sendExample(String key) {
+    if (input.text.trim().isNotEmpty ||
+        mic.active ||
+        drafts.busy ||
+        chat?.busy == true) {
+      return;
+    }
+    input.text = widget.loc.tr(key);
+    generate();
+  }
+
   Future<void> generate() async {
     if (mic.active) return;
     final prompt = input.text.trim();
@@ -107,7 +119,10 @@ class _MasarAiScreenState extends State<MasarAiScreen>
     } else {
       final original = input.value;
       input.clear();
-      final response = assistant.send(prompt, arabic: widget.loc.isArabic);
+      final arabic = RegExp('[ء-ي]').hasMatch(prompt) ||
+          (!RegExp('[a-zA-Z]').hasMatch(prompt) &&
+              (mic.arabic ?? widget.loc.isArabic));
+      final response = assistant.send(prompt, arabic: arabic);
       scrollToEnd();
       await response;
       if (mounted && assistant.problem != null) input.value = original;
@@ -266,10 +281,7 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                                     fontSize: 14)))),
                     Padding(
                         padding: const EdgeInsets.only(top: 10),
-                        child: Text(
-                            tr(assistant?.configured == false
-                                ? 'ai_setup'
-                                : 'ai_context'),
+                        child: Text(tr('ai_context'),
                             textAlign: TextAlign.center,
                             style: const TextStyle(
                                 fontSize: 12, color: Color(0xFFAABCDD)))),
@@ -325,9 +337,7 @@ class _MasarAiScreenState extends State<MasarAiScreen>
                                           Icons.arrow_forward_rounded,
                                           size: 17,
                                           color: Colors.white54),
-                                      onTap: drafts.busy
-                                          ? null
-                                          : () => input.text = tr(key),
+                                      onTap: () => sendExample(key),
                                     ),
                                   )),
                           ],
@@ -393,8 +403,9 @@ class _Composer extends StatelessWidget {
                   valueListenable: input,
                   builder: (context, value, _) {
                     final length = value.text.trim().length;
-                    final status =
-                        length > CloudChat.maxInput ? 'voice_limit' : mic.problem;
+                    final status = length > CloudChat.maxInput
+                        ? 'voice_limit'
+                        : mic.problem;
                     if (length > CloudChat.maxInput ||
                         (status == null && length > 0)) {
                       final over = length > CloudChat.maxInput;
@@ -407,7 +418,9 @@ class _Composer extends StatelessWidget {
                                     if (over)
                                       tr('voice_limit')
                                     else if (!busy &&
-                                        MediaQuery.viewInsetsOf(context).bottom == 0)
+                                        MediaQuery.viewInsetsOf(context)
+                                                .bottom ==
+                                            0)
                                       tr('voice_more'),
                                     '$length/${CloudChat.maxInput}',
                                   ].join('  '),

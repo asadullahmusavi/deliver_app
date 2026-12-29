@@ -46,6 +46,65 @@ class _Voice extends VoiceInput {
 }
 
 void main() {
+  for (final code in ['ar', 'en']) {
+    for (final source in [
+      'example_order',
+      'example_two',
+      'example_three',
+      'keyboard',
+      'mic'
+    ]) {
+      testWidgets('Masar sends $source once in $code', (tester) async {
+        final loc = AppLocaleController();
+        await tester.runAsync(() => loc.load(Locale(code)));
+        final portal = ApiClient(tokenStorage: TokenStorage());
+        addTearDown(portal.close);
+        final voice = _Voice();
+        final requests = <Map<String, dynamic>>[];
+        final reply =
+            code == 'ar' ? 'ما مدينة الاستلام؟' : 'Where is the pickup?';
+        await tester.pumpWidget(MaterialApp(
+            home: Scaffold(
+                body: Directionality(
+                    textDirection: loc.textDirection,
+                    child: MasarAiScreen(
+                        loc: loc,
+                        repository: AiComposerRepository(portal),
+                        createVoice: () => voice,
+                        createChat: () =>
+                            CloudChat(client: MockClient((request) async {
+                              requests.add(
+                                  jsonDecode(utf8.decode(request.bodyBytes))
+                                      as Map<String, dynamic>);
+                              return answer(reply);
+                            })))))));
+        final prompt =
+            loc.tr(source.startsWith('example') ? source : 'example_order');
+        if (source.startsWith('example')) {
+          final button = find.text(prompt);
+          await tester.ensureVisible(button);
+          await tester.pumpAndSettle();
+          await tester.tap(button);
+        } else if (source == 'mic') {
+          await tester.tap(find.byTooltip(loc.tr('voice_start')));
+          await tester.pumpAndSettle();
+          expect(voice.language, code == 'ar' ? 'ar-OM' : 'en-US');
+          voice.emit(prompt);
+          await tester.tap(find.byTooltip(loc.tr('voice_stop')));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip(loc.tr('ai_send')));
+        } else {
+          await tester.enterText(find.byType(TextField), prompt);
+          await tester.testTextInput.receiveAction(TextInputAction.send);
+        }
+        await tester.pumpAndSettle();
+        expect(requests.single['prompt'], prompt);
+        expect(requests.single['locale'], code);
+        expect(find.text(reply), findsOneWidget);
+      });
+    }
+  }
+
   test('Permission failure, partial correction and late microphone events',
       () async {
     final input = TextEditingController(text: 'Send');

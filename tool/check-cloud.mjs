@@ -3,6 +3,19 @@ const url = new URL(process.argv[2]);
 if (url.protocol !== 'https:' || !url.hostname.endsWith('.workers.dev')) {
   throw new Error('Paste the HTTPS workers.dev address printed by Wrangler.');
 }
+const origin = process.argv.includes('--production') ? 'https://masar.mshwaar.cloud' : null;
+if (origin) {
+  const preflight = await fetch(new URL('/chat', url), {
+    method: 'OPTIONS', redirect: 'error', signal: AbortSignal.timeout(15000),
+    headers: { Origin: origin, 'Access-Control-Request-Method': 'POST',
+      'Access-Control-Request-Headers': 'content-type' },
+  });
+  if (!preflight.ok || preflight.headers.get('access-control-allow-origin') !== origin ||
+      !/post/i.test(preflight.headers.get('access-control-allow-methods') ?? '') ||
+      !/content-type/i.test(preflight.headers.get('access-control-allow-headers') ?? '')) {
+    throw new Error('Production Masar web preflight failed. Deploy the updated Worker.');
+  }
+}
 const history = [];
 const brandOnly = process.argv.includes('--brand');
 const voice = process.argv.includes('--voice');
@@ -20,10 +33,13 @@ const checks = brandOnly && voice ? [
 for (const [locale, prompt, expected] of checks) {
   const response = await fetch(new URL('/chat', url), {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(45000),
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...(origin ? { Origin: origin } : {}) },
     body: JSON.stringify({ prompt, locale, history, ...(voice ? { mode: 'voice' } : {}) }),
   });
   if (!response.ok) throw new Error('Masar AI returned HTTP ' + response.status);
+  if (origin && response.headers.get('access-control-allow-origin') !== origin) {
+    throw new Error('Production Masar origin missing from chat response');
+  }
   const { reply } = await response.json();
   if (!reply?.trim()) throw new Error('Empty reply');
   if (expected && reply !== expected) throw new Error('Unexpected brand reply for ' + locale);

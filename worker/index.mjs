@@ -77,14 +77,26 @@ async function withinBudget(run, milliseconds) {
   }
 }
 
+function isQuota(error) {
+  return error?.status === 429 || /quota|rate limit|daily limit/i.test(error?.message ?? '');
+}
+
 async function generate(ai, messages) {
   const primaryMs = 8000;
   const backupMs = 5000;
   const deadline = Date.now() + primaryMs + backupMs;
-  const primary = await withinBudget(() => ai.run(model, {
-    messages, max_completion_tokens: 600, temperature: 0.1, stream: false,
-    chat_template_kwargs: { enable_thinking: false },
-  }), primaryMs);
+  let primary;
+  try {
+    primary = await withinBudget(() => ai.run(model, {
+      messages, max_completion_tokens: 600, temperature: 0.1, stream: false,
+      chat_template_kwargs: { enable_thinking: false },
+    }), primaryMs);
+  } catch (error) {
+    // Keep provider limits and safety decisions intact.
+    if (isQuota(error) || (error?.status && error.status < 500) ||
+        /safety|content.filter|blocked|refusal/i.test(error?.message ?? '')) throw error;
+    primary = null;
+  }
   const answer = primary === timedOut ? {} : finalText(primary);
   if (answer.reply || answer.blocked) return { ...answer, provider: 'gemma' };
   const backup = await withinBudget(() => ai.run(fallbackModel, {
@@ -120,7 +132,7 @@ export default {
     // Android does not send Origin. Only explicitly allowed web builds get CORS.
     if (origin) {
       if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) &&
-          origin !== env.WEB_ORIGIN && origin !== url.origin) return json({}, 403);
+          origin !== 'https://masar.mshwaar.cloud' && origin !== env.WEB_ORIGIN && origin !== url.origin) return json({}, 403);
       headers['Access-Control-Allow-Origin'] = origin;
     }
     if (url.pathname !== '/chat') return json({}, 404, headers);
@@ -154,8 +166,7 @@ export default {
       return json({ reply }, 200, { ...headers, 'X-Masar-Model': provider });
     } catch (error) {
       // Never echo provider diagnostics, prompts or account details.
-      const quota = error?.status === 429 || /quota|rate limit|daily limit/i.test(error?.message ?? '');
-      return json({}, quota ? 429 : 503, headers);
+      return json({}, isQuota(error) ? 429 : 503, headers);
     }
   },
 };
