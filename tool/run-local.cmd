@@ -4,16 +4,18 @@ set "MASAR_HOST=%~1"
 if not defined MASAR_HOST set "MASAR_HOST=127.0.0.1"
 if not defined MASAR_BACKEND_DIR set "MASAR_BACKEND_DIR=D:\Delivery_system_backend_fork"
 set "APP_DEBUG=false"
-rem Usage: run-local.cmd [private-ip] [api-port]. Keep the old defaults.
+rem Usage: run-local.cmd [private-ip] [api-port] [web-port]. Keep the old defaults.
 set "MASAR_API_PORT=%~2"
 if not defined MASAR_API_PORT set "MASAR_API_PORT=8000"
-set "MASAR_WEB_PORT=8080"
-if "%MASAR_API_PORT%"=="8080" set "MASAR_WEB_PORT=8081"
+set "MASAR_WEB_PORT=%~3"
+if not defined MASAR_WEB_PORT if "%MASAR_API_PORT%"=="8080" set "MASAR_WEB_PORT=8081"
+if not defined MASAR_WEB_PORT set "MASAR_WEB_PORT=8080"
 
 rem Check the address before binding either service. Never use another running API.
 powershell.exe -NoProfile -NonInteractive -Command ^
   "$ErrorActionPreference='Stop'; $ip=$env:MASAR_HOST;" ^
   "if ($env:MASAR_API_PORT -notmatch '^[1-9][0-9]{0,4}$' -or [int]$env:MASAR_API_PORT -gt 65535) { throw 'Use an API port between 1 and 65535.' };" ^
+  "if ($env:MASAR_WEB_PORT -notmatch '^[1-9][0-9]{0,4}$' -or [int]$env:MASAR_WEB_PORT -gt 65535 -or $env:MASAR_WEB_PORT -eq $env:MASAR_API_PORT) { throw 'Choose a different web port between 1 and 65535.' };" ^
   "if ($ip -ne '127.0.0.1' -and $ip -notmatch '^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)') { throw 'Use loopback or a private LAN IPv4 address.' };" ^
   "$local=[Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() | Where-Object OperationalStatus -eq 'Up' | ForEach-Object { $_.GetIPProperties().UnicastAddresses.Address.IPAddressToString };" ^
   "if ($ip -notin $local) { throw 'Use an address assigned to this PC. Check ipconfig.' };" ^
@@ -34,6 +36,7 @@ rem Only the preflight and Laravel inherit these settings. Laravel resolves
 rem relative cache paths from its project root, including on Windows.
 setlocal
 set "CACHE_DRIVER=file"
+set "APP_ROUTES_CACHE=bootstrap/cache/masar-local-routes-%RANDOM%-%RANDOM%.php"
 set "APP_CONFIG_CACHE=bootstrap/cache/masar-local-%RANDOM%-%RANDOM%.php"
 if exist "%APP_CONFIG_CACHE%" (
   echo Local configuration path already exists. Run the launcher again.
@@ -56,7 +59,8 @@ powershell.exe -NoProfile -NonInteractive -Command ^
   "for ($i=0; $i -lt 12; $i++) { try { $r=Invoke-WebRequest -UseBasicParsing -Uri ($env:MASAR_API+'/capabilities') -Headers $headers -TimeoutSec 2 -MaximumRedirection 0 } catch { Start-Sleep -Milliseconds 500; continue };" ^
   "$options=$r.Content | ConvertFrom-Json; if ($options.registration -isnot [bool]) { throw 'Unexpected response from the local Masar API.' };" ^
   "Write-Host 'Local testing uses the delivery_system database on this PC.';" ^
-  "if ($options.cash_booking -ne 'pending_review') { Write-Warning 'Local checkout update unconfirmed. Update backend main and restart Laravel if booking is paused.' };" ^
+  "if ($options.cash_booking -ne 'pending_review') { throw 'Local checkout is unverified. Stop the Laravel window, update Delivery_system_backend_fork from Mosavi87 main and retry.' };" ^
+  "Write-Host ('Verified local cash checkout (pending_review) at '+$env:MASAR_API);" ^
   "if ($r.Headers['Access-Control-Allow-Origin'] -notin '*',$env:MASAR_WEB) { throw 'Laravel CORS must allow the local app origin.' }; exit 0 }; throw 'Local API did not start. Check the Laravel window.'"
 if errorlevel 1 exit /b 1
 
