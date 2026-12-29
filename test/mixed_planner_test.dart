@@ -160,6 +160,35 @@ void main() {
     expect(rates.data, isNull);
   });
 
+  testWidgets('To opens full search and replaces the active pin and rate coordinates',
+      (tester) async {
+    final api = _Api();
+    final loc = await _openPlanner(tester, api);
+    Future<void> select(String action, String name) async {
+      final trigger = find.text(loc.tr(action)).first;
+      await tester.ensureVisible(trigger);
+      await tester.tap(trigger);
+      await tester.pumpAndSettle();
+      expect(find.byType(PickupPage), findsOneWidget);
+      await tester.enterText(find.byType(TextField), name);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(name).last);
+      await tester.pumpAndSettle();
+    }
+
+    await select('search_by_name', 'Sohar');
+    final pickup = tester.widget<OmanRouteMap>(find.byType(OmanRouteMap)).fromPoint;
+    await select('pickup_to', 'Nizwa');
+    await select('search_by_name', 'Salalah');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    final map = tester.widget<OmanRouteMap>(find.byType(OmanRouteMap));
+    expect(map.fromPoint, pickup);
+    expect(map.toPoint, const LatLng(17.019, 54.089));
+    expect(tester.widget<RouteEditor>(find.byType(RouteEditor)).basket.current.address, 'Salalah');
+    expect(api.requests.last['to'], '17.01900, 54.08900');
+  });
+
   testWidgets(
       'Pasted links set pickup first and use both pins in the rate request',
       (tester) async {
@@ -171,7 +200,8 @@ void main() {
       final hasPickup = map().hasPickup;
       await tester.tap(find.text(loc.tr('location_link')));
       await tester.pumpAndSettle();
-      final dialog = find.byType(hasPickup ? AlertDialog : PickupPage);
+      final dialog = find.byType(PickupPage);
+      expect(tester.widget<PickupPage>(dialog).destination, hasPickup);
       final input = find.descendant(of: dialog, matching: find.byType(TextField));
       await tester.enterText(input, 'https://maps.google.com/?q=$coordinates');
       await tester.pumpAndSettle();
@@ -379,6 +409,10 @@ void main() {
     expect(find.byType(LiveRatesPanel), findsNothing);
     expect(api.posts, isEmpty);
     await nextStep('set_destination');
+    expect(tester.widget<PickupPage>(find.byType(PickupPage)).destination, isTrue);
+    expect(find.text(loc.tr('pickup_to')), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Niz');
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Nizwa'));
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 350));

@@ -4,6 +4,8 @@ import 'package:flutter_map/flutter_map.dart';
 import '../../../core/theme/carrier_color.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../../shared/widgets/portal_tiles.dart';
+import '../../../shared/widgets/planner_basemap.dart'
+    if (dart.library.js_interop) '../../../shared/widgets/planner_basemap_web.dart';
 import '../domain/branch.dart';
 
 class BranchMap extends StatefulWidget {
@@ -21,6 +23,7 @@ class BranchMap extends StatefulWidget {
 
 class _BranchMapState extends State<BranchMap> {
   final controller = MapController();
+  bool _google = googleEnabled;
 
   @override
   void didUpdateWidget(BranchMap oldWidget) {
@@ -60,7 +63,11 @@ class _BranchMapState extends State<BranchMap> {
                   interactionOptions: const InteractionOptions(
                       flags: InteractiveFlag.all & ~InteractiveFlag.rotate)),
               children: [
-                const PortalTiles(),
+                if (_google)
+                  PlannerBasemap(
+                      onFailure: () => setState(() => _google = false))
+                else
+                  const PortalTiles(calm: true),
                 MarkerLayer(markers: [
                   // Paint the active marker last so nearby pins cannot cover it.
                   for (final b in [
@@ -126,13 +133,14 @@ class _BranchMapState extends State<BranchMap> {
                           style: const TextStyle(fontWeight: FontWeight.w800)),
                       trailing: const Icon(Icons.center_focus_strong, size: 20),
                       onTap: () => controller.move(active.point!, 14)))),
-          const PositionedDirectional(
-              end: 0,
-              bottom: 0,
-              child: ColoredBox(
-                  color: Colors.white,
-                  child: Text(' © OpenStreetMap contributors ',
-                      style: TextStyle(fontSize: 11))))
+          if (!_google)
+            const PositionedDirectional(
+                end: 0,
+                bottom: 0,
+                child: ColoredBox(
+                    color: Colors.white,
+                    child: Text(' © OpenStreetMap contributors ',
+                        style: TextStyle(fontSize: 11))))
         ]));
   }
 }

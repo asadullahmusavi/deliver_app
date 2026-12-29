@@ -21,6 +21,7 @@ import '../data/cash_checkout.dart';
 import '../data/pickup_book.dart';
 import '../domain/booking_estimate.dart';
 import '../domain/checkout_draft.dart';
+import '../domain/oman_place.dart';
 import '../domain/order_draft.dart';
 import 'carrier_panel.dart';
 import 'cash_checkout_screen.dart';
@@ -28,7 +29,7 @@ import 'live_rates_panel.dart';
 import 'new_shipment_controller.dart';
 import 'order_review.dart';
 import 'pickup_page.dart';
-import 'place_picker.dart';
+import 'place_picker.dart' show demoPins;
 import 'planner_layout.dart';
 import 'review_footer.dart';
 import 'route_editor.dart';
@@ -322,30 +323,27 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   void destination(LatLng value, [String? label]) =>
       setPoint(value, isPickup: false, name: label);
 
-  Future<void> openPickup([PickupMethod method = PickupMethod.search]) async {
+  Future<void> openPickup() => openStop(isPickup: true);
+
+  Future<void> pick(bool link) => openStop(
+      isPickup: editingPickup,
+      method: link ? PickupMethod.link : PickupMethod.search);
+
+  Future<void> openStop({
+    required bool isPickup,
+    PickupMethod method = PickupMethod.search,
+  }) async {
+    final order = basket.current;
     final result = await Navigator.push<Place>(
         context,
         MaterialPageRoute(
             builder: (_) => PickupPage(
                 loc: widget.loc,
                 book: pickupBook,
-                center: origin,
+                destination: !isPickup,
+                center: isPickup ? origin : order.destination ?? origin,
                 method: method)));
-    if (!mounted || result == null) return;
-    setPoint(result.point, isPickup: true, name: result.name);
-  }
-
-  Future<void> pick(bool link) async {
-    final isPickup = editingPickup;
-    if (isPickup) {
-      return openPickup(link ? PickupMethod.link : PickupMethod.search);
-    }
-    final title = widget.loc.tr('set_destination');
-    final result = await showDialog<Place>(
-      context: context,
-      builder: (_) => PlacePicker(widget.loc, link, title: title),
-    );
-    if (!mounted || result == null) return;
+    if (!mounted || result == null || order != basket.current) return;
     setPoint(result.point, isPickup: isPickup, name: result.name);
   }
 
@@ -857,6 +855,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
               basket: basket,
               originSelected: editingPickup,
               destinationEnabled: hasPickup,
+              openDestination: () => openStop(isPickup: false),
               edit: edit,
               pick: pick,
               onMap: () => edit(editingPickup),

@@ -8,6 +8,11 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Keep the Android-restricted Maps key out of source and Dart defines.
+val mapsKey = providers.environmentVariable("GOOGLE_MAPS_ANDROID_KEY")
+    .orElse(providers.gradleProperty("GOOGLE_MAPS_ANDROID_KEY"))
+    .orElse("").get().trim()
+
 val signingFile = rootProject.file("key.properties")
 val signing = Properties()
 if (signingFile.exists()) {
@@ -42,6 +47,7 @@ android {
         // Keep debug and existing installs stable until an operator specifies an ID.
         applicationId = releaseId ?: "com.example.delivery_portal"
         if (preview) applicationIdSuffix = ".preview"
+        resValue("string", "masar_maps_key", mapsKey)
         if (firebase.isNotEmpty()) {
             val expected = applicationId + (if (preview) ".preview" else "")
             require(firebase.getProperty("package_name") == expected) {
@@ -94,6 +100,7 @@ flutter {
 }
 
 dependencies {
+    implementation("com.google.android.gms:play-services-maps:20.0.0")
     implementation("com.google.firebase:firebase-messaging:24.1.0")
 }
 

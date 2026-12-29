@@ -1,14 +1,14 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+import '../storage/device_storage.dart';
 import '../storage/session_platform.dart'
     if (dart.library.js_interop) '../storage/session_platform_web.dart';
 
 class AppLocaleController extends ChangeNotifier {
   static const _key = 'masar_ui_language';
-  static const _storage = FlutterSecureStorage();
+  static const _storage = deviceStorage;
   Future<void> _saving = Future.value();
 
   int _request = 0;

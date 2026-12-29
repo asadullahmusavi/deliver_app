@@ -2,6 +2,8 @@ package com.example.delivery_portal
 
 import android.media.AudioManager
 import android.media.ToneGenerator
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.maps.MapsInitializer
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -15,6 +17,15 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         push.bind(flutterEngine.dartExecutor.binaryMessenger)
+        // Flutter asks once after the first frame. Never expose the key over the channel.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "masar/maps")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "initialize") return@setMethodCallHandler result.notImplemented()
+                val configured = getString(R.string.masar_maps_key).isNotBlank()
+                result.success(configured && runCatching {
+                    MapsInitializer.initialize(applicationContext) == ConnectionResult.SUCCESS
+                }.getOrDefault(false))
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "masar/location")
             .setMethodCallHandler(location)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "masar/speech")

@@ -15,12 +15,14 @@ class PickupPage extends StatefulWidget {
     required this.book,
     required this.center,
     this.method = PickupMethod.search,
+    this.destination = false,
     super.key,
   });
   final AppLocaleController loc;
   final PickupBook book;
   final LatLng center;
   final PickupMethod method;
+  final bool destination;
   @override
   State<PickupPage> createState() => _PickupPageState();
 }
@@ -51,6 +53,8 @@ class _PickupPageState extends State<PickupPage> {
     focus.dispose();
     super.dispose();
   }
+
+  void updatePin(LatLng point) => setState(() => pin = point);
 
   void switchMethod(PickupMethod next) {
     if (next != method) input.clear();
@@ -130,16 +134,16 @@ class _PickupPageState extends State<PickupPage> {
   }
 
   Widget heading(String key) => Padding(
-    padding: const EdgeInsets.fromLTRB(2, 14, 2, 6),
-    child: Text(
-      tr(key),
-      style: const TextStyle(
-        fontSize: 12,
-        color: PortalStyle.muted,
-        fontWeight: FontWeight.w700,
-      ),
-    ),
-  );
+        padding: const EdgeInsets.fromLTRB(2, 14, 2, 6),
+        child: Text(
+          tr(key),
+          style: const TextStyle(
+            fontSize: 12,
+            color: PortalStyle.muted,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      );
 
   void assign(PickupSlot slot) {
     setState(() {
@@ -156,49 +160,51 @@ class _PickupPageState extends State<PickupPage> {
     VoidCallback tap, {
     PickupSlot? slot,
     bool canEdit = false,
-  }) => Column(
-    children: [
-      ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 2),
-        horizontalTitleGap: 10,
-        minLeadingWidth: 32,
-        leading: CircleAvatar(
-          radius: 16,
-          backgroundColor: PortalStyle.mist,
-          child: Icon(
-            slot == null
-                ? Icons.location_city_outlined
-                : Icons.location_on_outlined,
-            color: slot == null ? PortalStyle.blue : PortalStyle.ink,
-            size: 17,
-          ),
-        ),
-        title: Text(
-          name,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: PortalStyle.ink,
-          ),
-        ),
-        subtitle: detail == null
-            ? null
-            : Text(
-                detail,
-                style: const TextStyle(fontSize: 12, color: PortalStyle.muted),
+  }) =>
+      Column(
+        children: [
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 2),
+            horizontalTitleGap: 10,
+            minLeadingWidth: 32,
+            leading: CircleAvatar(
+              radius: 16,
+              backgroundColor: PortalStyle.mist,
+              child: Icon(
+                slot == null
+                    ? Icons.location_city_outlined
+                    : Icons.location_on_outlined,
+                color: slot == null ? PortalStyle.blue : PortalStyle.ink,
+                size: 17,
               ),
-        trailing: canEdit && slot != null
-            ? IconButton(
-                icon: const Icon(Icons.edit_outlined, size: 17),
-                tooltip: tr('change_btn'),
-                onPressed: () => assign(slot),
-              )
-            : null,
-        onTap: tap,
-      ),
-      const Divider(height: 1, color: PortalStyle.line),
-    ],
-  );
+            ),
+            title: Text(
+              name,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: PortalStyle.ink,
+              ),
+            ),
+            subtitle: detail == null
+                ? null
+                : Text(
+                    detail,
+                    style:
+                        const TextStyle(fontSize: 12, color: PortalStyle.muted),
+                  ),
+            trailing: canEdit && slot != null
+                ? IconButton(
+                    icon: const Icon(Icons.edit_outlined, size: 17),
+                    tooltip: tr('change_btn'),
+                    onPressed: () => assign(slot),
+                  )
+                : null,
+            onTap: tap,
+          ),
+          const Divider(height: 1, color: PortalStyle.line),
+        ],
+      );
 
   List<Widget> results() {
     final q = input.text.trim();
@@ -214,8 +220,8 @@ class _PickupPageState extends State<PickupPage> {
             Place.outsideRegion(q)
                 ? 'outside_booking_area'
                 : method == PickupMethod.link
-                ? 'coordinates_hint'
-                : 'place_no_matches',
+                    ? 'coordinates_hint'
+                    : 'place_no_matches',
           )
         else
           heading('pickup_results'),
@@ -223,15 +229,19 @@ class _PickupPageState extends State<PickupPage> {
           row(place.name, place.alternative, () => select(place)),
       ];
     }
+    // A destination can reuse a saved address, but cannot overwrite a pickup slot.
+    final slots = PickupSlot.values.where(
+      (slot) => !widget.destination || widget.book.get(slot, loc) != null,
+    );
     return [
-      if (savingAs == null) ...[
+      if (savingAs == null && slots.isNotEmpty) ...[
         heading('pickup_saved'),
         if (widget.book.temporary)
           Text(
             tr('pickup_temporary'),
             style: const TextStyle(fontSize: 11, color: PortalStyle.muted),
           ),
-        for (final slot in PickupSlot.values) savedRow(slot),
+        for (final slot in slots) savedRow(slot),
       ],
       heading('pickup_popular'),
       for (final area in popular.entries) popularRow(area.key, area.value),
@@ -245,11 +255,11 @@ class _PickupPageState extends State<PickupPage> {
       place == null
           ? tr('pickup_set')
           : widget.book.demo
-          ? '${place.name} · ${tr("pickup_muscat")}'
-          : place.name,
+              ? '${place.name} · ${tr("pickup_muscat")}'
+              : place.name,
       () => place == null ? assign(slot) : select(place, saved: slot),
       slot: slot,
-      canEdit: !widget.book.demo && place != null,
+      canEdit: !widget.destination && !widget.book.demo && place != null,
     );
   }
 
@@ -287,7 +297,7 @@ class _PickupPageState extends State<PickupPage> {
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              tr('pickup_where'),
+              tr(widget.destination ? 'set_destination' : 'pickup_where'),
               style: const TextStyle(
                 fontWeight: FontWeight.w800,
                 fontSize: 17,
@@ -336,7 +346,7 @@ class _PickupPageState extends State<PickupPage> {
                 backgroundColor: PortalStyle.ink,
                 child: FittedBox(
                   child: Text(
-                    tr('pickup_from'),
+                    tr(widget.destination ? 'pickup_to' : 'pickup_from'),
                     style: const TextStyle(fontSize: 10, color: Colors.white),
                   ),
                 ),
@@ -369,7 +379,8 @@ class _PickupPageState extends State<PickupPage> {
     ];
     final content = <Widget>[
       if (map) ...[
-        Text(tr('home_pickup_hint')),
+        Text(tr(
+            widget.destination ? 'home_recipient_hint' : 'home_pickup_hint')),
         const SizedBox(height: 6),
         Expanded(
           child: ClipRRect(
@@ -378,11 +389,12 @@ class _PickupPageState extends State<PickupPage> {
               tr: tr,
               fromPoint: center,
               toPoint: center,
-              hasPickup: pin != null,
-              hasDestination: false,
-              selectionMode: 'from',
+              hasPickup: !widget.destination && pin != null,
+              hasDestination: widget.destination && pin != null,
+              selectionMode: widget.destination ? 'to' : 'from',
               fromLabel: tr('pickup_from'),
-              onFromChanged: (point) => setState(() => pin = point),
+              onFromChanged: widget.destination ? null : updatePin,
+              onToChanged: widget.destination ? updatePin : null,
             ),
           ),
         ),
@@ -392,11 +404,11 @@ class _PickupPageState extends State<PickupPage> {
             onPressed: pin == null || busy
                 ? null
                 : () => select(
-                    Place(
-                      '${center.latitude.toStringAsFixed(5)}, ${center.longitude.toStringAsFixed(5)}',
-                      center,
+                      Place(
+                        '${center.latitude.toStringAsFixed(5)}, ${center.longitude.toStringAsFixed(5)}',
+                        center,
+                      ),
                     ),
-                  ),
             child: Text(tr('confirm')),
           ),
         ),

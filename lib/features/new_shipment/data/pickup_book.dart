@@ -1,11 +1,11 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/config/env.dart';
 import '../../../core/localization/app_locale_controller.dart';
+import '../../../core/storage/device_storage.dart';
 import '../domain/oman_place.dart';
 
 enum PickupSlot {
@@ -32,7 +32,7 @@ class PickupBook extends ChangeNotifier {
   PickupBook({required this.demo});
   final bool demo;
   final _places = <PickupSlot, Place>{};
-  static const _storage = FlutterSecureStorage();
+  static const _storage = deviceStorage;
   String? _key;
   bool get temporary => !demo && _key == null;
 

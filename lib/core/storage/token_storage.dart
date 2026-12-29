@@ -3,12 +3,13 @@ import 'dart:convert';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../config/env.dart';
+import 'device_storage.dart';
 import 'session_platform.dart'
     if (dart.library.js_interop) 'session_platform_web.dart';
 
 class TokenStorage {
   TokenStorage({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+      : _storage = storage ?? deviceStorage;
 
   // Legacy tokens have no recorded destination. Never forward one to a new API.
   static final String _bearerTokenKey =

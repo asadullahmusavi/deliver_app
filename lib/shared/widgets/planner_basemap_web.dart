@@ -5,6 +5,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:web/web.dart' as web;
 
+import 'masar_map_style.dart';
+
 const _apiKey = String.fromEnvironment('GOOGLE_MAPS_WEB_KEY');
 const googleEnabled = _apiKey != '';
 
@@ -116,55 +118,7 @@ class _PlannerBasemapState extends State<PlannerBasemap> {
             'gestureHandling': 'none',
             'clickableIcons': false,
             'isFractionalZoomEnabled': true,
-            'styles': [
-              {
-                'featureType': 'all',
-                'elementType': 'geometry',
-                'stylers': [
-                  {'color': '#eceff6'}
-                ]
-              },
-              {
-                'featureType': 'water',
-                'elementType': 'geometry',
-                'stylers': [
-                  {'color': '#dae6fc'}
-                ]
-              },
-              {
-                'featureType': 'road',
-                'elementType': 'geometry',
-                'stylers': [
-                  {'color': '#ffffff'}
-                ]
-              },
-              {
-                'featureType': 'road.local',
-                'elementType': 'geometry',
-                'stylers': [
-                  {'visibility': 'simplified'}
-                ]
-              },
-              {
-                'elementType': 'labels.text.fill',
-                'stylers': [
-                  {'color': '#475069'}
-                ]
-              },
-              for (final feature in [
-                'poi',
-                'transit',
-                'road.local',
-                'administrative.land_parcel'
-              ])
-                {
-                  'featureType': feature,
-                  'elementType': 'labels',
-                  'stylers': [
-                    {'visibility': 'off'}
-                  ]
-                },
-            ]
+            'styles': masarMapStyle,
           }.jsify() as JSObject);
     } catch (_) {
       _fallback();

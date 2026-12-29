@@ -23,7 +23,13 @@ Use `--dart-define-from-file=tool/masar-local.json` only when testing against yo
 
 The New Shipment header opens the branch directory, switches language and provides inbox and sign-out actions through the Treends logo. The seven service slides use the English and Arabic translations and run on a five-second timer. Server announcements remain in the shipment panel. Sample amounts appear only in demo mode.
 
-For web builds enable Maps JavaScript API for the Masar project and configure a browser key restricted to that API and your own web origins. Set GOOGLE_MAPS_WEB_KEY in the launch environment for tool/run-local.cmd or tool/run-lan.ps1. For release builds pass `--dart-define=GOOGLE_MAPS_WEB_KEY=...` to flutter build web. Browser keys are visible to clients. Keep server credentials out of the build. Without a key, on a loading error or on Android the planner uses the light OpenStreetMap layer. Flutter keeps ownership of route selection, draggable pins and the pending shipment draft.
+For web builds enable Maps JavaScript API for the Masar project and configure a browser key restricted to that API and your own web origins. Set GOOGLE_MAPS_WEB_KEY in the launch environment for tool/run-local.cmd or tool/run-lan.ps1. For release builds pass `--dart-define=GOOGLE_MAPS_WEB_KEY=...` to flutter build web. Browser keys are visible to clients. Keep server credentials out of the build.
+
+For Android, enable Maps SDK for Android. Use a separate key restricted to that API, the actual application ID (default `com.example.delivery_portal`) and the signing certificate SHA-1. On Windows, use `keytool -list -v -alias androiddebugkey -keystore "$HOME\.android\debug.keystore" -storepass android` in PowerShell to identify the default debug certificate. Configure release and preview IDs and certificates separately.
+
+Set the environment variable `GOOGLE_MAPS_ANDROID_KEY` before starting Flutter, or add `GOOGLE_MAPS_ANDROID_KEY=your-key` to your user-level `~/.gradle/gradle.properties` outside the repository. Rebuild the APK after changing the key. Never commit a key. Android keys are packaged in the app, so the restrictions matter.
+
+The planner, pickup picker and branches map use the same muted Google style. Without a configured key or if initialization fails, they use light OpenStreetMap tiles. A rejected key can still produce a blank native map after initialization. Check the package, certificate, billing and API restrictions if that happens. Flutter keeps ownership of route selection, draggable pins and the pending shipment draft.
 
 ### Verify the hosted checkout
 

@@ -289,7 +289,8 @@ class _ShipmentAnnouncementsState extends State<ShipmentAnnouncements>
                                     left: 0,
                                     right: 0,
                                     bottom: 0,
-                                    child: AnimatedBuilder(
+                                    child: RepaintBoundary(
+                                      child: AnimatedBuilder(
                                         animation: clock,
                                         builder: (_, child) =>
                                             LinearProgressIndicator(
@@ -299,7 +300,7 @@ class _ShipmentAnnouncementsState extends State<ShipmentAnnouncements>
                                                     ? Colors.white12
                                                     : Colors.black12,
                                                 color:
-                                                    const Color(0xfff7931e)))),
+                                                    const Color(0xfff7931e))))),
                             ])))))));
   }
 

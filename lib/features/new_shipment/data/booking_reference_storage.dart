@@ -1,3 +1,3 @@
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../../../core/storage/device_storage.dart';
 
-const bookingReferences = FlutterSecureStorage();
+const bookingReferences = deviceStorage;

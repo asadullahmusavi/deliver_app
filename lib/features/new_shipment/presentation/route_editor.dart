@@ -13,6 +13,7 @@ class RouteEditor extends StatelessWidget {
     required this.originSelected,
     required this.edit,
     this.openPickup,
+    this.openDestination,
     required this.pick,
     required this.onMap,
     required this.add,
@@ -31,6 +32,7 @@ class RouteEditor extends StatelessWidget {
   final DemoBasket basket;
   final bool originSelected;
   final VoidCallback? openPickup;
+  final VoidCallback? openDestination;
   final ValueChanged<bool> edit;
   final ValueChanged<bool> pick;
   final VoidCallback onMap;
@@ -84,7 +86,9 @@ class RouteEditor extends StatelessWidget {
                         ? tr('choose_stop')
                         : order.address,
                     selected: !originSelected,
-                    onTap: destinationEnabled ? () => edit(false) : null,
+                    onTap: destinationEnabled
+                        ? openDestination ?? () => edit(false)
+                        : null,
                   ),
                 ],
               ),
