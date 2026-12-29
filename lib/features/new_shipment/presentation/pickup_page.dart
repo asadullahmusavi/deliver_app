@@ -4,8 +4,10 @@ import 'package:latlong2/latlong.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../../shared/widgets/oman_route_map.dart';
+import '../data/map_link.dart';
 import '../data/pickup_book.dart';
 import '../domain/oman_place.dart';
+import 'link_results.dart';
 
 enum PickupMethod { search, map, link }
 
@@ -28,19 +30,21 @@ class PickupPage extends StatefulWidget {
 }
 
 class _PickupPageState extends State<PickupPage> {
-  static const popular = {
-    'Sohar': 'batinah',
-    'Salalah': 'dhofar',
-    'Nizwa': 'dakhiliyah',
-    'Seeb': 'muscat',
-    'Bawshar': 'muscat',
-    'Al Amerat': 'muscat',
-    'Sur': 'sharqiyah',
-    'Ibri': 'dhahirah',
-  };
+  static const popular = [
+    'Sohar',
+    'Salalah',
+    'Nizwa',
+    'Seeb',
+    'Bawshar',
+    'Al Amerat',
+    'Sur',
+    'Ibri'
+  ];
   late PickupMethod method = widget.method;
   final input = TextEditingController();
-  final focus = FocusNode();
+  final searchFocus = FocusNode();
+  final linkFocus = FocusNode();
+  FocusNode get focus => method == PickupMethod.link ? linkFocus : searchFocus;
   PickupSlot? savingAs;
   LatLng? pin;
   bool busy = false;
@@ -50,19 +54,25 @@ class _PickupPageState extends State<PickupPage> {
   @override
   void dispose() {
     input.dispose();
-    focus.dispose();
+    searchFocus.dispose();
+    linkFocus.dispose();
     super.dispose();
   }
 
   void updatePin(LatLng point) => setState(() => pin = point);
 
   void switchMethod(PickupMethod next) {
-    if (next != method) input.clear();
-    setState(() => method = next);
-    if (next == PickupMethod.map) {
+    if (next != method) {
       focus.unfocus();
-    } else {
-      focus.requestFocus();
+      input.clear();
+      setState(() => method = next);
+    }
+    // Chrome keeps a separate editing element for each keyboard type.
+    // Attach the new field before requesting its keyboard.
+    if (next != PickupMethod.map) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && method == next) focus.requestFocus();
+      });
     }
   }
 
@@ -209,24 +219,19 @@ class _PickupPageState extends State<PickupPage> {
   List<Widget> results() {
     final q = input.text.trim();
     final coords = Place.coordinates(q);
-    if (q.isNotEmpty || method == PickupMethod.link) {
-      final matches = coords.isNotEmpty || method == PickupMethod.link
-          ? coords
-          : Place.search(q, arabic: loc.isArabic);
+    if (q.isNotEmpty) {
+      final matches =
+          coords.isNotEmpty ? coords : Place.search(q, arabic: loc.isArabic);
       return [
         if (coords.length > 1) heading('choose_map_point'),
         if (matches.isEmpty)
-          heading(
-            Place.outsideRegion(q)
-                ? 'outside_booking_area'
-                : method == PickupMethod.link
-                    ? 'coordinates_hint'
-                    : 'place_no_matches',
-          )
+          heading(Place.outsideRegion(q)
+              ? 'outside_booking_area'
+              : 'place_no_matches')
         else
           heading('pickup_results'),
         for (final place in matches)
-          row(place.name, place.alternative, () => select(place)),
+          row(place.name, areaDescription(loc, place), () => select(place)),
       ];
     }
     // A destination can reuse a saved address, but cannot overwrite a pickup slot.
@@ -244,7 +249,7 @@ class _PickupPageState extends State<PickupPage> {
         for (final slot in slots) savedRow(slot),
       ],
       heading('pickup_popular'),
-      for (final area in popular.entries) popularRow(area.key, area.value),
+      for (final area in popular) popularRow(area),
     ];
   }
 
@@ -263,19 +268,9 @@ class _PickupPageState extends State<PickupPage> {
     );
   }
 
-  Widget popularRow(String name, String region) {
-    final place = Place.search(
-      name,
-      arabic: loc.isArabic,
-    ).firstWhere((p) => p.name == name || p.alternative == name);
-    return row(
-      place.name,
-      loc.tr(
-        'pickup_area',
-        params: {'area': place.name, 'region': tr('pickup_$region')},
-      ),
-      () => select(place),
-    );
+  Widget popularRow(String name) {
+    final place = Place.namedArea(name, arabic: loc.isArabic).single;
+    return row(place.name, areaDescription(loc, place), () => select(place));
   }
 
   @override
@@ -332,12 +327,18 @@ class _PickupPageState extends State<PickupPage> {
         ),
       if (!map)
         TextField(
+          key: ValueKey(method),
           controller: input,
           focusNode: focus,
-          onChanged: (_) => setState(() {}),
+          onChanged: (text) => setState(() {
+            if (MapLink.shortUrl(text) != null ||
+                text.trim().startsWith('https://')) {
+              method = PickupMethod.link;
+            }
+          }),
           keyboardType: link ? TextInputType.url : TextInputType.text,
           decoration: InputDecoration(
-            hintText: link ? '23.613, 58.484' : tr('pickup_hint'),
+            hintText: link ? tr('link_input') : tr('pickup_hint'),
             hintStyle: const TextStyle(fontSize: 14, color: PortalStyle.muted),
             prefixIcon: Center(
               widthFactor: 1,
@@ -412,7 +413,12 @@ class _PickupPageState extends State<PickupPage> {
             child: Text(tr('confirm')),
           ),
         ),
-      ] else
+      ] else if (link)
+        Expanded(
+          child: LinkResults(loc, input.text.trim(), select,
+              key: ValueKey(input.text.trim())),
+        )
+      else
         Expanded(
           child: ListenableBuilder(
             listenable: widget.book,

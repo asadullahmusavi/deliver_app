@@ -4,13 +4,14 @@ import 'package:latlong2/latlong.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/carrier_color.dart';
 import '../../../shared/widgets/oman_route_map.dart';
-import '../domain/oman_place.dart';
+import '../data/pickup_book.dart';
+import 'pickup_page.dart';
 
 export '../domain/oman_place.dart' show Place;
 
+/// Masar AI uses the same full-page address controls without access to saved slots.
 class PlacePicker extends StatefulWidget {
-  const PlacePicker(this.loc, this.link, {this.title, super.key});
-  final String? title;
+  const PlacePicker(this.loc, this.link, {super.key});
   final AppLocaleController loc;
   final bool link;
 
@@ -19,49 +20,21 @@ class PlacePicker extends StatefulWidget {
 }
 
 class _PlacePickerState extends State<PlacePicker> {
-  String query = '';
+  final book = PickupBook(demo: false);
+
   @override
-  Widget build(BuildContext context) {
-    final tr = widget.loc.tr;
-    final result = Place.coordinates(query);
-    final matches = result.isNotEmpty
-        ? result
-        : widget.link
-            ? const <Place>[]
-            : Place.search(query, arabic: widget.loc.isArabic);
-    return AlertDialog(
-      scrollable: true,
-      title: Text(
-          widget.title ?? tr(widget.link ? 'location_link' : 'search_by_name')),
-      content: SizedBox(
-          width: 380,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(
-                autofocus: true,
-                onChanged: (value) => setState(() => query = value.trim()),
-                decoration: InputDecoration(
-                    hintText: widget.link
-                        ? '23.613, 58.484'
-                        : tr('place_search_hint'))),
-            if (result.length > 1) Text(tr('choose_map_point')),
-            if (matches.isEmpty)
-              Text(tr(Place.outsideRegion(query)
-                  ? 'outside_booking_area'
-                  : widget.link ? 'coordinates_hint' : 'place_no_matches')),
-            for (final place in matches)
-              ListTile(
-                  title: Text(place.name),
-                  subtitle: place.alternative == null
-                      ? null
-                      : Text(place.alternative!),
-                  onTap: () => Navigator.pop(context, place)),
-          ])),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(context), child: Text(tr('close')))
-      ],
-    );
+  void dispose() {
+    book.dispose();
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => PickupPage(
+      loc: widget.loc,
+      book: book,
+      destination: true,
+      center: const LatLng(23.556, 58.405),
+      method: widget.link ? PickupMethod.link : PickupMethod.search);
 }
 
 List<OmanBranchPin> demoPins(LatLng target, String selected) {

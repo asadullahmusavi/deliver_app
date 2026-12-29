@@ -76,6 +76,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(book.get(PickupSlot.warehouse, loc), isNull);
     await tap('23.57, 58.43');
+    expect(book.get(PickupSlot.warehouse, loc), isNull);
+    await tap(loc.tr('confirm'));
     expect(picked?.point, const LatLng(23.57, 58.43));
     await tap('Open');
     expect(find.text('23.57, 58.43'), findsOneWidget);

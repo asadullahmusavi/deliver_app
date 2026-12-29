@@ -205,8 +205,9 @@ void main() {
       final input = find.descendant(of: dialog, matching: find.byType(TextField));
       await tester.enterText(input, 'https://maps.google.com/?q=$coordinates');
       await tester.pumpAndSettle();
-      await tester.tap(
-          find.descendant(of: dialog, matching: find.byType(ListTile)));
+      expect(find.descendant(of: dialog, matching: find.byType(ListTile)),
+          findsOneWidget);
+      await tester.tap(find.text(loc.tr('confirm')));
       await tester.pumpAndSettle();
     }
 

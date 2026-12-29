@@ -37,6 +37,7 @@ class ApiEndpoints {
       '$payments/${Uri.encodeComponent(id)}';
   static const merchantApplications = '/merchant-applications';
   static const ratings = '/ratings';
+  static const mapLink = '/map-link';
   static const rewards = '/rewards';
   static const referrals = '/referrals';
   static const announcements = '/announcements';

@@ -461,9 +461,10 @@ class _Composer extends StatelessWidget {
                       onPressed: locked
                           ? null
                           : () async {
-                              final place = await showDialog<Place>(
-                                  context: context,
-                                  builder: (_) => PlacePicker(loc, false));
+                              final place = await Navigator.push<Place>(
+                                  context,
+                                  MaterialPageRoute(
+                                      builder: (_) => PlacePicker(loc, false)));
                               if (context.mounted && place != null) {
                                 input.text =
                                     '${input.text} ${place.name}'.trim();

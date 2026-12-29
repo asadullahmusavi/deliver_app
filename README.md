@@ -31,6 +31,12 @@ Set the environment variable `GOOGLE_MAPS_ANDROID_KEY` before starting Flutter, 
 
 The planner, pickup picker and branches map use the same muted Google style. Without a configured key or if initialization fails, they use light OpenStreetMap tiles. A rejected key can still produce a blank native map after initialization. Check the package, certificate, billing and API restrictions if that happens. Flutter keeps ownership of route selection, draggable pins and the pending shipment draft.
 
+### Address selection
+
+Search by name inside the pickup or destination page. The English and Arabic directory shows the wilayat and governorate of each result. Use **Location link** to inspect a pin and tap **Confirm** before changing the order. A name-only match is an approximate area. Use **From map** to choose the precise point.
+
+Full coordinate links work locally. Signed-in sessions expand `maps.app.goo.gl` and `goo.gl/maps` short links through `POST /api/v1/masar/map-link` on the Laravel backend. Deploy the matching backend route before using short links. Only the short URL without its sharing parameters goes to the server. The server reads one Google redirect and never follows an arbitrary URL. Unrecognized names require coordinates or a manual pin.
+
 ### Verify the hosted checkout
 
 A Windows Git pull only updates the PC. The hosted app sends bookings to the remote Laravel installation. After deploying backend `main`, run `node tool/check-hosted-api.cjs --require-checkout` or check that [capabilities](https://api.mshwaar.cloud/api/v1/masar/capabilities) includes `"cash_booking":"pending_review"`. This read-only check never creates an order. An older server can still return `booking_disabled` even if the current Flutter application has the latest code.
