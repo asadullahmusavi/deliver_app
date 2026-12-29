@@ -44,7 +44,7 @@ class CashCheckoutScreen extends StatefulWidget {
 class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   static const _addressLimit = 255;
   late final _contacts =
-      List.generate(checkout.stops.length + 1, (_) => GlobalKey<FormState>());
+      List.generate(checkout.stops.length, (_) => GlobalKey<FormState>());
   final _delivery = GlobalKey<FormState>();
   bool _editing = false;
   Timer? _reprice;
@@ -237,14 +237,49 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     }
   }
 
-  Future<void> _book() => checkout.bookStops([
-        for (final recipient in _recipients)
-          (
-            name: recipient.name,
-            phone: recipient.phone,
-            contents: recipient.contents
-          ),
-      ], pickupPhone: _pickup.contactPhone, pickupName: _pickup.contactName);
+  Future<void> _book() async {
+    // Never interrupt a retry or ask for a number already saved on the account.
+    if (_needsContact && !checkout.submitted) {
+      final form = GlobalKey<FormState>();
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          title: Text(tr('pickup_contact_help')),
+          content: Form(
+              key: form,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                if (checkout.recovery!.sender.isEmpty ||
+                    checkout.recovery!.sender.runes.length > 64)
+                  CheckoutContactField(widget.loc, 'pickup_contact_name',
+                      _pickup.contactName, (v) => _pickup.contactName = v,
+                      enabled: true),
+                CheckoutContactField(widget.loc, 'pickup_contact_phone',
+                    _pickup.contactPhone, (v) => _pickup.contactPhone = v,
+                    enabled: true, phone: true, last: true),
+              ])),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: Text(tr('close'))),
+            FilledButton(
+                onPressed: () {
+                  if (form.currentState!.validate()) Navigator.pop(ctx, true);
+                },
+                child: Text(tr('confirm'))),
+          ],
+        ),
+      );
+      if (accepted != true || !mounted) return;
+    }
+    await checkout.bookStops([
+      for (final recipient in _recipients)
+        (
+          name: recipient.name,
+          phone: recipient.phone,
+          contents: recipient.contents
+        ),
+    ], pickupPhone: _pickup.contactPhone, pickupName: _pickup.contactName);
+  }
 
   Widget _location([int? index]) {
     final pin = index == null ? checkout.pickup : checkout.stops[index].address;
@@ -672,29 +707,6 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
               PickupSummary(widget.loc, checkout, _pickupAddress,
                   edit: checkout.submitted ? null : _editOptions()),
             ],
-            if (_needsContact)
-              Form(
-                  key: _contacts.first,
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(tr('pickup_contact_help')),
-                        CheckoutContactField(
-                          widget.loc,
-                          'pickup_contact_name',
-                          _pickup.contactName,
-                          (v) => _pickup.contactName = v,
-                          enabled: editable,
-                        ),
-                        CheckoutContactField(
-                          widget.loc,
-                          'pickup_contact_phone',
-                          _pickup.contactPhone,
-                          (v) => _pickup.contactPhone = v,
-                          enabled: editable,
-                          phone: true,
-                        ),
-                      ])),
           ]),
           for (final (i, stop) in checkout.stops.indexed)
             _panel([
@@ -708,7 +720,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                         ? null
                         : reviewAmount(stopBaisa(price, i, stop.count))),
               Form(
-                  key: _contacts[i + 1],
+                  key: _contacts[i],
                   child: Semantics(
                       label: tr('recipient_heading'),
                       container: true,

@@ -31,14 +31,15 @@ class BookingRecovery {
       throw const FormatException('Missing checkout account');
     }
     final portal = base64Url.encode(utf8.encode(AppEnv.apiBaseUrl));
-    final phone = profile['phone'];
+    final phone = profile['phone']?.toString() ?? '';
+    final available = profile['has_pickup_phone'];
     final name = profile['name'];
     return BookingRecovery._(
         client,
         'masar_booking_${portal}_$user',
         user,
         name is String ? name.trim() : '',
-        phone is! String || !CheckoutInput.validPhone(phone));
+        available is bool ? !available : !CheckoutInput.validPhone(phone));
   }
 
   Future<String?> pending() async {

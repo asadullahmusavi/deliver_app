@@ -28,6 +28,7 @@ const _contacts = [(name: 'Omar', phone: '91234567', contents: 'Cards')];
 class _Api extends Fake implements ApiClient {
   int user = 31;
   String? phone;
+  bool? hasPickupPhone;
   AppException? failure;
   bool canCollect = true;
   bool hasReference = false;
@@ -42,7 +43,12 @@ class _Api extends Fake implements ApiClient {
   Future<Map<String, dynamic>> getJson(String path,
       {Map<String, dynamic>? queryParameters}) async {
     if (path == ApiEndpoints.me) {
-      return {'id': user, 'name': 'Customer', 'phone': phone};
+      return {
+        'id': user,
+        'name': 'Customer',
+        'phone': phone,
+        'has_pickup_phone': hasPickupPhone
+      };
     }
     expect(path, '${ApiEndpoints.bookingRequests}/recover');
     expect(queryParameters, {'client_request_id': _reference});
@@ -114,7 +120,23 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
-  test('A lost response survives reopening and is scoped to the owner', () async {
+  test('Server pickup availability avoids sending a redundant sender',
+      () async {
+    final api = _Api()..hasPickupPhone = true;
+    final record = await BookingRecovery.open(api);
+    expect(record.needsContact, isFalse);
+    final model = _model(api, record);
+    await model.quote('Muscat', 'Nizwa');
+    await model.bookStops(_contacts);
+    expect(api.last.containsKey('sender'), isFalse);
+    api
+      ..phone = '+96891234567'
+      ..hasPickupPhone = false;
+    expect((await BookingRecovery.open(api)).needsContact, isTrue);
+  });
+
+  test('A lost response survives reopening and is scoped to the owner',
+      () async {
     final api = _Api()
       ..failure = const AppException(message: 'Lost reply', statusCode: 503);
     final record = await BookingRecovery.open(api);
@@ -122,8 +144,7 @@ void main() {
     final model = _model(api, record);
     await model.quote('Muscat, gate 2', 'Nizwa');
     expect(api.last['orders'][0]['branch_confirmed'], isTrue);
-    await expectLater(
-        model.bookStops(_contacts, pickupPhone: '91234567'),
+    await expectLater(model.bookStops(_contacts, pickupPhone: '91234567'),
         throwsA(isA<AppException>()));
     expect(model.submitted, isTrue);
     expect(api.last['sender']['phone'], '+96891234567');
@@ -173,9 +194,40 @@ void main() {
       final model = _model(api);
       await model.quote('Muscat', 'Nizwa');
       await model.bookStops(_contacts);
-      expect(model.canCollect,
-          api.canCollect && !api.hasReference && !api.voided);
+      expect(
+          model.canCollect, api.canCollect && !api.hasReference && !api.voided);
     }
+  });
+
+  testWidgets(
+      'Review keeps pickup fields hidden and only requests a missing number at submission',
+      (tester) async {
+    final api = _Api()..hasPickupPhone = false;
+    final model = _model(api, await BookingRecovery.open(api));
+    await model.quote('Muscat', 'Nizwa');
+    final loc = AppLocaleController();
+    addTearDown(loc.dispose);
+    await tester.runAsync(() => loc.load(const Locale('en')));
+    await tester.pumpWidget(MaterialApp(home: CashCheckoutScreen(loc, model)));
+    await tester.pumpAndSettle();
+    final pickup = find.byKey(const ValueKey('pickup_contact_phone'));
+    expect(pickup, findsNothing);
+    await tester.enterText(
+        find.byKey(const ValueKey('detail_recipient')), 'Omar');
+    await tester.enterText(
+        find.byKey(const ValueKey('checkout_recipient_phone')), '91234567');
+    await tester.enterText(
+        find.byKey(const ValueKey('detail_contents')), 'Cards');
+    await tester.tap(find.text(loc.tr('checkout_submit')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(pickup, findsOneWidget);
+    expect(find.byKey(const ValueKey('pickup_contact_name')), findsNothing);
+    await tester.enterText(pickup, '92345678');
+    await tester.tap(find.text(loc.tr('confirm')));
+    await tester.pumpAndSettle();
+    expect(api.last['sender'], {'name': 'Customer', 'phone': '+96892345678'});
+    expect(api.submitted, 1);
   });
 
   testWidgets('A slower offer at the same price needs explicit acceptance',
@@ -185,8 +237,7 @@ void main() {
     final loc = AppLocaleController();
     addTearDown(loc.dispose);
     await tester.runAsync(() => loc.load(const Locale('en')));
-    await tester.pumpWidget(
-        MaterialApp(home: CashCheckoutScreen(loc, model)));
+    await tester.pumpWidget(MaterialApp(home: CashCheckoutScreen(loc, model)));
     await tester.pumpAndSettle();
     expect(model.price!.stops.single.hours, 48);
     expect(find.text('48 ${loc.tr('hours')}'), findsOneWidget);
@@ -202,7 +253,8 @@ void main() {
     expect(api.submitted, 0);
   });
 
-  test('A different service cannot silently replace the selected one', () async {
+  test('A different service cannot silently replace the selected one',
+      () async {
     final model = _model(_Api()..service = 'vip');
     await expectLater(model.quote('Muscat', 'Nizwa'), throwsFormatException);
     expect(model.price, isNull);
@@ -244,8 +296,10 @@ void main() {
     final api = _Api();
     final model = NewShipmentController(api, from: _from, to: _to);
     addTearDown(model.dispose);
-    model.change(count: 2,
-        pickup: sites.last.choiceLabel, pickupId: sites.last.numericId);
+    model.change(
+        count: 2,
+        pickup: sites.last.choiceLabel,
+        pickupId: sites.last.numericId);
     await model.compare();
     expect(api.last['branch_id'], 17);
     expect(api.last.containsKey('branch'), isFalse);
