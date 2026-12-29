@@ -66,8 +66,26 @@ try {
         throw new RuntimeException();
     }
 
-    $error = 'Cannot open local delivery_system. Check MySQL, pdo_mysql, the port and login credentials.';
-    $pdo = new PDO("mysql:host={$db['host']};port=$port;dbname=delivery_system;charset=utf8mb4", $db['username'], $db['password']);
+    if (!extension_loaded('pdo_mysql')) {
+        $error = 'PHP CLI is missing pdo_mysql. Check php --ini and enable extension=pdo_mysql in the loaded php.ini.';
+        throw new RuntimeException();
+    }
+    $error = "Cannot open local delivery_system on port $port. Check the PHP and Laravel settings.";
+    try {
+        $pdo = new PDO("mysql:host={$db['host']};port=$port;dbname=delivery_system;charset=utf8mb4", $db['username'], $db['password']);
+    } catch (PDOException $e) {
+        // Raw PDO messages can expose account details. Only report the numeric driver code.
+        $code = (int) ($e->errorInfo[1] ?? $e->getCode());
+        $error = "Local MySQL on port $port (error $code): ".match ($code) {
+            2002, 2003 => 'Cannot connect. Start MySQL in XAMPP and compare its port with DB_PORT in the backend .env.',
+            1045, 1698 => 'Login rejected. Check DB_USERNAME and DB_PASSWORD in the backend .env.',
+            1044, 1130 => 'Access denied. Check local account permissions for delivery_system and DB_HOST.',
+            1049 => 'Database delivery_system is missing on this server. Check the port and use the existing local database or restore a backup.',
+            1040 => 'Too many connections. Check active sessions on your local MySQL server.',
+            default => 'Check the local MySQL error log and PHP driver.',
+        };
+        throw $e;
+    }
     $error = 'Cannot read rates. Check masar_rates, delivery_companies and branches against backend main.';
     $pdo->exec('START TRANSACTION READ ONLY');
     DB::swap(new MySqlConnection($pdo, 'delivery_system'));
