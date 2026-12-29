@@ -32,6 +32,13 @@ async function check(path, method) {
     }
     console.log('Registration', options.registration, 'SMS', options.sms === true,
       'Recovery', options.recovery === true);
+    if (options.cash_booking === 'pending_review') {
+      console.log('Hosted API reports cash checkout for staff review. No order submitted.');
+    } else {
+      const warning = 'Hosted checkout update unconfirmed. Check the active backend release on api.mshwaar.cloud.';
+      if (process.argv.includes('--require-checkout')) throw Error(warning);
+      console.warn(warning);
+    }
   }
 }
 

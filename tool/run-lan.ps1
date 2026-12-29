@@ -46,7 +46,12 @@ try {
                 @($response.Headers['Access-Control-Allow-Origin']) -notcontains $origin) {
                 Write-Warning "The API has not allowed browser requests from $origin."
             }
-            Write-Host "Masar API reached. Registration enabled = $($options.registration)."
+            Write-Host "Using hosted API at api.mshwaar.cloud. Registration enabled = $($options.registration)."
+            if ($options.cash_booking -eq 'pending_review') {
+                Write-Host 'Hosted checkout reports cash requests for staff review.'
+            } else {
+                Write-Warning 'Hosted checkout update unconfirmed. If booking is paused, deploy backend main on the API server. Updating this PC only changes local files.'
+            }
         } catch {
             Write-Warning "Cannot verify $url ($($_.Exception.Message)). Starting the web app anyway. For sample data, restart with -Demo."
         }

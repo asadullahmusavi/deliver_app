@@ -48,7 +48,9 @@ set "MASAR_WEB=http://%MASAR_HOST%:8080"
 powershell.exe -NoProfile -NonInteractive -Command ^
   "$ErrorActionPreference='Stop'; $headers=@{Origin=$env:MASAR_WEB; Accept='application/json'};" ^
   "for ($i=0; $i -lt 12; $i++) { try { $r=Invoke-WebRequest -UseBasicParsing -Uri ($env:MASAR_API+'/capabilities') -Headers $headers -TimeoutSec 2 -MaximumRedirection 0 } catch { Start-Sleep -Milliseconds 500; continue };" ^
-  "if (($r.Content | ConvertFrom-Json).registration -isnot [bool]) { throw 'Unexpected response from the local Masar API.' };" ^
+  "$options=$r.Content | ConvertFrom-Json; if ($options.registration -isnot [bool]) { throw 'Unexpected response from the local Masar API.' };" ^
+  "Write-Host 'Local testing uses the delivery_system database on this PC.';" ^
+  "if ($options.cash_booking -ne 'pending_review') { Write-Warning 'Local checkout update unconfirmed. Update backend main and restart Laravel if booking is paused.' };" ^
   "if ($r.Headers['Access-Control-Allow-Origin'] -notin '*',$env:MASAR_WEB) { throw 'Laravel CORS must allow the local app origin.' }; exit 0 }; throw 'Local API did not start. Check the Laravel window.'"
 if errorlevel 1 exit /b 1
 
