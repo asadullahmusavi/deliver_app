@@ -41,14 +41,13 @@ class CashCheckoutScreen extends StatefulWidget {
   State<CashCheckoutScreen> createState() => _CashCheckoutScreenState();
 }
 
-enum _DeliveryEditor { closed, directions, options, collection }
-
 class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   static const _addressLimit = 255;
   late final _contacts =
       List.generate(checkout.stops.length + 1, (_) => GlobalKey<FormState>());
   final _delivery = GlobalKey<FormState>();
-  _DeliveryEditor _editor = _DeliveryEditor.closed;
+  bool _editing = false;
+  Timer? _reprice;
   final _errorKey = GlobalKey();
   late final _pickup = widget.pickupDraft ?? PickupDraft();
   late final _recipients = widget.recipients ??
@@ -56,15 +55,6 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   bool _busy = false;
   String? _confirmedQuote;
   bool get _needsContact => checkout.recovery?.needsContact == true;
-  bool get _needsPickupDetails {
-    if (checkout.recovery == null) return false;
-    final pin = checkout.pickup.trim();
-    if (pin == NewShipmentController.coordinates(checkout.from)) return false;
-    // A named area centre is not a doorstep. A neighbourhood plus district
-    // or a coordinate selection already gives a driver a specific location.
-    return !pin.contains(',') && !pin.contains('،');
-  }
-
   bool get _donate =>
       _pickup.donationOmr != null &&
       _pickup.donationOmr == checkout.donationOmr;
@@ -151,27 +141,50 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     if (checkout.price != null) return;
     // A valid route goes directly to the recipient form. Only ask for
     // missing information if a saved draft cannot be priced as it stands.
-    if (_unsupportedCod ||
-        !_validAddress(_pickupAddress) ||
-        checkout.stops.indexed.any((entry) =>
-            !_validAddress(_destination(entry.$1)) ||
-            (_cod(entry.$1) &&
-                CashCheckout.normalizeGoods(_recipients[entry.$1].goods) ==
-                    null))) {
-      _editor = _DeliveryEditor.options;
-    } else if (_needsPickupDetails && _pickup.details.trim().isEmpty) {
-      _editor = _DeliveryEditor.directions;
-    } else if (checkout.stops.isNotEmpty) {
+    if (!_readyForQuote) {
+      _editing = true;
+    } else {
       _busy = true;
       unawaited(_request(_quote));
     }
   }
 
+  bool get _readyForQuote =>
+      checkout.stops.isNotEmpty &&
+      !_unsupportedCod &&
+      _validAddress(_pickupAddress) &&
+      checkout.stops.indexed.every((entry) {
+        final i = entry.$1;
+        return _validAddress(_destination(i)) &&
+            (!_cod(i) ||
+                CashCheckout.normalizeGoods(_recipients[i].goods) != null);
+      });
+
+  // Never allow submission of the previous quote while an amount is changing.
+  void _pricingInputChanged() {
+    _reprice?.cancel();
+    setState(() {
+      checkout.edit();
+      _error = null;
+    });
+    if (!_readyForQuote) return;
+    _reprice = Timer(const Duration(milliseconds: 600), () {
+      if (!mounted || _busy || checkout.submitted || !_readyForQuote) return;
+      setState(() => _busy = true);
+      unawaited(_request(_quote));
+    });
+  }
+
+  @override
+  void dispose() {
+    _reprice?.cancel();
+    super.dispose();
+  }
+
   bool _validAddress(String address) =>
       address.trim().isNotEmpty && address.runes.length <= _addressLimit;
 
-  // Only the map can change a pinned address. Unit and building information
-  // can supplement that pin, but never replace it with a different city.
+  // Preserve selected map labels. Only missing or invalid labels need repair.
   String _address(String pin, String details) {
     if (!_validAddress(pin)) {
       return details.trim().isEmpty ? pin.trim() : details.trim();
@@ -197,7 +210,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
       ],
       donate: _donate,
     );
-    _editor = _DeliveryEditor.closed;
+    _editing = false;
   }
 
   Future<void> _refreshPrice() async {
@@ -275,27 +288,20 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                 },
         ),
       ],
-      if (!mapped || (index == null && _needsPickupDetails))
+      if (!mapped)
         TextFormField(
-          key: ValueKey(mapped ? '${key}_details' : key),
+          key: ValueKey(key),
           enabled: !_busy,
-          initialValue: mapped
-              ? details
-              : details.isEmpty
-                  ? pin
-                  : details,
+          initialValue: details.isEmpty ? pin : details,
           decoration: InputDecoration(
-            labelText: tr(mapped ? 'pickup_directions' : label),
+            labelText: tr(label),
             errorMaxLines: 2,
           ),
           validator: (value) {
-            if ((!mapped || (index == null && _needsPickupDetails)) &&
-                (value ?? '').trim().isEmpty) {
+            if ((value ?? '').trim().isEmpty) {
               return tr('required');
             }
-            return _validAddress(_address(mapped ? pin : '', value ?? ''))
-                ? null
-                : tr('checkout_invalid');
+            return _validAddress(value ?? '') ? null : tr('checkout_invalid');
           },
           onChanged: (value) {
             if (index == null) {
@@ -303,6 +309,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             } else {
               _recipients[index].details = value;
             }
+            _pricingInputChanged();
           },
         ),
       if (!mapped)
@@ -383,13 +390,8 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                     explainCod(context, widget.loc);
                     return;
                   }
-                  setState(() {
-                    _recipients[i].cod = value;
-                    if (_editor == _DeliveryEditor.closed) {
-                      checkout.edit();
-                      _editor = _DeliveryEditor.collection;
-                    }
-                  });
+                  _recipients[i].cod = value;
+                  _pricingInputChanged();
                 }),
       if (_cod(i) && stop.rate.codEnabled)
         TextFormField(
@@ -407,7 +409,10 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
           validator: (value) => CashCheckout.normalizeGoods(value ?? '') == null
               ? tr('cod_increment')
               : null,
-          onChanged: (value) => _recipients[i].goods = value,
+          onChanged: (value) {
+            _recipients[i].goods = value;
+            _pricingInputChanged();
+          },
         ),
     ];
   }
@@ -528,9 +533,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
       onPressed: _busy
           ? null
           : () => setState(() {
-                checkout.edit();
-                _editor = _DeliveryEditor.options;
-                _error = null;
+                _editing = true;
               }),
     );
   }
@@ -654,7 +657,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
 
   Widget _reviewForm(CheckoutPrice? price) {
     final editable = !checkout.submitted && (!_busy || price == null);
-    final editing = _editor == _DeliveryEditor.options;
+    final editing = _editing;
     // Route changes can be repriced before any personal details are entered.
     return Form(
         key: _delivery,
@@ -663,7 +666,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
           _panel([
             if (checkout.recovery?.volatileOnly == true)
               Text(tr('checkout_memory_only')),
-            if (editing || _editor == _DeliveryEditor.directions)
+            if (editing)
               _location()
             else ...[
               PickupSummary(widget.loc, checkout, _pickupAddress,
@@ -722,15 +725,17 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
               _service(i, price, editing),
               if (price != null) ..._charges(i, price),
             ]),
-          if (editing) ...[
+          if (editing && price == null) ...[
             if (checkout.donationOmr case final donation?)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 value: _donate,
                 onChanged: _busy
                     ? null
-                    : (value) => setState(
-                        () => _pickup.donationOmr = value ? donation : null),
+                    : (value) {
+                        _pickup.donationOmr = value ? donation : null;
+                        _pricingInputChanged();
+                      },
                 title: Text("${tr('checkout_donation')} · $donation OMR"),
                 subtitle: Text(tr('checkout_donation_hint')),
               ),
@@ -813,14 +818,13 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
 
   Widget? _primaryAction(CheckoutPrice? price) {
     if (checkout.batchId != null || (_busy && price == null)) return null;
-    final label = price == null
-        ? 'checkout_price'
-        : checkout.submitted
-            ? 'retry'
-            : 'checkout_submit';
+    final retryQuote = price == null && _error != null;
+    final label =
+        retryQuote || checkout.submitted ? 'retry' : 'checkout_submit';
     return ReviewButton(
       tr(label),
       onPressed: _busy ||
+              (price == null && !retryQuote) ||
               _unsupportedCod ||
               price?.amountSupported == false ||
               (price != null &&

@@ -156,6 +156,11 @@ Future<void> _enter(WidgetTester tester, String label, String value) async {
   await tester.pump();
 }
 
+Future<void> _settleQuote(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 700));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   test('Funded merchant defaults to credit and cash remains explicit',
       () async {
@@ -508,7 +513,7 @@ void main() {
         findsNothing);
     await _enter(tester, 'detail_contents', 'Books');
     expect(client.bodies.single.toString(), isNot(contains('Books')));
-    expect(find.text(loc.tr('checkout_price')), findsNothing);
+    expect(find.text('Get final price'), findsNothing);
     expect(find.text(loc.tr('checkout_submit')), findsNothing);
     addTearDown(tester.view.reset);
     tester.view.physicalSize = const Size(700, 800);
@@ -522,7 +527,7 @@ void main() {
     expect(client.bodies.single['orders'][0]['destination']['address'], 'Sur');
     expect(find.text('3.500 OMR'), findsOneWidget);
     expect(find.text(loc.tr('checkout_terms')), findsOneWidget);
-    expect(find.text(loc.tr('checkout_price')), findsNothing);
+    expect(find.text('Get final price'), findsNothing);
     await _tap(tester, find.text(loc.tr('checkout_submit')));
     expect(client.calls, [ApiEndpoints.checkoutQuotes]);
     expect(find.text(loc.tr('required')), findsNWidgets(3));
@@ -548,7 +553,7 @@ void main() {
     final loc = await _openReview(tester, model);
     await tester.pumpAndSettle();
     expect(client.calls, [ApiEndpoints.checkoutQuotes]);
-    expect(find.text(loc.tr('checkout_price')), findsNothing);
+    expect(find.text('Get final price'), findsNothing);
     expect(find.byKey(const ValueKey('detail_recipient')), findsOneWidget);
     expect(find.text('23.58870, 58.45830'), findsNothing);
     await _tap(tester, find.text(loc.tr('edit_delivery')));
@@ -558,7 +563,7 @@ void main() {
   });
 
   testWidgets(
-      'City pickup requests only missing directions beside recipient details',
+      'City pickup automatically quotes the selected pin without directions',
       (tester) async {
     final client = _Client();
     final route = _mapped(client);
@@ -568,14 +573,14 @@ void main() {
         stops: route.stops,
         recovery: await BookingRecovery.open(client));
     final loc = await _openReview(tester, model);
-    expect(client.calls, isEmpty);
-    expect(find.byKey(const ValueKey('detail_recipient')), findsOneWidget);
-    expect(find.byKey(const ValueKey('checkout_destination_details')),
-        findsNothing);
+    await tester.pumpAndSettle();
+    expect(client.calls, [ApiEndpoints.checkoutQuotes]);
+    expect(find.byKey(const ValueKey('pickup_address_details')), findsNothing);
+    expect(find.text('Get final price'), findsNothing);
     await _enter(tester, 'detail_recipient', 'Saeed');
-    await _enter(tester, 'pickup_address_details', 'Gate 4');
-    await _tap(tester, find.text(loc.tr('checkout_price')));
-    expect(client.bodies.single['origin']['address'], 'Nizwa, Gate 4');
+    expect(client.bodies.single['origin']['address'], 'Nizwa');
+    expect(client.bodies.single['origin']['latitude'], route.from.latitude);
+    expect(client.bodies.single['origin']['longitude'], route.from.longitude);
     expect(client.bodies.single.toString(), isNot(contains('Saeed')));
     expect(find.text('Saeed'), findsOneWidget);
     expect(find.text(loc.tr('checkout_submit')), findsOneWidget);
@@ -596,7 +601,13 @@ void main() {
           stops: [...first.stops, ..._checkout(client).stops]),
     ]) {
       final loc = await _openReview(tester, model);
-      await _tap(tester, find.text(loc.tr('checkout_price')));
+      await tester.pumpAndSettle();
+      expect(
+          tester
+              .widget<FilledButton>(
+                  find.widgetWithText(FilledButton, loc.tr('checkout_submit')))
+              .onPressed,
+          isNull);
       expect(client.calls, isEmpty);
       expect(
           find.byKey(const ValueKey('pickup_address_details')), findsNothing);
@@ -618,8 +629,9 @@ void main() {
     expect(find.byKey(const ValueKey('detail_recipient')), findsOneWidget);
     expect(find.byKey(const ValueKey('pickup_address_details')), findsNothing);
     expect(client.calls, [ApiEndpoints.checkoutQuotes]);
+    await _tap(tester, find.text(loc.tr('edit_delivery')));
     client.fail = null;
-    await _tap(tester, find.text(loc.tr('checkout_price')));
+    await _tap(tester, find.text(loc.tr('retry')));
     expect(find.text(loc.tr('checkout_quote_retry')), findsNothing);
     await _enter(tester, 'detail_recipient', 'Salim');
     await _enter(tester, 'checkout_recipient_phone', '90000001');
@@ -631,7 +643,7 @@ void main() {
     expect(find.text(loc.tr('checkout_changed')), findsOneWidget);
     expect(find.text(loc.tr('checkout_submit')), findsNothing);
     client.fail = null;
-    await _tap(tester, find.text(loc.tr('checkout_price')));
+    await _tap(tester, find.text(loc.tr('retry')));
     expect(find.text('Salim'), findsOneWidget);
     expect(find.text('90000001'), findsOneWidget);
     expect(find.text('Books'), findsOneWidget);
@@ -678,7 +690,7 @@ void main() {
     client
       ..donation = '0.125'
       ..total = '3.625';
-    await _tap(tester, find.text(loc.tr('checkout_price')));
+    await _settleQuote(tester);
     expect(client.calls,
         [ApiEndpoints.checkoutQuotes, ApiEndpoints.checkoutQuotes]);
     expect(client.bodies.last['donation'], isTrue);
@@ -688,6 +700,34 @@ void main() {
     expect(find.text('سالم'), findsOneWidget);
     expect(find.text(loc.tr('checkout_submit')), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('COD edits update the price once and never auto-submit',
+      (tester) async {
+    final client = _Client();
+    final model = _mapped(client, extras: true);
+    final loc = await _openReview(tester, model);
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byKey(const ValueKey('cod-toggle')));
+    await _enter(tester, 'checkout_goods', '1');
+    await tester.pump(const Duration(milliseconds: 300));
+    await _enter(tester, 'checkout_goods', '12');
+    expect(model.price, isNull);
+    expect(
+        tester
+            .widget<FilledButton>(
+                find.widgetWithText(FilledButton, loc.tr('checkout_submit')))
+            .onPressed,
+        isNull);
+    await _settleQuote(tester);
+    expect(client.calls, List.filled(2, ApiEndpoints.checkoutQuotes));
+    expect(client.bodies.last['orders'][0]['cod_amount_omr'], '12.000');
+    expect(model.price, isNotNull);
+    await _tap(tester, find.byKey(const ValueKey('cod-toggle')));
+    await _settleQuote(tester);
+    expect(client.calls, List.filled(3, ApiEndpoints.checkoutQuotes));
+    expect(client.bodies.last['orders'][0]['cod'], isFalse);
+    expect(model.submitted, isFalse);
   });
 
   testWidgets('A new rate cannot silently remove requested cash collection',
@@ -701,10 +741,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(client.calls, isEmpty);
     expect(find.text(loc.tr('checkout_cod_forbidden')), findsOneWidget);
-    await _tap(tester, find.text(loc.tr('checkout_price')));
-    expect(client.calls, isEmpty);
+    expect(find.text('Get final price'), findsNothing);
     await _tap(tester, find.byType(SwitchListTile));
-    await _tap(tester, find.text(loc.tr('checkout_price')));
+    await _settleQuote(tester);
     expect(client.bodies.single['orders'][0]['cod'], isFalse);
     expect(recipient.goods, '5.000');
   });
@@ -736,10 +775,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     await tester.enterText(find.byKey(const ValueKey('checkout_goods')), '٥٫۳');
-    final button = find.text(loc.tr('checkout_price'));
-    await tester.ensureVisible(button);
-    await tester.tap(button);
-    await tester.pumpAndSettle();
+    await _settleQuote(tester);
     expect(client.bodies.single['donation'], isTrue);
     expect(client.bodies.single['orders'][0]['cod_amount_omr'], '5.300');
     expect(find.text('2 × 5.300 OMR'), findsOneWidget);
@@ -802,7 +838,7 @@ void main() {
       expect(client.calls, isEmpty);
       await _enter(tester, 'pickup_address', 'Muscat');
       await _enter(tester, 'checkout_destination', 'Sur');
-      await _tap(tester, find.text(loc.tr('checkout_price')));
+      await _settleQuote(tester);
       expect(client.calls, [ApiEndpoints.checkoutQuotes]);
       expect(find.text('3.500 OMR'), findsOneWidget);
       expect(find.byKey(const ValueKey('detail_recipient')), findsOneWidget);
