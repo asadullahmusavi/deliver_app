@@ -44,7 +44,8 @@ enum _DeliveryEditor { closed, directions, options, collection }
 
 class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   static const _addressLimit = 255;
-  final _contacts = GlobalKey<FormState>();
+  late final _contacts =
+      List.generate(checkout.stops.length + 1, (_) => GlobalKey<FormState>());
   final _delivery = GlobalKey<FormState>();
   _DeliveryEditor _editor = _DeliveryEditor.closed;
   final _errorKey = GlobalKey();
@@ -77,9 +78,11 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     if (_busy) return;
     // Repricing only needs the route. Recipient data stays on the device
     // until the customer explicitly submits the quoted order.
-    final form = checkout.price == null ? _delivery : _contacts;
-    final invalid = form.currentState?.validateGranularly();
-    if (invalid != null && invalid.isNotEmpty) {
+    final forms = checkout.price == null ? [_delivery] : _contacts;
+    final invalid = [
+      for (final form in forms) ...?form.currentState?.validateGranularly()
+    ];
+    if (invalid.isNotEmpty) {
       // A fixed submit button can be far from the first incomplete recipient.
       final first = invalid.first;
       await WidgetsBinding.instance.endOfFrame;
@@ -207,6 +210,19 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     await _request(_quote);
   }
 
+  Future<void> _checkCredit() async {
+    await _refreshPrice();
+    if (!mounted || checkout.price == null || _error != null) return;
+    if (checkout.creditCoversTotal) {
+      setState(() => checkout.selectCredit(true));
+    } else {
+      final message =
+          checkout.credit == null ? 'credit_missing' : 'credit_short';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(tr(message))));
+    }
+  }
+
   Future<void> _book() => checkout.bookStops([
         for (final recipient in _recipients)
           (
@@ -258,39 +274,36 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                 },
         ),
       ],
-      TextFormField(
-        key: ValueKey(mapped ? '${key}_details' : key),
-        enabled: !_busy,
-        initialValue: mapped
-            ? details
-            : details.isEmpty
-                ? pin
-                : details,
-        decoration: InputDecoration(
-          labelText: tr(mapped && index == null && _needsPickupDetails
-              ? 'pickup_directions'
-              : mapped
-                  ? 'address_details'
-                  : label),
-          errorMaxLines: 2,
+      if (!mapped || (index == null && _needsPickupDetails))
+        TextFormField(
+          key: ValueKey(mapped ? '${key}_details' : key),
+          enabled: !_busy,
+          initialValue: mapped
+              ? details
+              : details.isEmpty
+                  ? pin
+                  : details,
+          decoration: InputDecoration(
+            labelText: tr(mapped ? 'pickup_directions' : label),
+            errorMaxLines: 2,
+          ),
+          validator: (value) {
+            if ((!mapped || (index == null && _needsPickupDetails)) &&
+                (value ?? '').trim().isEmpty) {
+              return tr('required');
+            }
+            return _validAddress(_address(mapped ? pin : '', value ?? ''))
+                ? null
+                : tr('checkout_invalid');
+          },
+          onChanged: (value) {
+            if (index == null) {
+              _pickup.details = value;
+            } else {
+              _recipients[index].details = value;
+            }
+          },
         ),
-        validator: (value) {
-          if ((!mapped || (index == null && _needsPickupDetails)) &&
-              (value ?? '').trim().isEmpty) {
-            return tr('required');
-          }
-          return _validAddress(_address(mapped ? pin : '', value ?? ''))
-              ? null
-              : tr('checkout_invalid');
-        },
-        onChanged: (value) {
-          if (index == null) {
-            _pickup.details = value;
-          } else {
-            _recipients[index].details = value;
-          }
-        },
-      ),
       if (!mapped)
         Text(NewShipmentController.coordinates(point),
             textDirection: TextDirection.ltr),
@@ -339,26 +352,6 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
       ]),
     );
   }
-
-  List<Widget> _options() => [
-        if (checkout.donationOmr case final donation?)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _donate,
-            onChanged: _busy
-                ? null
-                : (value) => setState(
-                    () => _pickup.donationOmr = value ? donation : null),
-            title: Text("${tr('checkout_donation')} · $donation OMR"),
-            subtitle: Text(tr('checkout_donation_hint')),
-          ),
-        for (final (i, _) in checkout.stops.indexed) ...[
-          const Divider(height: 20),
-          _stopHeader(i),
-          _location(i),
-          ..._collection(i),
-        ],
-      ];
 
   List<Widget> _collection(int i) {
     final stop = checkout.stops[i];
@@ -468,28 +461,12 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              _line(tr('pickup_address'), _pickupAddress),
-              for (final (i, stop) in checkout.stops.indexed) ...[
-                const Divider(),
-                _stopHeader(i),
-                _line(tr('checkout_destination'), _destination(i)),
-                if (price.stops[i].hours case final hours?)
-                  _line(tr('checkout_eta'), '$hours ${tr('hours')}'),
-                if (!checkout.submitted && _changedStop(price, i))
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                        widget.loc.tr('checkout_previous_offer', params: {
-                          'hours': '${stop.rate.hours}',
-                          'amount': stop.rate.priceOmr.toStringAsFixed(3),
-                        }),
-                        style: const TextStyle(color: Color(0xFF764300))),
-                  ),
-                _line(tr('shipping'),
-                    '${stop.count} × ${price.stops[i].shipping} OMR'),
-                if (price.stops[i].goods case final goods?) ...[
-                  _line(tr('checkout_goods'), '${stop.count} × $goods OMR'),
-                  Text(tr('checkout_goods_help')),
+              if (checkout.batchId != null) ...[
+                _line(tr('pickup_address'), _pickupAddress),
+                for (final (i, _) in checkout.stops.indexed) ...[
+                  _stopHeader(i),
+                  _line(tr('checkout_destination'), _destination(i)),
+                  ..._charges(i, price),
                 ],
               ],
               const Divider(),
@@ -549,118 +526,153 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     );
   }
 
-  Widget _recipientForm() {
-    final editable = !checkout.submitted && (!_busy || checkout.price == null);
-    return Form(
-      key: _contacts,
-      child: Card(
-        margin: const EdgeInsets.symmetric(vertical: 8),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (checkout.recovery?.volatileOnly == true)
-                Text(tr('checkout_memory_only')),
-              if (_needsContact) ...[
-                Text(tr('pickup_address'),
-                    style: Theme.of(context).textTheme.titleMedium),
-                Text(tr('pickup_contact_help')),
-                CheckoutContactField(
-                  widget.loc,
-                  'pickup_contact_name',
-                  _pickup.contactName,
-                  (v) => _pickup.contactName = v,
-                  enabled: editable,
-                ),
-                CheckoutContactField(
-                  widget.loc,
-                  'pickup_contact_phone',
-                  _pickup.contactPhone,
-                  (v) => _pickup.contactPhone = v,
-                  enabled: editable,
-                  phone: true,
-                ),
-                const Divider(height: 28),
-              ],
-              Semantics(
-                header: true,
-                child: Text(tr('recipient_heading'),
-                    style: Theme.of(context).textTheme.titleMedium),
-              ),
-              const SizedBox(height: 6),
-              if (!_needsContact)
-                Text(tr('checkout_account'),
-                    style: const TextStyle(color: PortalStyle.muted)),
-              for (var i = 0; i < checkout.stops.length; i++) ...[
-                if (_editor == _DeliveryEditor.closed ||
-                    checkout.stops.length > 1)
-                  Padding(
-                      padding: const EdgeInsets.only(top: 16),
-                      child: Text(
-                          "${tr('order_prefix')} ${i + 1} · ${_destination(i)}",
-                          style: Theme.of(context).textTheme.titleMedium)),
-                RecipientFields(
-                  widget.loc,
-                  _recipients[i],
-                  key: ObjectKey(_recipients[i]),
-                  index: i,
-                  enabled: editable,
-                  last: i == checkout.stops.length - 1,
-                ),
-                const SizedBox(height: 10),
-                if (_editor == _DeliveryEditor.closed && !checkout.submitted)
-                  ..._collection(i),
-                if (widget.onChangeBranch != null &&
-                    !checkout.submitted &&
-                    _editor == _DeliveryEditor.closed)
-                  TextButton.icon(
-                      onPressed: _busy ? null : () => widget.onChangeBranch!(i),
-                      icon: const Icon(Icons.storefront_outlined),
-                      label: Text(
-                          checkout.stops[i].branch ?? tr('branch_pickup'))),
-              ],
-            ],
-          ),
+  List<Widget> _charges(int i, CheckoutPrice price) {
+    final stop = checkout.stops[i];
+    return [
+      if (price.stops[i].hours case final hours?)
+        _line(tr('checkout_eta'), '$hours ${tr('hours')}'),
+      if (!checkout.submitted && _changedStop(price, i))
+        Semantics(
+          liveRegion: true,
+          child: Text(
+              widget.loc.tr('checkout_previous_offer', params: {
+                'hours': '${stop.rate.hours}',
+                'amount': stop.rate.priceOmr.toStringAsFixed(3),
+              }),
+              style: const TextStyle(color: Color(0xFF764300))),
         ),
-      ),
-    );
+      _line(tr('shipping'), '${stop.count} × ${price.stops[i].shipping} OMR'),
+      if (price.stops[i].goods case final goods?) ...[
+        _line(tr('checkout_goods'), '${stop.count} × $goods OMR'),
+        Text(tr('checkout_goods_help')),
+      ],
+    ];
   }
 
-  // One screen keeps contact fields mounted through quote retries and edits.
-  // A price request can never submit a booking.
-  List<Widget> _checkoutContent(CheckoutPrice? price) => [
-        if (_editor == _DeliveryEditor.closed && !checkout.submitted)
-          _editOptions(),
-        if (_editor == _DeliveryEditor.closed)
-          PickupSummary(widget.loc, checkout, _pickupAddress),
-        if (_editor != _DeliveryEditor.closed)
-          Form(
-            key: _delivery,
-            child: Column(
+  Widget _panel(List<Widget> children) => Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (_editor != _DeliveryEditor.collection) _location(),
-                if (_editor == _DeliveryEditor.collection)
-                  for (final (i, _) in checkout.stops.indexed) ...[
-                    _stopHeader(i),
-                    ..._collection(i)
-                  ],
-                if (_editor == _DeliveryEditor.options) ..._options(),
-              ],
-            ),
-          ),
+              children: children)));
+
+  Widget _reviewForm(CheckoutPrice? price) {
+    final editable = !checkout.submitted && (!_busy || price == null);
+    final editing = _editor == _DeliveryEditor.options;
+    // Route changes can be repriced before any personal details are entered.
+    return Form(
+        key: _delivery,
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          _panel([
+            if (checkout.recovery?.volatileOnly == true)
+              Text(tr('checkout_memory_only')),
+            if (editing || _editor == _DeliveryEditor.directions)
+              _location()
+            else ...[
+              PickupSummary(widget.loc, checkout, _pickupAddress),
+              if (!checkout.submitted) _editOptions(),
+            ],
+            if (_needsContact)
+              Form(
+                  key: _contacts.first,
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(tr('pickup_contact_help')),
+                        CheckoutContactField(
+                          widget.loc,
+                          'pickup_contact_name',
+                          _pickup.contactName,
+                          (v) => _pickup.contactName = v,
+                          enabled: editable,
+                        ),
+                        CheckoutContactField(
+                          widget.loc,
+                          'pickup_contact_phone',
+                          _pickup.contactPhone,
+                          (v) => _pickup.contactPhone = v,
+                          enabled: editable,
+                          phone: true,
+                        ),
+                      ]))
+            else
+              Text(tr('checkout_account'),
+                  style: const TextStyle(color: PortalStyle.muted)),
+          ]),
+          for (final (i, stop) in checkout.stops.indexed)
+            _panel([
+              if (editing)
+                _location(i)
+              else
+                Row(children: [
+                  CircleAvatar(
+                      radius: 13,
+                      backgroundColor: PortalStyle.blue,
+                      foregroundColor: Colors.white,
+                      child: Text('${i + 1}',
+                          style: const TextStyle(fontSize: 13))),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: Text(_destination(i),
+                          style: const TextStyle(fontWeight: FontWeight.bold))),
+                ]),
+              const SizedBox(height: 8),
+              Form(
+                  key: _contacts[i + 1],
+                  child: Semantics(
+                      label: tr('recipient_heading'),
+                      container: true,
+                      child: RecipientFields(
+                        widget.loc,
+                        _recipients[i],
+                        key: ObjectKey(_recipients[i]),
+                        index: i,
+                        enabled: editable,
+                        last: i == checkout.stops.length - 1,
+                      ))),
+              const SizedBox(height: 10),
+              if (!checkout.submitted) ..._collection(i),
+              _stopHeader(i),
+              if (widget.onChangeBranch != null &&
+                  !checkout.submitted &&
+                  !editing)
+                Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                        onPressed:
+                            _busy ? null : () => widget.onChangeBranch!(i),
+                        icon: const Icon(Icons.storefront_outlined),
+                        label: Text(stop.branch == null
+                            ? tr('branch_pickup')
+                            : tr('change_btn')))),
+              if (price != null) ..._charges(i, price),
+            ]),
+          if (editing) ...[
+            if (checkout.donationOmr case final donation?)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _donate,
+                onChanged: _busy
+                    ? null
+                    : (value) => setState(
+                        () => _pickup.donationOmr = value ? donation : null),
+                title: Text("${tr('checkout_donation')} · $donation OMR"),
+                subtitle: Text(tr('checkout_donation_hint')),
+              ),
+          ],
+        ]));
+  }
+
+  List<Widget> _checkoutContent(CheckoutPrice? price) => [
         if (price == null && _busy) ...[
           const LinearProgressIndicator(),
-          const SizedBox(height: 8),
           Semantics(
-            liveRegion: true,
-            child: Text(tr('checkout_pricing'), textAlign: TextAlign.center),
-          ),
-        ] else if (price == null && _editor == _DeliveryEditor.closed) ...[
-          for (var i = 0; i < checkout.stops.length; i++) Text(_destination(i)),
+              liveRegion: true,
+              child: Text(tr('checkout_pricing'), textAlign: TextAlign.center)),
         ],
-        _recipientForm(),
+        _reviewForm(price),
         if (price != null) ...[
           CompanySplit(widget.loc, checkout.stops, price),
           _summary(price),
@@ -671,6 +683,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                 absorbing: _busy,
                 child: ReviewPayments(widget.loc,
                     credit: checkout.credit,
+                    onRefresh: _checkCredit,
                     covered: checkout.creditCoversTotal,
                     selectedCredit: checkout.useCredit,
                     onCredit: (value) =>

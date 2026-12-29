@@ -626,7 +626,8 @@ void main() {
     await tester.pumpAndSettle();
     await press('edit_delivery');
     expect(find.byKey(const ValueKey('checkout_destination')), findsNothing);
-    await enter('checkout_destination_details', 'Unit 3');
+    expect(find.byKey(const ValueKey('checkout_destination_details')),
+        findsNothing);
     await tap(find.text(loc.tr('change_pin')).last);
     await press('search_by_name');
     await tap(find.text('Salalah'));

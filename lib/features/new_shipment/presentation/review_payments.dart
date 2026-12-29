@@ -129,6 +129,7 @@ class ReviewPayments extends StatefulWidget {
   const ReviewPayments(this.loc,
       {this.preview = false,
       this.credit,
+      this.onRefresh,
       this.covered = false,
       this.selectedCredit = false,
       this.onCredit,
@@ -136,6 +137,7 @@ class ReviewPayments extends StatefulWidget {
   final AppLocaleController loc;
   final bool preview, covered, selectedCredit;
   final String? credit;
+  final Future<void> Function()? onRefresh;
   final ValueChanged<bool>? onCredit;
   @override
   State<ReviewPayments> createState() => _ReviewPaymentsState();
@@ -143,6 +145,23 @@ class ReviewPayments extends StatefulWidget {
 
 class _ReviewPaymentsState extends State<ReviewPayments> {
   bool online = false;
+  bool previewCredit = true;
+
+  Future<void> _chooseCredit() async {
+    if (widget.preview) {
+      setState(() {
+        online = false;
+        previewCredit = true;
+      });
+      return;
+    }
+    if (!widget.covered) {
+      await widget.onRefresh?.call();
+      return;
+    }
+    widget.onCredit?.call(true);
+  }
+
   @override
   Widget build(BuildContext context) {
     final tr = widget.loc.tr;
@@ -241,28 +260,36 @@ class _ReviewPaymentsState extends State<ReviewPayments> {
                           : null),
                   method(Icons.payments_outlined, 'cash', 'pay_cash_hint',
                       [tr('pay_recipient'), tr('pay_courier')],
-                      selected: !online && !widget.selectedCredit, action: () {
+                      selected: !online &&
+                          !(widget.preview
+                              ? previewCredit
+                              : widget.selectedCredit), action: () {
                     widget.onCredit?.call(false);
-                    setState(() => online = false);
+                    setState(() {
+                      online = false;
+                      previewCredit = false;
+                    });
                   }),
                   method(
                       Icons.account_balance_wallet_outlined,
                       'credit',
-                      widget.credit == null
-                          ? 'pay_credit_hint'
-                          : widget.covered
-                              ? 'credit_charge'
-                              : 'credit_short',
+                      widget.preview
+                          ? 'credit_preview'
+                          : widget.credit == null
+                              ? 'pay_credit_hint'
+                              : widget.covered
+                                  ? 'credit_charge'
+                                  : 'credit_short',
                       [
-                        widget.credit == null
-                            ? tr('unavailable')
-                            : '${widget.credit} OMR'
+                        if (widget.credit != null) '${widget.credit} OMR',
+                        if (!widget.preview && !widget.covered)
+                          tr('credit_refresh'),
                       ],
-                      selected: widget.selectedCredit,
-                      action: widget.covered
-                          ? () => widget.onCredit?.call(true)
-                          : null),
-                  if (widget.credit == null)
+                      selected: widget.preview
+                          ? previewCredit && !online
+                          : widget.selectedCredit,
+                      action: _chooseCredit),
+                  if (!widget.preview && widget.credit == null)
                     Align(
                         alignment: AlignmentDirectional.centerStart,
                         child: TextButton(

@@ -20,21 +20,17 @@ class PickupSummary extends StatelessWidget {
         : tr('area_near', params: {
             'area': Place.nearestName(checkout.from, arabic: loc.isArabic)
           });
-    return Card(
-        child: Padding(
-            padding: const EdgeInsets.all(14),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr('review_pickup'),
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
-              const SizedBox(height: 8),
-              Text(label),
-              if (points != null && points > 0)
-                Text(tr('review_points', params: {'n': '$points'}),
-                    style: const TextStyle(
-                        color: Color(0xff906000), fontWeight: FontWeight.bold)),
-              Text(tr('review_visit', params: {'n': '${checkout.count}'}))
-            ])));
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(tr('review_pickup'),
+          style: const TextStyle(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 8),
+      Text(label),
+      if (points != null && points > 0)
+        Text(tr('review_points', params: {'n': '$points'}),
+            style: const TextStyle(
+                color: Color(0xff906000), fontWeight: FontWeight.bold)),
+      Text(tr('review_visit', params: {'n': '${checkout.count}'}))
+    ]);
   }
 }
 
