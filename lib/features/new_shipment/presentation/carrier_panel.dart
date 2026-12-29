@@ -5,6 +5,8 @@ import '../../../core/theme/portal_style.dart';
 import '../../../shared/widgets/preview_badge.dart';
 import '../domain/order_draft.dart';
 import 'rate_card.dart';
+import 'delivery_methods.dart';
+import 'place_picker.dart' show demoPins;
 import 'review_footer.dart';
 
 class CarrierPanel extends StatelessWidget {
@@ -35,41 +37,19 @@ class CarrierPanel extends StatelessWidget {
         Text(tr('preview_prices'),
             style: const TextStyle(fontSize: 12, color: PortalStyle.muted)),
       const SizedBox(height: 10),
-      Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-            color: PortalStyle.mist, borderRadius: BorderRadius.circular(15)),
-        child: Row(children: [
-          for (final branch in [true, false])
-            Expanded(
-                child: Material(
-              color: order.pickup == branch ? Colors.white : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
-              child: InkWell(
-                onTap: () => changeMethod(branch),
-                child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(vertical: 12, horizontal: 5),
-                    child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(
-                              branch
-                                  ? Icons.storefront_outlined
-                                  : Icons.home_outlined,
-                              size: 17),
-                          const SizedBox(width: 6),
-                          Text(tr(branch ? 'branch_pickup' : 'home_delivery'),
-                              style: const TextStyle(
-                                  fontSize: 13, fontWeight: FontWeight.w700)),
-                        ]))),
-              ),
-            )),
-        ]),
-      ),
+      DeliveryMethods(loc, pickup: order.pickup, onChange: changeMethod),
       RateOptions(
         loc: loc,
         quotes: options,
+        branchRoute: !order.pickup || order.destination == null
+            ? null
+            : (q) {
+                final pin = demoPins(order.destination!, q.carrier)
+                    .firstWhere((p) => p.id == q.carrier);
+                return '${tr("branch_receive")} ${pin.name} · ${tr("branch_distance", params: {
+                      "n": pin.distanceKm.toStringAsFixed(1)
+                    })}';
+              },
         selected: options.firstWhere((q) => q.carrier == order.carrier),
         selectedKey: selectedKey,
         onSelected: (quote) => select(quote.carrier),

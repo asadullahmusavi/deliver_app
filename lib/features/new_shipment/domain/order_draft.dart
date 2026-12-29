@@ -19,7 +19,7 @@ class OrderDraft {
   String carrier = 'Daleeli';
 
   List<CarrierQuote> get options => [
-        if (pickup) const CarrierQuote('Genakom VIP', 4.5, 4),
+        if (pickup) const CarrierQuote('Genakom VIP', 4.5, 4, service: 'vip'),
         CarrierQuote('Daleeli', pickup ? 1.6 : 1.7, 48),
         CarrierQuote('Masar', pickup ? 1.7 : 1.8, 12),
         CarrierQuote('Wasalli', pickup ? 1.9 : 2.1, 24),

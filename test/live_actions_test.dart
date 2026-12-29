@@ -48,6 +48,7 @@ class _Api extends Fake implements ApiClient {
     return switch (path) {
       ApiEndpoints.ratings => {'id': 51, 'score': 4},
       ApiEndpoints.merchantApplications => {'id': 52, 'status': 'pending'},
+      '${ApiEndpoints.referrals}/claim' => {'accepted': true},
       ApiEndpoints.referrals => {'code': 'REAL-CODE', 'share_url': null},
       _ => throw StateError('Unexpected endpoint $path'),
     };
@@ -89,6 +90,39 @@ Future<AppLocaleController> _setup(WidgetTester tester, _Api api,
 
 void main() {
   for (final language in ['en', 'ar']) {
+    testWidgets('Friend can claim one code before first shipment in $language',
+        (tester) async {
+      final api = _Api()
+        ..rewards = {
+          'active': true,
+          'invitations_enabled': true,
+          'can_claim_invite': true,
+          'points': 0,
+          'free_shipments': 0,
+          'points_per_shipment': 10,
+          'free_shipment_threshold': 100,
+          'referral_bonus': 30,
+          'friend_bonus': 20,
+          'completed_shipments': 0,
+        };
+      final loc = await _setup(tester, api, language: language);
+      await tester.tap(find.text(loc.tr('invite_friend_bonus')));
+      await tester.pumpAndSettle();
+      expect(find.text(loc.tr('reward_demo_terms')), findsOneWidget);
+      await tester.tap(find.text(loc.tr('claim_code')));
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+          of: find.byType(ExpansionTile), matching: find.byType(TextField));
+      await tester.enterText(field, '  ABC123  ');
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(loc.tr('confirm')));
+      await tester.tap(find.text(loc.tr('confirm')));
+      await tester.pumpAndSettle();
+      expect(api.posts.last.$1, '${ApiEndpoints.referrals}/claim');
+      expect(api.posts.last.$2, {'code': 'ABC123'});
+      expect(find.text(loc.tr('claim_done')), findsOneWidget);
+    });
+
     testWidgets(
         'Paused rewards keep both actions and never issue codes in $language',
         (tester) async {

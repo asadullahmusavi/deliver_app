@@ -8,7 +8,8 @@ import 'rewards_dialog.dart';
 import 'rewards_summary.dart';
 
 class AccountRewards extends StatefulWidget {
-  const AccountRewards(this.loc, this.client, {super.key});
+  const AccountRewards(this.loc, this.client, {this.onDonation, super.key});
+  final ValueChanged<String?>? onDonation;
   final AppLocaleController loc;
   final ApiClient client;
 
@@ -37,14 +38,25 @@ class _AccountRewardsState extends State<AccountRewards> {
     refresh();
   }
 
-  Future<void> refresh() => balance.run(repository.rewards);
+  Future<void> refresh() async {
+    await balance.run(repository.rewards);
+    if (mounted) widget.onDonation?.call(balance.data?.donated);
+  }
+
+  Future<void> claim(String code) async {
+    await repository.claim(code);
+    if (mounted) await refresh();
+  }
 
   Future<void> openRewards(bool requestCode) async {
     if (balance.data == null) await refresh();
     final data = balance.data;
     if (!mounted || data == null) return;
     await showRewards(context, widget.loc, data,
-        invite: invite, existing: _code, requestCode: requestCode);
+        claim: data.canClaim ? claim : null,
+        invite: invite,
+        existing: _code,
+        requestCode: requestCode);
   }
 
   @override

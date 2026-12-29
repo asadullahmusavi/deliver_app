@@ -6,7 +6,6 @@ import 'package:delivery_portal/core/network/api_endpoints.dart';
 import 'package:delivery_portal/core/network/live_scope.dart';
 import 'package:delivery_portal/core/theme/app_theme.dart';
 import 'package:delivery_portal/features/branches/data/branches_repository_impl.dart';
-import 'package:delivery_portal/features/engagement/presentation/merchant_signup.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/carrier_panel.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/live_rates_panel.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/new_shipment_controller.dart';
@@ -160,7 +159,8 @@ void main() {
     expect(rates.data, isNull);
   });
 
-  testWidgets('To opens full search and replaces the active pin and rate coordinates',
+  testWidgets(
+      'To opens full search and replaces the active pin and rate coordinates',
       (tester) async {
     final api = _Api();
     final loc = await _openPlanner(tester, api);
@@ -177,7 +177,8 @@ void main() {
     }
 
     await select('search_by_name', 'Sohar');
-    final pickup = tester.widget<OmanRouteMap>(find.byType(OmanRouteMap)).fromPoint;
+    final pickup =
+        tester.widget<OmanRouteMap>(find.byType(OmanRouteMap)).fromPoint;
     await select('pickup_to', 'Nizwa');
     await select('search_by_name', 'Salalah');
     await tester.pump(const Duration(milliseconds: 350));
@@ -185,7 +186,13 @@ void main() {
     final map = tester.widget<OmanRouteMap>(find.byType(OmanRouteMap));
     expect(map.fromPoint, pickup);
     expect(map.toPoint, const LatLng(17.019, 54.089));
-    expect(tester.widget<RouteEditor>(find.byType(RouteEditor)).basket.current.address, 'Salalah');
+    expect(
+        tester
+            .widget<RouteEditor>(find.byType(RouteEditor))
+            .basket
+            .current
+            .address,
+        'Salalah');
     expect(api.requests.last['to'], '17.01900, 54.08900');
   });
 
@@ -202,7 +209,8 @@ void main() {
       await tester.pumpAndSettle();
       final dialog = find.byType(PickupPage);
       expect(tester.widget<PickupPage>(dialog).destination, hasPickup);
-      final input = find.descendant(of: dialog, matching: find.byType(TextField));
+      final input =
+          find.descendant(of: dialog, matching: find.byType(TextField));
       await tester.enterText(input, 'https://maps.google.com/?q=$coordinates');
       await tester.pumpAndSettle();
       expect(find.descendant(of: dialog, matching: find.byType(ListTile)),
@@ -243,6 +251,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
     }
+
     Future<void> press(Finder target) async {
       await tester.ensureVisible(target);
       await tester.pumpAndSettle();
@@ -282,15 +291,16 @@ void main() {
     expect(map().fromPoint, pickup);
     expect(map().hasDestination, isTrue);
     expect(map().toPoint, isNot(pickup));
-    expect(api.requests.single['from'],
-        NewShipmentController.coordinates(pickup));
+    expect(
+        api.requests.single['from'], NewShipmentController.coordinates(pickup));
     expect(api.requests.single['to'],
         NewShipmentController.coordinates(map().toPoint));
     expectPlannerOnly();
     expect(find.text(tr('no_live_rates')), findsOneWidget);
     expect(find.text(tr('choose_rate_for', params: {'n': '1'})), findsNothing);
     expect(find.text(tr('review_confirm')), findsNothing);
-    expect(find.descendant(of: footer, matching: find.text(tr('refresh_rates'))),
+    expect(
+        find.descendant(of: footer, matching: find.text(tr('refresh_rates'))),
         findsOneWidget);
 
     final preview = find.byKey(const ValueKey('open-order-preview'));
@@ -300,7 +310,8 @@ void main() {
     expect(find.byType(OrderReview), findsOneWidget);
     expect(find.byType(CarrierPanel), findsOneWidget);
     expect(api.posts, [ApiEndpoints.quotes]);
-    await tester.enterText(find.byType(TextFormField).first, 'Preview customer');
+    await tester.enterText(
+        find.byType(TextFormField).first, 'Preview customer');
     await tester.pageBack();
     await settle();
     expectPlannerOnly();
@@ -344,8 +355,8 @@ void main() {
     expect(find.text('Preview customer'), findsNothing);
     expect(api.requests.toString(), isNot(contains('Preview customer')));
     expect(find.byKey(const ValueKey('detail_recipient')), findsOneWidget);
-    expect(find.byKey(const ValueKey('checkout_recipient_phone')),
-        findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('checkout_recipient_phone')), findsOneWidget);
     expect(find.byKey(const ValueKey('detail_contents')), findsOneWidget);
     expect(api.posts, isNot(contains(ApiEndpoints.shipments)));
   });
@@ -410,7 +421,8 @@ void main() {
     expect(find.byType(LiveRatesPanel), findsNothing);
     expect(api.posts, isEmpty);
     await nextStep('set_destination');
-    expect(tester.widget<PickupPage>(find.byType(PickupPage)).destination, isTrue);
+    expect(
+        tester.widget<PickupPage>(find.byType(PickupPage)).destination, isTrue);
     expect(find.text(loc.tr('pickup_to')), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Niz');
     await tester.pumpAndSettle();
@@ -704,16 +716,10 @@ void main() {
       expect(find.byType(RewardsCard), findsOneWidget);
       expect(find.byType(ShippingGuide), findsOneWidget);
       expect(find.byType(ShipmentAnnouncements), findsOneWidget);
-      expect(find.text(loc.tr('kindness')), findsOneWidget);
-      final merchant = find.byKey(const ValueKey('planner-merchant'));
-      await tester.ensureVisible(merchant);
-      await tester.pumpAndSettle();
-      await tester.tap(merchant);
-      await tester.pumpAndSettle();
-      expect(find.byType(MerchantSignup), findsOneWidget);
-      Navigator.pop(tester.element(find.byType(MerchantSignup)));
-      await tester.pumpAndSettle();
-
+      expect(find.text(loc.tr('home_kindness_title')), findsOneWidget);
+      expect(find.byKey(const ValueKey('planner-merchant')), findsNothing);
+      expect(tester.getTopLeft(find.byType(TrackingField)).dy,
+          lessThan(tester.getTopLeft(find.byType(RouteEditor)).dy));
       Future<void> press(String key) async {
         final button = find.text(loc.tr(key));
         await tester.ensureVisible(button);

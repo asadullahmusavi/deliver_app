@@ -52,7 +52,9 @@ class MasarOrb extends StatelessWidget {
 }
 
 class RewardsCard extends StatelessWidget {
-  const RewardsCard(this.loc, {this.previewOnly = false, super.key});
+  const RewardsCard(this.loc,
+      {this.previewOnly = false, this.onDonation, super.key});
+  final ValueChanged<String?>? onDonation;
   final bool previewOnly;
   final AppLocaleController loc;
 
@@ -65,6 +67,7 @@ class RewardsCard extends StatelessWidget {
             ? RewardsSummary(loc, sampleBalance,
                 preview: true,
                 open: (_) => showRewards(context, loc, sampleBalance))
-            : AccountRewards(loc, client, key: ObjectKey(client)));
+            : AccountRewards(loc, client,
+                onDonation: onDonation, key: ObjectKey(client)));
   }
 }

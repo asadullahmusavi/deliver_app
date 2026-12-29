@@ -82,11 +82,11 @@ class _Planner {
     await tester.pumpWidget(LiveScope(
       client: api,
       child: MaterialApp(
-      // Pause the home carousel while waiting for rate and checkout requests.
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(disableAnimations: true),
-        child: child!,
-      ),
+        // Pause the home carousel while waiting for rate and checkout requests.
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
         theme: AppTheme.light(),
         home: Scaffold(
           body: NewShipmentScreen(
@@ -130,7 +130,8 @@ class _Planner {
 }
 
 void main() {
-  testWidgets('Editing the pickup retains the destination and reprices the route',
+  testWidgets(
+      'Editing the pickup retains the destination and reprices the route',
       (tester) async {
     final planner = _Planner(tester);
     await planner.open();
@@ -168,9 +169,25 @@ void main() {
         },
     ];
     await planner.open();
-    final method = find.byType(DropdownButtonFormField<String>);
-    tester.state<FormFieldState<String>>(method).didChange('id:17');
-    await tester.pump();
+    Future<void> tapKey(String key) async {
+      final button = find.byKey(ValueKey(key));
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await planner.settle();
+    }
+
+    planner.api.quotes = [
+      {..._quote(), 'branch_id': 16, 'service': 'vip'}
+    ];
+    await tapKey('method-branch');
+    expect(planner.api.requests.last['branch_id'], 16);
+    expect(find.text(planner.loc.tr('branch_vip')), findsOneWidget);
+    await tapKey('method-home');
+    expect(planner.api.requests.last['branch_pickup'], false);
+    await tapKey('method-branch');
+    await tapKey('change-branch');
+    await tapKey('id:17');
     expect(planner.map.routeDestination, branch);
     expect(planner.map.branches.single.id, 'id:17');
     planner.editor.add();
@@ -205,7 +222,8 @@ void main() {
     await planner.settle();
     expect(planner.editor.canAdd, isFalse);
     expect(planner.panel.maxCount, 60);
-    final add = tester.widgetList<IconButton>(find.byType(IconButton))
+    final add = tester
+        .widgetList<IconButton>(find.byType(IconButton))
         .singleWhere((btn) => btn.tooltip == planner.loc.tr('add_parcel'));
     expect(add.onPressed, isNull);
     expect(find.text(planner.loc.tr('checkout_limit')), findsWidgets);

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
 import '../domain/order_draft.dart';
+import '../domain/oman_place.dart';
 
 /// The parent owns the selected stop so map taps and address search edit the same field.
 class RouteEditor extends StatelessWidget {
@@ -83,8 +84,14 @@ class RouteEditor extends StatelessWidget {
                     value: !destinationEnabled
                         ? tr('pickup_first')
                         : order.destination == null
-                        ? tr('choose_stop')
-                        : order.address,
+                            ? tr('choose_stop')
+                            : Place.coordinates(order.address).isEmpty
+                                ? order.address
+                                : tr('area_near', params: {
+                                    'area': Place.nearestName(
+                                        order.destination!,
+                                        arabic: loc.isArabic)
+                                  }),
                     selected: !originSelected,
                     onTap: destinationEnabled
                         ? openDestination ?? () => edit(false)

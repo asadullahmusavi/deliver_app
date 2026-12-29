@@ -8,7 +8,7 @@ import '../../../shared/widgets/preview_badge.dart';
 import '../data/engagement_repository.dart';
 
 const sampleBalance = RewardsBalance(
-  points: 70,
+  points: 0,
   freeShipments: 0,
   perShipment: 10,
   threshold: 100,
@@ -50,7 +50,8 @@ class RewardsSummary extends StatelessWidget {
     final remaining = math.max(0, b.threshold - b.points);
     final earning = b.active && b.perShipment > 0;
     final steps = earning ? (b.threshold / b.perShipment).ceil() : 0;
-    final complete = earning ? b.points ~/ b.perShipment : 0;
+    final slots = earning ? b.points ~/ b.perShipment : 0;
+    final complete = math.min(slots, b.completed ?? slots);
     final needed = earning ? (remaining / b.perShipment).ceil() : 0;
     final shipmentCount = needed == 1
         ? tr('reward_one')
@@ -114,8 +115,6 @@ class RewardsSummary extends StatelessWidget {
                   const LinearProgressIndicator(color: gold)
                 else if (unavailable)
                   Text(tr('request_failed'))
-                else if (!b.active)
-                  Text(tr('rewards_history_only'))
                 else if (showProgress)
                   Text.rich(TextSpan(children: [
                     TextSpan(text: progress.first),

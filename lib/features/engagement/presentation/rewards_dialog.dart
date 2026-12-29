@@ -16,6 +16,7 @@ Future<void> showRewards(
   AppLocaleController loc,
   RewardsBalance balance, {
   Future<Invitation> Function()? invite,
+  Future<void> Function(String)? claim,
   Invitation? existing,
   bool requestCode = false,
 }) =>
@@ -24,13 +25,15 @@ Future<void> showRewards(
       barrierColor: const Color(0x800b183b),
       builder: (_) => BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
-        child: _RewardsDialog(loc, balance, invite, requestCode, existing),
+        child:
+            _RewardsDialog(loc, balance, invite, requestCode, existing, claim),
       ),
     );
 
 class _RewardsDialog extends StatefulWidget {
-  const _RewardsDialog(
-      this.loc, this.balance, this.invite, this.requestCode, this.existing);
+  const _RewardsDialog(this.loc, this.balance, this.invite, this.requestCode,
+      this.existing, this.claim);
+  final Future<void> Function(String)? claim;
   final Invitation? existing;
   final AppLocaleController loc;
   final RewardsBalance balance;
@@ -88,10 +91,12 @@ class _RewardsDialogState extends State<_RewardsDialog> {
   }
 
   Future<void> share(Invitation invite) async {
-    final text = invite.link ?? invite.code;
-    if (await shareInvite('${tr("rewards_title")} · $text')) return;
+    final text = widget.loc.tr('invite_message', params: {'code': invite.code});
+    final message = invite.link == null ? text : '$text\n${invite.link}';
+    if (await shareInvite(message)) return;
     try {
-      await Clipboard.setData(ClipboardData(text: text));
+      await Clipboard.setData(
+          ClipboardData(text: invite.link == null ? invite.code : message));
       if (mounted) setState(() => feedback = 'reward_copied');
     } catch (_) {
       if (mounted) setState(() => feedback = 'referral_copy_failed');
@@ -149,7 +154,9 @@ class _RewardsDialogState extends State<_RewardsDialog> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      tr(demo ? 'reward_invite' : 'referral_invite'),
+                      tr(demo || widget.balance.friendBonus > 0
+                          ? 'reward_invite'
+                          : 'referral_invite'),
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         color: Color(0xff603505),
@@ -158,7 +165,9 @@ class _RewardsDialogState extends State<_RewardsDialog> {
                     ),
                     if (demo || widget.balance.referralBonus > 0)
                       Text(
-                        demo
+                        demo ||
+                                (widget.balance.friendBonus == 20 &&
+                                    widget.balance.referralBonus == 30)
                             ? tr('reward_demo_terms')
                             : widget.loc.tr('reward_terms', params: {
                                 'n': '${widget.balance.referralBonus}'
@@ -312,6 +321,8 @@ class _RewardsDialogState extends State<_RewardsDialog> {
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       child: Text(tr('reward_invites_off'),
                           textAlign: TextAlign.center)),
+                if (canInvite && widget.claim != null)
+                  _ClaimInvite(widget.loc, widget.claim!),
                 if (demo)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
@@ -339,5 +350,58 @@ class _RewardsDialogState extends State<_RewardsDialog> {
         ),
       ),
     );
+  }
+}
+
+class _ClaimInvite extends StatefulWidget {
+  const _ClaimInvite(this.loc, this.claim);
+  final AppLocaleController loc;
+  final Future<void> Function(String) claim;
+  @override
+  State<_ClaimInvite> createState() => _ClaimInviteState();
+}
+
+class _ClaimInviteState extends State<_ClaimInvite> {
+  String code = '';
+  bool busy = false, accepted = false, failed = false;
+  Future<void> submit() async {
+    if (busy || code.trim().isEmpty) return;
+    setState(() {
+      busy = true;
+      failed = false;
+    });
+    try {
+      await widget.claim(code);
+      accepted = true;
+    } on Exception {
+      failed = true;
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = widget.loc.tr;
+    if (accepted) {
+      return Semantics(liveRegion: true, child: Text(tr('claim_done')));
+    }
+    return ExpansionTile(
+        title: Text(tr('claim_code'), style: const TextStyle(fontSize: 13)),
+        children: [
+          TextField(
+              enabled: !busy,
+              autocorrect: false,
+              textDirection: TextDirection.ltr,
+              onChanged: (v) => setState(() => code = v),
+              onSubmitted: (_) => submit(),
+              decoration: InputDecoration(
+                  labelText: tr('claim_code'),
+                  errorText: failed ? tr('claim_error') : null,
+                  errorMaxLines: 3)),
+          FilledButton(
+              onPressed: busy || code.trim().isEmpty ? null : submit,
+              child: Text(tr('confirm')))
+        ]);
   }
 }

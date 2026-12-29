@@ -135,6 +135,8 @@ void main() {
       expect(tester.getBottomLeft(viewport).dy,
           lessThanOrEqualTo(tester.getTopLeft(dock).dy));
       expect(find.byKey(const ValueKey('planner-tools')), findsNothing);
+      await tester.ensureVisible(find.text(tr('rate_now')));
+      await tester.pumpAndSettle();
       expect(find.text(tr('rate_now')).hitTestable(), findsOneWidget);
 
       await press(find.text(tr('rate_now')));

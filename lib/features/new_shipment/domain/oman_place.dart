@@ -114,6 +114,21 @@ class Place {
     ];
   }
 
+  // A map pin remains authoritative. The nearest catalog entry is a display hint.
+  static String nearestName(LatLng pin, {required bool arabic}) {
+    const distance = Distance();
+    var best = _areas.first;
+    var minimum = double.infinity;
+    for (final area in _areas) {
+      final meters = distance(pin, area.point);
+      if (meters < minimum) {
+        best = area;
+        minimum = meters;
+      }
+    }
+    return best.localized(arabic).name;
+  }
+
   static List<Place> search(String query, {required bool arabic}) {
     final term = _normalize(query);
     final crossScript = arabic

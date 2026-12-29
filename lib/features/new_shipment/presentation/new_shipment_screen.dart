@@ -64,6 +64,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   var draft = DemoBasket();
   var pickupDraft = PickupDraft();
   final rewardsKey = GlobalKey();
+  final donated = ValueNotifier<String?>(null);
   late final pickupBook = PickupBook(demo: widget.branches.demo);
   CashCheckout? pendingBooking;
   bool reviewing = false;
@@ -273,6 +274,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
 
   @override
   void dispose() {
+    donated.dispose();
     pickupBook.dispose();
     branches.dispose();
     panel.dispose();
@@ -738,9 +740,8 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     final overview = !pending && !touring && point == null;
     final tracking = TrackingField(
         key: trackingKey, repository: widget.shipments, loc: widget.loc);
-    final rewards = RewardsCard(widget.loc, key: rewardsKey);
-    final compact = MediaQuery.textScalerOf(context).scale(14) > 18;
-    final homePanel = overview && !expanded && !compact;
+    final rewards = RewardsCard(widget.loc,
+        key: rewardsKey, onDonation: (value) => donated.value = value);
     return PlannerLayout(
       overview: overview,
       expanded: expanded,
@@ -836,15 +837,18 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
             ),
             if (inlineFooter) footer,
           ] else ...[
-            if (homePanel) ...[
-              _DonationBanner(widget.loc,
-                  onTap: () => openAnnouncement(Announcement.charity),
-                  demo: widget.branches.demo),
+            if (!touring) ...[
+              ValueListenableBuilder<String?>(
+                  valueListenable: donated,
+                  builder: (_, amount, __) => _DonationBanner(widget.loc,
+                      amount: amount,
+                      onTap: () => openAnnouncement(Announcement.charity),
+                      demo: widget.branches.demo)),
               const SizedBox(height: 10),
               tracking,
               const SizedBox(height: 12),
-            ] else
-              plannerHeading(wide, touring),
+            ],
+            if (touring) plannerHeading(wide, touring),
             SizedBox(height: wide ? 6 : 4),
             RouteEditor(
               stopsKey: targets[ShippingStep.location],
@@ -875,8 +879,8 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
               },
             ),
             // Keep rewards below the order selector when the sheet expands.
-            if (overview) rewards,
-            if (homePanel) plannerHeading(wide, touring),
+            Visibility(visible: !touring, maintainState: true, child: rewards),
+            if (!touring) plannerHeading(wide, touring),
             if (inlineFooter) footer,
             if (hasPickup && point != null) ...[
               SizedBox(key: offers, height: 12),
@@ -958,15 +962,6 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Divider(height: 28),
-                  if (!homePanel) tracking,
-                  if (!overview) rewards,
-                  OutlinedButton.icon(
-                    key: const ValueKey('planner-merchant'),
-                    icon: const Icon(Icons.storefront_outlined),
-                    label:
-                        Text(tr('merchant_title'), textAlign: TextAlign.center),
-                    onPressed: () => showMerchantSignup(context, widget.loc),
-                  ),
                   if (guideVisible)
                     ShippingGuide(widget.loc,
                         key: guideKey,
@@ -1010,10 +1005,12 @@ class _MapHint extends StatelessWidget {
 }
 
 class _DonationBanner extends StatelessWidget {
-  const _DonationBanner(this.loc, {required this.onTap, required this.demo});
+  const _DonationBanner(this.loc,
+      {required this.onTap, required this.demo, required this.amount});
   final AppLocaleController loc;
   final VoidCallback onTap;
   final bool demo;
+  final String? amount;
   @override
   Widget build(BuildContext context) => DecoratedBox(
       decoration: BoxDecoration(
@@ -1057,22 +1054,15 @@ class _DonationBanner extends StatelessWidget {
                         height: 32,
                         width: 1,
                         color: Colors.white24),
-                    if (demo)
-                      Column(children: [
-                        const Text('1,240',
-                            style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w900,
-                                color: PortalStyle.gold)),
-                        Text(loc.tr('home_donated'),
-                            style: const TextStyle(
-                                fontSize: 10, color: Colors.white))
-                      ])
-                    else
-                      Text(loc.tr('kindness'),
+                    Column(children: [
+                      Text(demo ? '1,240' : amount ?? '—',
                           style: const TextStyle(
-                              fontSize: 11,
-                              color: PortalStyle.gold,
-                              fontWeight: FontWeight.bold)),
+                              fontSize: 17,
+                              fontWeight: FontWeight.w900,
+                              color: PortalStyle.gold)),
+                      Text(loc.tr('home_donated'),
+                          style: const TextStyle(
+                              fontSize: 10, color: Colors.white))
+                    ])
                   ])))));
 }

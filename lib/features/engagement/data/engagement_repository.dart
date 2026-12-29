@@ -14,10 +14,17 @@ class RewardsBalance {
     required this.referralBonus,
     this.invitationsEnabled = true,
     this.active = true,
+    this.canClaim = false,
+    this.friendBonus = 0,
+    this.completed,
+    this.donated,
   });
 
   final int points, freeShipments, perShipment, threshold, referralBonus;
-  final bool active, invitationsEnabled;
+  final bool active, invitationsEnabled, canClaim;
+  final int friendBonus;
+  final int? completed;
+  final String? donated;
 
   factory RewardsBalance.fromJson(Map<String, dynamic> row) {
     int count(String field) {
@@ -29,6 +36,12 @@ class RewardsBalance {
     return RewardsBalance(
       active: row['active'] != false,
       invitationsEnabled: row['invitations_enabled'] != false,
+      canClaim: row['can_claim_invite'] == true,
+      friendBonus: row['friend_bonus'] == null ? 0 : count('friend_bonus'),
+      completed: row['completed_shipments'] == null
+          ? null
+          : count('completed_shipments'),
+      donated: row['donated_omr']?.toString(),
       points: count('points'),
       freeShipments: count('free_shipments'),
       perShipment: count('points_per_shipment'),
@@ -46,6 +59,14 @@ class EngagementRepository {
 
   Future<RewardsBalance> rewards() async =>
       RewardsBalance.fromJson(await _client.getJson(ApiEndpoints.rewards));
+
+  Future<void> claim(String code) async {
+    final row = await _client.postJson('${ApiEndpoints.referrals}/claim',
+        data: {'code': code.trim()});
+    if (row['accepted'] != true) {
+      throw const FormatException('Invitation rejected');
+    }
+  }
 
   Future<({String code, String? link})> invite() async {
     final row = await _client.postJson(ApiEndpoints.referrals);
