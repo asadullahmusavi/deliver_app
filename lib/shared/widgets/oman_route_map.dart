@@ -11,6 +11,8 @@ import '../../core/location/current_location.dart';
 import '../../core/location/location_fix.dart';
 import '../../core/theme/app_colors.dart';
 import 'portal_tiles.dart';
+import 'planner_basemap.dart'
+    if (dart.library.js_interop) 'planner_basemap_web.dart';
 
 class OmanBranchPin {
   const OmanBranchPin({
@@ -127,7 +129,6 @@ class OsrmRouteClient {
       durationMinutes: (directKm / 45.0) * 60.0,
       isEstimated: true,
     );
-
   }
 }
 
@@ -163,7 +164,8 @@ class OmanRouteMap extends StatefulWidget {
   final bool hasDestination;
   final bool routeToBranch;
   bool get _hasBothStops => hasPickup && hasDestination;
-  LatLng get _singleCenter => !hasPickup && hasDestination ? toPoint : fromPoint;
+  LatLng get _singleCenter =>
+      !hasPickup && hasDestination ? toPoint : fromPoint;
 
   LatLng? get routeDestination {
     if (!_hasBothStops) return null;
@@ -194,6 +196,7 @@ class OmanRouteMap extends StatefulWidget {
 }
 
 class _OmanRouteMapState extends State<OmanRouteMap> {
+  bool _google = googleEnabled;
   final MapController _mapController = MapController();
   OmanRouteResult? _route;
   int _requestToken = 0;
@@ -224,12 +227,11 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
   @override
   void didUpdateWidget(covariant OmanRouteMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final bool coordsChanged =
-        oldWidget.hasPickup != widget.hasPickup ||
-            oldWidget.hasDestination != widget.hasDestination ||
-            oldWidget.fromPoint != widget.fromPoint ||
-            oldWidget.toPoint != widget.toPoint ||
-            oldWidget.routeDestination != widget.routeDestination;
+    final bool coordsChanged = oldWidget.hasPickup != widget.hasPickup ||
+        oldWidget.hasDestination != widget.hasDestination ||
+        oldWidget.fromPoint != widget.fromPoint ||
+        oldWidget.toPoint != widget.toPoint ||
+        oldWidget.routeDestination != widget.routeDestination;
     if (coordsChanged) {
       _route = null;
       if (!widget._hasBothStops || oldWidget.toPoint != widget.toPoint) {
@@ -304,8 +306,9 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
     final inset = widget.insets;
     if (!widget._hasBothStops ||
         (widget.fromPoint == widget.toPoint &&
-            (widget.routeDestination ?? widget.fromPoint) == widget.fromPoint)) {
-      _mapController.move(widget._singleCenter, 12.7,
+            (widget.routeDestination ?? widget.fromPoint) ==
+                widget.fromPoint)) {
+      _mapController.move(widget._singleCenter, widget.hasPickup ? 12.7 : 11,
           offset: Offset(
             (inset.left - inset.right) / 2,
             (inset.top - inset.bottom) / 2,
@@ -348,7 +351,8 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
       final inset = widget.insets;
       setState(() => _deviceFix = fix);
       _clearFix = Timer(
-          fix.time.add(const Duration(minutes: 2)).difference(DateTime.now()), () {
+          fix.time.add(const Duration(minutes: 2)).difference(DateTime.now()),
+          () {
         if (mounted) setState(() => _deviceFix = null);
       });
       _mapController.move(point, 15,
@@ -443,7 +447,9 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
     final finalPoint = _dragLivePoint;
     final anchor = _dragAnchorPoint;
     _cancelDrag();
-    if (id == null || finalPoint == null || finalPoint == anchor ||
+    if (id == null ||
+        finalPoint == null ||
+        finalPoint == anchor ||
         !_acceptPin(finalPoint)) {
       return;
     }
@@ -469,9 +475,12 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
     final LatLng effectiveTo = _effectivePoint('to', widget.toPoint);
     final OmanRouteResult? route = _route;
     final List<LatLng> polyPoints = route?.points ??
-        [effectiveFrom, widget.routeToBranch
-            ? widget.routeDestination ?? effectiveFrom
-            : effectiveTo];
+        [
+          effectiveFrom,
+          widget.routeToBranch
+              ? widget.routeDestination ?? effectiveFrom
+              : effectiveTo
+        ];
     final bool isFallback = route == null || route.isEstimated;
     final bool isDragging = _draggingPinId != null;
 
@@ -491,7 +500,8 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
               initialCenter: widget._hasBothStops
                   ? LatLng(
                       (widget.fromPoint.latitude + widget.toPoint.latitude) / 2,
-                      (widget.fromPoint.longitude + widget.toPoint.longitude) / 2,
+                      (widget.fromPoint.longitude + widget.toPoint.longitude) /
+                          2,
                     )
                   : widget._singleCenter,
               initialZoom: widget._hasBothStops ? 12.2 : 12.7,
@@ -499,7 +509,9 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
               maxZoom: 17.5,
               cameraConstraint: CameraConstraint.contain(bounds: _omanBounds),
               interactionOptions: InteractionOptions(
-                flags: isDragging ? InteractiveFlag.none : InteractiveFlag.all,
+                flags: isDragging
+                    ? InteractiveFlag.none
+                    : InteractiveFlag.all & ~InteractiveFlag.rotate,
               ),
               onMapReady: () {
                 _ready = true;
@@ -533,7 +545,10 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
               },
             ),
             children: <Widget>[
-              const PortalTiles(),
+              if (_google)
+                PlannerBasemap(onFailure: () => setState(() => _google = false))
+              else
+                const PortalTiles(calm: true),
               if (widget.routeDestination != null ||
                   (widget.hasPickup && _isDrawingRoute))
                 PolylineLayer(
@@ -797,8 +812,8 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
           Positioned(
             right: widget.insets.right + 8,
             top: widget.insets.top + 8,
-            child: _control('show_road_route', Icons.route_outlined,
-                _confirmRoadRoute),
+            child: _control(
+                'show_road_route', Icons.route_outlined, _confirmRoadRoute),
           ),
         if (_deviceFix case final fix?)
           Positioned(
@@ -812,25 +827,29 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                     textAlign: TextAlign.center,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: AppColors.navy)),
+                    style:
+                        const TextStyle(fontSize: 12, color: AppColors.navy)),
               ),
             ),
           ),
-        // Place the credit outside the dock's hit area, including in RTL.
-        Positioned(
-          left: widget.insets.bottom > 0 && widget.insets.left == 0 ? 8 : null,
-          right: widget.insets.bottom > 0 && widget.insets.left == 0 ? null : 8,
-          bottom: widget.insets.bottom > 0
-              ? 6
-              : widget.insets.top > 0
-                  ? 22
-                  : 2,
-          child: const ColoredBox(
-            color: Colors.white70,
-            child: Text('© OpenStreetMap contributors · OSRM',
-                style: TextStyle(fontSize: 10)),
+        if (!_google)
+          // Place the credit outside the dock's hit area, including in RTL.
+          Positioned(
+            left:
+                widget.insets.bottom > 0 && widget.insets.left == 0 ? 8 : null,
+            right:
+                widget.insets.bottom > 0 && widget.insets.left == 0 ? null : 8,
+            bottom: widget.insets.bottom > 0
+                ? 6
+                : widget.insets.top > 0
+                    ? 22
+                    : 2,
+            child: const ColoredBox(
+              color: Colors.white70,
+              child: Text('© OpenStreetMap contributors · OSRM',
+                  style: TextStyle(fontSize: 10)),
+            ),
           ),
-        ),
         Positioned(
           left: widget.insets.left + 10,
           top: widget.insets.top + 8,
@@ -839,17 +858,19 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
             // Use two columns on short maps so no controls sit under the header.
             return Align(
               widthFactor: 1,
-              alignment: Alignment.bottomLeft,
+              alignment: widget.insets.top >= 140
+                  ? Alignment.topLeft
+                  : Alignment.bottomLeft,
               child: SizedBox(
-                width: area.maxHeight >= 210 ? 48 : 102,
+                width: area.maxHeight >= 162 ? 36 : 78,
                 child: Wrap(
                   spacing: 6,
-                  runSpacing: 6,
+                  runSpacing: 4,
                   children: [
                     _control('zoom_in', Icons.add, () => _zoomBy(1)),
                     _control('zoom_out', Icons.remove, () => _zoomBy(-1)),
-                    _control('map_fit_route', Icons.center_focus_strong,
-                        _fitRouteCamera),
+                    _control(
+                        'map_fit_route', Icons.fullscreen, _fitRouteCamera),
                     _control(_locating ? 'map_locating' : 'map_my_location',
                         Icons.my_location, _locating ? null : _showMyLocation),
                   ],
@@ -866,8 +887,12 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
     return Material(
       color: Colors.white,
       elevation: 3,
-      shape: const CircleBorder(),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       child: IconButton(
+        constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+        padding: EdgeInsets.zero,
+        style: IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap),
         tooltip: widget.tr(label),
         onPressed: action,
         color: AppColors.navy,

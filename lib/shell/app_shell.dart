@@ -26,6 +26,7 @@ import '../features/shipments/domain/shipments_repository.dart';
 import '../features/shipments/presentation/shipments_screen.dart';
 import 'floating_dock.dart';
 import 'portal_header.dart';
+import 'home_header.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell(
@@ -45,8 +46,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   final rating = ValueNotifier<int>(0);
   Timer? inboxTimer;
   PushSession? pushSession;
-  late final inbox =
-      AppEnv.demo ? null : InboxController(PagedAccountRepository(widget.client));
+  late final inbox = AppEnv.demo
+      ? null
+      : InboxController(PagedAccountRepository(widget.client));
 
   @override
   void initState() {
@@ -194,10 +196,29 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             ]),
             if (!keyboard || !overlay)
               Positioned(
-                  top: compact ? 10 : 16,
-                  left: compact ? 12 : 20,
-                  right: compact ? 12 : 20,
-                  child: header),
+                  top: overlay
+                      ? 10
+                      : compact
+                          ? 10
+                          : 16,
+                  left: overlay
+                      ? 10
+                      : compact
+                          ? 12
+                          : 20,
+                  right: overlay
+                      ? 10
+                      : compact
+                          ? 12
+                          : 20,
+                  child: overlay
+                      ? HomeHeader(
+                          loc: loc,
+                          branches: openBranches,
+                          inbox: inbox,
+                          openInbox: openInbox,
+                          logout: header.logout)
+                      : header),
             if (showDock && wide)
               PositionedDirectional(
                   start: 0,

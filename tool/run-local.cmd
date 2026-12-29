@@ -66,7 +66,7 @@ if errorlevel 1 exit /b 1
 
 pushd "%~dp0.." || exit /b 1
 echo Open %MASAR_WEB% when Flutter is ready. Press Ctrl+C in each window to stop.
-call flutter.bat run -d web-server --web-hostname=%MASAR_HOST% --web-port=%MASAR_WEB_PORT% --no-web-resources-cdn "--dart-define=API_BASE_URL=%MASAR_API%" --dart-define=REGISTRATION_PATH=/register --dart-define=MASAR_AI_URL=https://masar-shipping-ai.devpro0313.workers.dev
+call flutter.bat run -d web-server --web-hostname=%MASAR_HOST% --web-port=%MASAR_WEB_PORT% --no-web-resources-cdn "--dart-define=GOOGLE_MAPS_WEB_KEY=%GOOGLE_MAPS_WEB_KEY%" "--dart-define=API_BASE_URL=%MASAR_API%" --dart-define=REGISTRATION_PATH=/register --dart-define=MASAR_AI_URL=https://masar-shipping-ai.devpro0313.workers.dev
 set "result=%ERRORLEVEL%"
 popd
 exit /b %result%

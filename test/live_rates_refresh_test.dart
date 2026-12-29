@@ -82,6 +82,11 @@ class _Planner {
     await tester.pumpWidget(LiveScope(
       client: api,
       child: MaterialApp(
+      // Pause the home carousel while waiting for rate and checkout requests.
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: child!,
+      ),
         theme: AppTheme.light(),
         home: Scaffold(
           body: NewShipmentScreen(

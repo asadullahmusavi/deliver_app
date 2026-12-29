@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/config/env.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/live_scope.dart';
@@ -8,20 +7,20 @@ import '../../../core/theme/portal_style.dart';
 import '../data/announcements_repository.dart';
 
 enum Announcement {
-  start('notice_brand', 'try_route', 'route_subtitle', 'notice_start',
-      Icons.local_shipping_outlined, 0xff101d47, 0xff324b86),
+  start('notice_brand', 'home_platform', 'home_platform_detail', 'notice_start',
+      Icons.local_shipping_outlined, 0xff091540, 0xff16296b),
   charity('kindness', 'notice_kind', 'notice_donation', 'notice_more',
-      Icons.favorite_rounded, 0xff0a1740, 0xff233d7f),
+      Icons.favorite_rounded, 0xff091540, 0xff1b2f78),
   merchant('notice_new', 'notice_cod', 'notice_merchant', 'sign_up',
-      Icons.credit_card_rounded, 0xff142653, 0xff2463cc),
-  ai('notice_new', 'nav_masar_ai', 'notice_ai', 'notice_try',
-      Icons.auto_awesome, 0xff124ac4, 0xff4074d3),
+      Icons.credit_card_rounded, 0xff16296b, 0xff326fe0),
+  ai('home_ai_badge', 'home_ai_title', 'notice_ai', 'home_open_ai',
+      Icons.auto_awesome, 0xff2f74f5, 0xffa58dad),
   rewards('rewards_title', 'notice_rewards', 'notice_points', 'my_points',
-      Icons.card_giftcard_rounded, 0xffff9816, 0xffffc25a),
-  vip('notice_vip', 'notice_same_day', 'notice_muscat', 'try_btn',
-      Icons.bolt_rounded, 0xff050e28, 0xff142751),
+      Icons.card_giftcard_rounded, 0xffe07b00, 0xffffb347),
+  vip('notice_vip', 'notice_same_day', 'notice_muscat', 'home_vip_action',
+      Icons.bolt_rounded, 0xff050b24, 0xff0f1e52),
   partners('our_partners', 'notice_carriers', 'partners_subtitle', 'branches',
-      Icons.storefront_outlined, 0xffffffff, 0xffe4eeff);
+      Icons.storefront_outlined, 0xffffffff, 0xffeef4ff);
 
   const Announcement(this.label, this.title, this.detail, this.action,
       this.icon, this.startColor, this.endColor);
@@ -111,7 +110,7 @@ class _ShipmentAnnouncementsState extends State<ShipmentAnnouncements>
   bool hovered = false, pressed = false, focused = false;
   bool enabled = false;
   late final clock =
-      AnimationController(vsync: this, duration: const Duration(seconds: 7))
+      AnimationController(vsync: this, duration: const Duration(seconds: 5))
         ..addStatusListener((status) {
           if (status == AnimationStatus.completed) advance(1);
         });
@@ -155,7 +154,7 @@ class _ShipmentAnnouncementsState extends State<ShipmentAnnouncements>
     final item = current == null
         ? Announcement.values[index]
         : Announcement.values.byName(current.action);
-    final dark = item != Announcement.partners && item != Announcement.rewards;
+    final dark = item != Announcement.partners;
     final ink = dark ? Colors.white : PortalStyle.ink;
     final accent =
         item == Announcement.partners ? PortalStyle.blue : PortalStyle.gold;
@@ -203,149 +202,282 @@ class _ShipmentAnnouncementsState extends State<ShipmentAnnouncements>
                         child: Material(
                             clipBehavior: Clip.antiAlias,
                             borderRadius: radius,
-                            child: Ink(
-                                decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                        begin: AlignmentDirectional.centerStart,
-                                        end: AlignmentDirectional.centerEnd,
-                                        colors: [
-                                      Color(item.startColor),
-                                      Color(item.endColor)
-                                    ])),
-                                child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      _message(item, ink, accent, dark),
-                                      if (count > 1)
-                                        AnimatedBuilder(
-                                            animation: clock,
-                                            builder: (_, child) =>
-                                                LinearProgressIndicator(
-                                                    value: clock.value,
-                                                    minHeight: 3,
-                                                    backgroundColor:
-                                                        Colors.transparent,
-                                                    color: dark
-                                                        ? accent
-                                                        : PortalStyle.ink)),
-                                    ]))))))));
+                            child: Stack(children: [
+                              Positioned.fill(
+                                  child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                              begin: Alignment.topLeft,
+                                              end: Alignment.bottomRight,
+                                              colors: [
+                                    Color(item.startColor),
+                                    if (item == Announcement.ai)
+                                      const Color(0xff3a86ff),
+                                    if (item == Announcement.rewards)
+                                      const Color(0xfff7931e),
+                                    Color(item.endColor)
+                                  ])))),
+                              if (dark)
+                                const Positioned.fill(
+                                    child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                            gradient: RadialGradient(
+                                                center: Alignment(.8, -1.2),
+                                                radius: 1.45,
+                                                colors: [
+                                      Colors.white24,
+                                      Colors.transparent
+                                    ])))),
+                              if ([
+                                Announcement.start,
+                                Announcement.charity,
+                                Announcement.merchant,
+                                Announcement.vip
+                              ].contains(item))
+                                Positioned.fill(
+                                    child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                            gradient: RadialGradient(
+                                                center: item == Announcement.vip
+                                                    ? const Alignment(1, 1.4)
+                                                    : const Alignment(-1, 1.4),
+                                                radius: 1.85,
+                                                colors: const [
+                                      Color(0x88f7931e),
+                                      Colors.transparent
+                                    ])))),
+                              if (item == Announcement.start)
+                                Positioned(
+                                    left: MediaQuery.sizeOf(context)
+                                            .width
+                                            .clamp(0, 560) *
+                                        .3,
+                                    bottom: -16,
+                                    child: const CustomPaint(
+                                        size: Size(150, 40),
+                                        painter: _TreendsSmile())),
+                              if (!enabled) _message(item,ink,accent,dark) else AnimatedSwitcher(
+                                  duration: const Duration(milliseconds:550),
+                                  transitionBuilder: (child, animation) =>
+                                      FadeTransition(
+                                          opacity: animation,
+                                          child: SlideTransition(
+                                              position: Tween(
+                                                      begin: Offset(
+                                                          rtl ? .09 : -.09, 0),
+                                                      end: Offset.zero)
+                                                  .animate(CurvedAnimation(
+                                                      parent: animation,
+                                                      curve:
+                                                          Curves.easeOutCubic)),
+                                              child: child)),
+                                  layoutBuilder: (current, previous) => Stack(
+                                          alignment: Alignment.center,
+                                          children: [
+                                            for (final old in previous)
+                                              IgnorePointer(
+                                                  child: ExcludeSemantics(
+                                                      child: old)),
+                                            if (current != null) current,
+                                          ]),
+                                  child: KeyedSubtree(
+                                      key: ValueKey(index),
+                                      child:
+                                          _message(item, ink, accent, dark))),
+                              if (count > 1)
+                                Positioned(
+                                    left: 0,
+                                    right: 0,
+                                    bottom: 0,
+                                    child: AnimatedBuilder(
+                                        animation: clock,
+                                        builder: (_, child) =>
+                                            LinearProgressIndicator(
+                                                value: clock.value,
+                                                minHeight: 3,
+                                                backgroundColor: dark
+                                                    ? Colors.white12
+                                                    : Colors.black12,
+                                                color:
+                                                    const Color(0xfff7931e)))),
+                            ])))))));
   }
 
   Widget _message(Announcement item, Color ink, Color accent, bool dark) {
     final tr = widget.loc.tr;
-    return Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 10, 6),
-        child: Row(children: [
-          if (MediaQuery.sizeOf(context).width >= 360) ...[
-            Container(
-                width: 40,
-                height: 42,
-                decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: dark ? 0.13 : 0.45),
-                    border: Border.all(color: Colors.white30),
-                    borderRadius: BorderRadius.circular(13)),
-                child: Icon(item.icon,
-                    color: item == Announcement.charity ? accent : ink,
-                    size: 22)),
-            const SizedBox(width: 10),
-          ],
-          Expanded(
-              child: InkWell(
-                  onTap: () => widget.onOpen(item),
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        DecoratedBox(
-                            decoration: BoxDecoration(
-                                color: dark ? PortalStyle.gold : Colors.white60,
-                                borderRadius: BorderRadius.circular(12)),
-                            child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 7, vertical: 1),
-                                child: Text(
-                                    notice?.label ??
-                                        (AppEnv.demo || item == Announcement.ai
-                                            ? tr(item.label)
-                                            : "${tr(item.label)} · ${tr('demo_tag')}"),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontSize: 10.5,
-                                        height: 1.35,
-                                        color: PortalStyle.ink,
-                                        fontWeight: FontWeight.w800)))),
-                        const SizedBox(height: 3),
-                        Text(notice?.title ?? tr(item.title),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                color: ink,
-                                fontSize: 14,
-                                height: 1.35,
-                                fontWeight: FontWeight.w900)),
-                        Text(notice?.detail ?? tr(item.detail),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                                color: ink, fontSize: 12, height: 1.4)),
-                      ]))),
-          const SizedBox(width: 6),
-          _actions(item, ink),
-        ]));
+    final logo = item == Announcement.start;
+    final orange = [
+      Announcement.charity,
+      Announcement.merchant,
+      Announcement.vip
+    ].contains(item);
+    return InkWell(
+        onTap: () => widget.onOpen(item),
+        child: LayoutBuilder(builder: (context, box) {
+          final small = box.maxWidth < 360;
+          return Padding(
+              padding: EdgeInsets.symmetric(horizontal: small ? 9 : 14),
+              child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 74),
+                  child: Row(children: [
+                    Container(
+                        width: small ? 34 : 46,
+                        height: small ? 36 : 46,
+                        decoration: BoxDecoration(
+                            color:
+                                logo || !dark ? Colors.white : Colors.white12,
+                            border: Border.all(color: Colors.white24),
+                            borderRadius: BorderRadius.circular(14)),
+                        alignment: Alignment.center,
+                        child: logo
+                            ? Image.asset('assets/brand/treends.png',
+                                width: 38, semanticLabel: 'Treends')
+                            : Icon(item.icon,
+                                size: small ? 19 : 24,
+                                color: item == Announcement.charity
+                                    ? const Color(0xffffb347)
+                                    : ink)),
+                    SizedBox(width: small ? 6 : 11),
+                    Expanded(
+                        child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                          Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 1),
+                              decoration: BoxDecoration(
+                                  color: orange
+                                      ? accent
+                                      : dark
+                                          ? Colors.white24
+                                          : const Color(0xffeaf2ff),
+                                  borderRadius: BorderRadius.circular(12)),
+                              child: Text(notice?.label ?? tr(item.label),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                      fontSize: 10.5,
+                                      height: 1.35,
+                                      fontWeight: FontWeight.w700,
+                                      color: orange
+                                          ? const Color(0xff2a1600)
+                                          : dark
+                                              ? ink
+                                              : PortalStyle.blue))),
+                          const SizedBox(height: 3),
+                          Text(notice?.title ?? tr(item.title),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  height: 1.3,
+                                  fontWeight: FontWeight.w700,
+                                  color: ink)),
+                          const SizedBox(height: 1),
+                          Text(notice?.detail ?? tr(item.detail),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                  fontSize: 11.5,
+                                  height: 1.3,
+                                  color: ink.withValues(alpha: .85))),
+                        ])),
+                    const SizedBox(width: 6),
+                    ConstrainedBox(
+                        constraints:
+                            BoxConstraints(maxWidth: box.maxWidth * .31),
+                        child: Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: _actions(item, ink))),
+                  ])));
+        }));
   }
 
   Widget _actions(Announcement item, Color ink) {
     final tr = widget.loc.tr;
-    return Column(children: [
-      FilledButton(
-          style: FilledButton.styleFrom(
-              backgroundColor: item == Announcement.partners
-                  ? PortalStyle.ink
-                  : Colors.white,
-              foregroundColor: item == Announcement.partners
-                  ? Colors.white
-                  : PortalStyle.ink,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              minimumSize: const Size(68, 34),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12))),
-          onPressed: () => widget.onOpen(item),
-          child: Text(tr(item.action),
-              style:
-                  const TextStyle(fontSize: 12, fontWeight: FontWeight.w800))),
-      if (count > 1)
-        Semantics(
-            label: tr('notice_next'),
-            value: '${index + 1} / $count',
-            button: true,
-            child: InkWell(
-                onTap: () => advance(1),
-                child: SizedBox(
-                    height: 24,
-                    width: 76,
-                    child: count > 7
-                        ? Center(
-                            child: Text('${index + 1} / $count',
-                                style: TextStyle(color: ink, fontSize: 11)))
-                        : Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                                for (int position = 0;
-                                    position < count;
-                                    position++)
-                                  Container(
-                                      width: index == position ? 14 : 5,
-                                      height: 5,
-                                      margin: const EdgeInsets.symmetric(
-                                          horizontal: 2),
-                                      decoration: BoxDecoration(
-                                          color: index == position
-                                              ? ink
-                                              : ink.withValues(alpha: .35),
-                                          borderRadius:
-                                              BorderRadius.circular(4)))
-                              ])))),
-    ]);
+    return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          FilledButton(
+              style: FilledButton.styleFrom(
+                  backgroundColor: item == Announcement.partners
+                      ? PortalStyle.ink
+                      : Colors.white,
+                  foregroundColor: item == Announcement.partners
+                      ? Colors.white
+                      : PortalStyle.ink,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  minimumSize: const Size(48, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12))),
+              onPressed: () => widget.onOpen(item),
+              child: Text(tr(item.action),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w800))),
+          if (count > 1)
+            Semantics(
+                label: tr('notice_next'),
+                value: '${index + 1} / $count',
+                button: true,
+                child: InkWell(
+                    onTap: () => advance(1),
+                    child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: SizedBox(
+                            height: 20,
+                            width: 74,
+                            child: count > 7
+                                ? Center(
+                                    child: Text('${index + 1} / $count',
+                                        style: TextStyle(
+                                            color: ink, fontSize: 11)))
+                                : Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                        for (int position = 0;
+                                            position < count;
+                                            position++)
+                                          Container(
+                                              width: index == position ? 14 : 5,
+                                              height: 5,
+                                              margin:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 1.75),
+                                              decoration: BoxDecoration(
+                                                  color: index == position
+                                                      ? ink
+                                                      : ink.withValues(
+                                                          alpha: .35),
+                                                  borderRadius:
+                                                      BorderRadius.circular(4)))
+                                      ]))))),
+        ]);
   }
+}
+
+class _TreendsSmile extends CustomPainter {
+  const _TreendsSmile();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0x59f7931e)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(
+        Path()
+          ..moveTo(4, 6)
+          ..cubicTo(30, 30, 80, 38, 132, 16),
+        paint);
+    canvas.drawCircle(
+        const Offset(139, 13), 5, paint..style = PaintingStyle.fill);
+  }
+
+  @override
+  bool shouldRepaint(_TreendsSmile oldDelegate) => false;
 }

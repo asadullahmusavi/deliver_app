@@ -133,7 +133,8 @@ async function check() {
       await expectApi('notifications', loadApp);
       await button(en.nav_all_shipments).waitFor();
       assert.equal(api.calls.filter(call => call === 'POST /api/v1/masar/login').length, 1);
-      await expectApi('logout', () => click(button(en.logout)));
+      await click(page.getByRole('img', {name: 'Treends'}).first());
+      await expectApi('logout', () => click(page.getByRole('menuitem', {name: en.logout, exact: true})));
       await button(en.login).waitFor();
       await loadApp();
       await button(en.login).waitFor();

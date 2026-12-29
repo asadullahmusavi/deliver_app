@@ -101,32 +101,39 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
-          scrollable: true,
-          title: Text(tr('recover_heading')),
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(tr(batch == null ? 'recover_missing' : 'recover_existing')),
-              if (batch != null) SelectableText(batch, textDirection: TextDirection.ltr),
-            ],
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialog, false),
-                child: Text(tr('close'))),
-            FilledButton(onPressed: () => Navigator.pop(dialog, true),
-                child: Text(tr(batch == null ? 'recover_continue' : 'booking_history'))),
-          ],
-        ));
+              scrollable: true,
+              title: Text(tr('recover_heading')),
+              content: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(tr(
+                      batch == null ? 'recover_missing' : 'recover_existing')),
+                  if (batch != null)
+                    SelectableText(batch, textDirection: TextDirection.ltr),
+                ],
+              ),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(dialog, false),
+                    child: Text(tr('close'))),
+                FilledButton(
+                    onPressed: () => Navigator.pop(dialog, true),
+                    child: Text(tr(batch == null
+                        ? 'recover_continue'
+                        : 'booking_history'))),
+              ],
+            ));
     if (confirmed != true || !mounted) return;
     await account.clear(id);
     if (!mounted) return;
     setState(() => recoveryPending = false);
     if (batch != null) {
-      await Navigator.push<void>(context,
-          MaterialPageRoute<void>(builder: (_) =>
-              BookingHistoryScreen(client: widget.client, loc: widget.loc,
-                  batchId: batch)));
+      await Navigator.push<void>(
+          context,
+          MaterialPageRoute<void>(
+              builder: (_) => BookingHistoryScreen(
+                  client: widget.client, loc: widget.loc, batchId: batch)));
     }
   }
 
@@ -242,6 +249,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   bool expanded = false;
   final panel = ScrollController();
   final offers = GlobalKey();
+  final trackingKey = GlobalKey();
   var ratesKey = GlobalKey<LiveRatesPanelState>();
   RateAvailability availability = RateAvailability.loading;
   bool get needsRateHelp =>
@@ -353,7 +361,8 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   void undoRemoval() {
     if (removed.isEmpty) return;
     if (!widget.branches.demo &&
-        _parcelCount + removed.last.order.parcelCount > NewShipmentController.maxOrders) {
+        _parcelCount + removed.last.order.parcelCount >
+            NewShipmentController.maxOrders) {
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(widget.loc.tr('checkout_limit'))));
       return;
@@ -400,9 +409,11 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
         }
       }
       // Account recovery may finish after the customer changed the route.
-      if (!mounted || (pendingBooking == null &&
-          (pickup == null || incompleteOrder >= 0 ||
-              draft.orders.any((o) => !selections.containsKey(o))))) {
+      if (!mounted ||
+          (pendingBooking == null &&
+              (pickup == null ||
+                  incompleteOrder >= 0 ||
+                  draft.orders.any((o) => !selections.containsKey(o))))) {
         return;
       }
       checkout = pendingBooking ??
@@ -410,7 +421,9 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
               recovery: account,
               from: origin,
               pickup: pickup!,
-              stops: [for (final order in draft.orders) selections[order]!.stop]);
+              stops: [
+                for (final order in draft.orders) selections[order]!.stop
+              ]);
       await Navigator.push<void>(
           context,
           MaterialPageRoute(
@@ -581,26 +594,48 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
       preview: live,
       selectedKey: targets[ShippingStep.courier]);
 
+  Future<void> _compareVip() async {
+    final order = basket.current;
+    if (order.destination != null) {
+      reveal();
+      return;
+    }
+    if (needsPickup) {
+      edit(true);
+      await pick(false);
+      if (!mounted || needsPickup || basket.current != order) return;
+    }
+    // Only the demo can supply an example destination and carrier.
+    if (widget.branches.demo && LiveScope.maybeOf(context) == null) {
+      order
+        ..pickup = true
+        ..carrier = 'Genakom VIP';
+      destination(const LatLng(23.6010, 58.1780));
+    } else {
+      edit(false);
+      await pick(false);
+    }
+  }
+
   void openAnnouncement(Announcement item) {
     final loc = widget.loc;
+    final client = LiveScope.maybeOf(context);
     switch (item) {
       case Announcement.start:
-      case Announcement.vip:
-        if (needsPickup) {
+        if (basket.current.destination != null) {
+          reveal();
+        } else if (needsPickup) {
           choosePickup();
-          return;
+        } else {
+          edit(false);
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(
+                content: Text(loc.tr('home_recipient_hint')),
+                duration: const Duration(seconds: 2)));
         }
-        if (LiveScope.maybeOf(context) != null) {
-          pick(false);
-          return;
-        }
-        // Sample routes are offered only while the current destination is blank.
-        if (item == Announcement.vip) {
-          basket.current
-            ..pickup = true
-            ..carrier = 'Genakom VIP';
-        }
-        destination(const LatLng(23.613, 58.484), loc.tr('qurum'));
+      case Announcement.vip:
+        _compareVip();
       case Announcement.merchant:
         showMerchantSignup(context, loc);
       case Announcement.ai:
@@ -620,7 +655,9 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                       width: 380,
                       child: item == Announcement.rewards
                           ? RewardsCard(loc)
-                          : Text(loc.tr('notice_charity_info'))),
+                          : Text(loc.tr(client == null
+                              ? 'notice_charity_info'
+                              : 'notice_donation'))),
                   actions: [
                     TextButton(
                         onPressed: () => Navigator.pop(context),
@@ -652,11 +689,12 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     final branch = live ? order.liveBranch : null;
     final branchPoint = branch?.point;
     final hasPickup = !needsPickup;
-    final canAdd = hasPickup &&
-        (!live || _parcelCount < NewShipmentController.maxOrders);
+    final canAdd =
+        hasPickup && (!live || _parcelCount < NewShipmentController.maxOrders);
     final from = touring ? const LatLng(23.556, 58.405) : origin;
     final client = live ? LiveScope.maybeOf(context) : null;
-    final pickupName = touring ? tr('home_bawshar') : pickup ?? tr('choose_stop');
+    final pickupName =
+        touring ? tr('home_bawshar') : pickup ?? tr('choose_stop');
     final pending = client != null && pendingBooking != null;
     final panelKey = ratesKey;
     final Widget footer;
@@ -676,54 +714,86 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
           actionKey: targets[ShippingStep.review],
           onMissingStop: chooseDestination);
     }
+    final overview = !pending && !touring && point == null;
+    final tracking = TrackingField(
+        key: trackingKey, repository: widget.shipments, loc: widget.loc);
+    final compact = MediaQuery.textScalerOf(context).scale(14) > 18;
+    final homePanel = overview && !expanded && !compact;
     return PlannerLayout(
+      overview: overview,
       expanded: expanded,
       onExpand: (value) => setState(() => expanded = value),
       footer: footer,
       map: (insets) => AbsorbPointer(
           absorbing: pending,
-          child: Stack(fit: StackFit.expand, children: [
-            OmanRouteMap(
-              tr: tr,
-              insets: insets,
-              fromPoint: from,
-              toPoint: point ?? from,
-              hasPickup: hasPickup,
-              hasDestination: point != null,
-              selectionMode: editingPickup ? 'from' : 'to',
-              selectedPinId: editingPickup ? 'from' : 'to',
-              fromLabel: tr('from_label'),
-              toLabel: '${basket.active + 1}',
-              onSelectionModeChanged: (mode) {
-                if (editingPickup != (mode == 'from')) edit(mode == 'from');
-              },
-              onFromChanged: (value) => setPoint(value, isPickup: true),
-              onToChanged: destination,
-              routeToBranch: branch != null,
-              branches: !live && point != null && order.pickup
-                  ? demoPins(point, order.carrier)
-                  : [
-                      if (branch != null && point != null && branchPoint != null)
-                        OmanBranchPin(
-                          id: branch.choiceKey,
-                          code: 'B',
-                          name: branch.choiceLabel,
-                          point: branchPoint,
-                          color: PortalStyle.blue,
-                          isSelected: true,
-                          distanceKm: const Distance().as(
-                              LengthUnit.Kilometer, point, branchPoint),
-                        ),
-                    ],
-              onSelectBranch: live ? null :
-                  (name) => setState(() => order.carrier = name),
-              onRouteComputed:
-                  live ? (value) => setState(() => route = value) : null,
-            ),
-          ])),
+          child: LayoutBuilder(builder: (context, bounds) {
+            final banner = overview &&
+                bounds.maxHeight >= 325 &&
+                (wide || !expanded) &&
+                (!wide || bounds.maxHeight > 520);
+            return Stack(fit: StackFit.expand, children: [
+              OmanRouteMap(
+                tr: tr,
+                insets: insets,
+                fromPoint: from,
+                toPoint: point ?? from,
+                hasPickup: hasPickup,
+                hasDestination: point != null,
+                selectionMode: editingPickup ? 'from' : 'to',
+                selectedPinId: editingPickup ? 'from' : 'to',
+                fromLabel: tr('from_label'),
+                toLabel: '${basket.active + 1}',
+                onSelectionModeChanged: (mode) {
+                  if (editingPickup != (mode == 'from')) edit(mode == 'from');
+                },
+                onFromChanged: (value) => setPoint(value, isPickup: true),
+                onToChanged: destination,
+                routeToBranch: branch != null,
+                branches: !live && point != null && order.pickup
+                    ? demoPins(point, order.carrier)
+                    : [
+                        if (branch != null &&
+                            point != null &&
+                            branchPoint != null)
+                          OmanBranchPin(
+                            id: branch.choiceKey,
+                            code: 'B',
+                            name: branch.choiceLabel,
+                            point: branchPoint,
+                            color: PortalStyle.blue,
+                            isSelected: true,
+                            distanceKm: const Distance()
+                                .as(LengthUnit.Kilometer, point, branchPoint),
+                          ),
+                      ],
+                onSelectBranch: live
+                    ? null
+                    : (name) => setState(() => order.carrier = name),
+                onRouteComputed:
+                    live ? (value) => setState(() => route = value) : null,
+              ),
+              if (banner) ...[
+                PositionedDirectional(
+                    start: 10,
+                    top: 66,
+                    width: (bounds.maxWidth - 20).clamp(0.0, 560.0).toDouble(),
+                    child: ShipmentAnnouncements(widget.loc, openAnnouncement)),
+                PositionedDirectional(
+                    top: 150,
+                    start: !wide && bounds.maxHeight < 354 ? 96 : 62,
+                    end: wide ? insets.horizontal + 10 : 10,
+                    child: IgnorePointer(
+                        child: Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: _MapHint(tr(editingPickup
+                                ? 'home_pickup_hint'
+                                : 'home_recipient_hint'))))),
+              ],
+            ]);
+          })),
       content: (inlineFooter) => SingleChildScrollView(
         controller: panel,
-        padding: EdgeInsets.fromLTRB(18, wide ? 18 : 0, 18, 20),
+        padding: EdgeInsets.fromLTRB(16, wide && !overview ? 12 : 0, 16, 20),
         child:
             Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (pending) ...[
@@ -744,8 +814,16 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
             ),
             if (inlineFooter) footer,
           ] else ...[
-            plannerHeading(wide, touring),
-            SizedBox(height: wide ? 12 : 6),
+            if (homePanel) ...[
+              _DonationBanner(widget.loc,
+                  onTap: () => openAnnouncement(Announcement.charity),
+                  demo: widget.branches.demo),
+              const SizedBox(height: 10),
+              tracking,
+              const SizedBox(height: 12),
+            ] else
+              plannerHeading(wide, touring),
+            SizedBox(height: wide ? 6 : 4),
             RouteEditor(
               stopsKey: targets[ShippingStep.location],
               addKey: targets[ShippingStep.multiple],
@@ -772,6 +850,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 edit(false);
               },
             ),
+            if (homePanel) plannerHeading(wide, touring),
             if (inlineFooter) footer,
             if (hasPickup && point != null) ...[
               SizedBox(key: offers, height: 12),
@@ -780,8 +859,10 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                   // Discard pending results together with the old route.
                   key: panelKey,
                   onAvailabilityChanged: (value) {
-                    if (!mounted || ratesKey != panelKey ||
-                        order != draft.current || availability == value) {
+                    if (!mounted ||
+                        ratesKey != panelKey ||
+                        order != draft.current ||
+                        availability == value) {
                       return;
                     }
                     setState(() => availability = value);
@@ -793,13 +874,15 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                   address: order.address,
                   initialCount: order.parcelCount,
                   initialBranch: order.liveBranch,
-                  maxCount: NewShipmentController.maxOrders - _parcelCount +
+                  maxCount: NewShipmentController.maxOrders -
+                      _parcelCount +
                       order.parcelCount,
                   onBranchChanged: (branch) => setState(() {
                     order.liveBranch = branch;
                     route = null;
                   }),
-                  onCountChanged: (value) => setState(() => order.parcelCount = value),
+                  onCountChanged: (value) =>
+                      setState(() => order.parcelCount = value),
                   route: route,
                   branches: branches,
                   retryBranches: loadBranches,
@@ -849,7 +932,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const Divider(height: 28),
-                  TrackingField(repository: widget.shipments, loc: widget.loc),
+                  if (!homePanel) tracking,
                   RewardsCard(widget.loc,
                       key: const ValueKey('planner-rewards')),
                   OutlinedButton.icon(
@@ -864,12 +947,11 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                         key: guideKey,
                         start: startTour,
                         dismiss: () => setState(() => guideVisible = false)),
-                  if (point == null) ...[
+                  if (point == null && client != null) ...[
                     const SizedBox(height: 12),
                     PlannerAnnouncements(widget.loc, openAnnouncement),
                   ],
                   const SizedBox(height: 12),
-                  _DonationBanner(widget.loc),
                 ],
               ),
             ),
@@ -880,37 +962,92 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   }
 }
 
-class _DonationBanner extends StatelessWidget {
-  const _DonationBanner(this.loc);
-  final AppLocaleController loc;
-
+class _MapHint extends StatelessWidget {
+  const _MapHint(this.message);
+  final String message;
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(13),
-        decoration: BoxDecoration(
-            gradient: PortalStyle.navy,
-            borderRadius: BorderRadius.circular(17)),
-        child: Row(children: [
-          const CircleAvatar(
-              radius: 17,
-              backgroundColor: PortalStyle.gold,
-              child: Icon(Icons.favorite, color: PortalStyle.ink, size: 17)),
-          const SizedBox(width: 10),
-          Expanded(
-              child: Text(loc.tr('kindness'),
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold))),
-          const SizedBox(width: 6),
-          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            PreviewBadge(loc, compact: true),
-            const Text('1,240 OMR',
-                style: TextStyle(
-                    color: PortalStyle.gold,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w900)),
-          ]),
-        ]),
-      );
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+      decoration: BoxDecoration(
+          color: const Color(0xec101d45),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: PortalStyle.shadow),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        const Icon(Icons.circle, size: 8, color: PortalStyle.gold),
+        const SizedBox(width: 8),
+        Flexible(
+            child: Text(message,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    color: Colors.white, fontSize: 13, height: 1.4)))
+      ]));
+}
+
+class _DonationBanner extends StatelessWidget {
+  const _DonationBanner(this.loc, {required this.onTap, required this.demo});
+  final AppLocaleController loc;
+  final VoidCallback onTap;
+  final bool demo;
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+      decoration: BoxDecoration(
+          gradient: PortalStyle.navy,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: PortalStyle.shadow),
+      child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(18),
+              child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                  child: Row(children: [
+                    const CircleAvatar(
+                        radius: 20,
+                        backgroundColor: PortalStyle.gold,
+                        child: Icon(Icons.favorite,
+                            color: PortalStyle.ink, size: 18)),
+                    const SizedBox(width: 9),
+                    Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                          Text(loc.tr('home_kindness_title'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white)),
+                          Text(loc.tr('home_kindness_detail'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 11, color: Colors.white70)),
+                        ])),
+                    Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 10),
+                        height: 32,
+                        width: 1,
+                        color: Colors.white24),
+                    if (demo)
+                      Column(children: [
+                        const Text('1,240',
+                            style: TextStyle(
+                                fontSize: 17,
+                                fontWeight: FontWeight.w900,
+                                color: PortalStyle.gold)),
+                        Text(loc.tr('home_donated'),
+                            style: const TextStyle(
+                                fontSize: 10, color: Colors.white))
+                      ])
+                    else
+                      Text(loc.tr('kindness'),
+                          style: const TextStyle(
+                              fontSize: 11,
+                              color: PortalStyle.gold,
+                              fontWeight: FontWeight.bold)),
+                  ])))));
 }

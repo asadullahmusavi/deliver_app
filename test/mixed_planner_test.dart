@@ -103,6 +103,11 @@ Future<AppLocaleController> _openPlanner(WidgetTester tester, _Api api,
   await tester.pumpWidget(LiveScope(
     client: api,
     child: MaterialApp(
+      // Pause the home carousel while waiting for rate and checkout requests.
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: child!,
+      ),
       theme: AppTheme.light(),
       home: Scaffold(
         body: NewShipmentScreen(
@@ -174,7 +179,9 @@ void main() {
     }
 
     expect(editor().originSelected, isTrue);
+    expect(find.text(loc.tr('home_pickup_hint')), findsOneWidget);
     await paste('23.57440,58.40954');
+    expect(find.text(loc.tr('home_recipient_hint')), findsOneWidget);
     expect(map().hasPickup, isTrue);
     expect(map().fromPoint, const LatLng(23.57440, 58.40954));
     expect(map().hasDestination, isFalse);
@@ -644,6 +651,9 @@ void main() {
       // No disclosure control or separate sheet is needed to see these.
       expect(find.byKey(const ValueKey('planner-tools')), findsNothing);
       expect(find.byType(ExpansionTile), findsNothing);
+      // On phones tracking and the route editor lead the scrollable sheet.
+      await tester.ensureVisible(find.text(loc.tr('rate_now')));
+      await tester.pumpAndSettle();
       expect(find.text(loc.tr('rate_now')).hitTestable(), findsOneWidget);
       expect(find.byType(TrackingField), findsOneWidget);
       expect(find.byType(RewardsCard), findsOneWidget);

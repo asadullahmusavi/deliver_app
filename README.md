@@ -19,6 +19,12 @@ For a trusted private Wi-Fi network, run `powershell.exe -NoProfile -File .\tool
 
 Use `--dart-define-from-file=tool/masar-local.json` only when testing against your local Laravel server. A custom `API_BASE_URL` must include the complete Masar route prefix. The repository ignores all generated build folders except `build/web/`. Review generated files before committing them.
 
+### Home map and services
+
+The New Shipment header opens the branch directory, switches language and provides inbox and sign-out actions through the Treends logo. The seven service slides use the English and Arabic translations and run on a five-second timer. Server announcements remain in the shipment panel. Sample amounts appear only in demo mode.
+
+For web builds enable Maps JavaScript API for the Masar project and configure a browser key restricted to that API and your own web origins. Set GOOGLE_MAPS_WEB_KEY in the launch environment for tool/run-local.cmd or tool/run-lan.ps1. For release builds pass `--dart-define=GOOGLE_MAPS_WEB_KEY=...` to flutter build web. Browser keys are visible to clients. Keep server credentials out of the build. Without a key, on a loading error or on Android the planner uses the light OpenStreetMap layer. Flutter keeps ownership of route selection, draggable pins and the pending shipment draft.
+
 ### Verify the hosted checkout
 
 A Windows Git pull only updates the PC. The hosted app sends bookings to the remote Laravel installation. After deploying backend `main`, run `node tool/check-hosted-api.cjs --require-checkout` or check that [capabilities](https://api.mshwaar.cloud/api/v1/masar/capabilities) includes `"cash_booking":"pending_review"`. This read-only check never creates an order. An older server can still return `booking_disabled` even if the current Flutter application has the latest code.

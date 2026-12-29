@@ -32,6 +32,9 @@ if ($listeners | Where-Object { $_.Port -eq $Port -and $_.Address.ToString() -in
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try {
     $flags = @('--no-web-resources-cdn', '--dart-define=MASAR_AI_URL=https://masar-shipping-ai.devpro0313.workers.dev')
+    if ($env:GOOGLE_MAPS_WEB_KEY) {
+        $flags += "--dart-define=GOOGLE_MAPS_WEB_KEY=$env:GOOGLE_MAPS_WEB_KEY"
+    }
     if ($Demo) {
         $flags += '--dart-define=MASAR_DEMO=true'
         Write-Host 'Demo mode. Only sample shipments are available.'

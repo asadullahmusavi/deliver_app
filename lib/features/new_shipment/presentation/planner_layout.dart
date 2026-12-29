@@ -9,13 +9,14 @@ class PlannerLayout extends StatelessWidget {
       {required this.map,
       required this.content,
       required this.expanded,
+      this.overview = false,
       required this.onExpand,
       this.footer,
       super.key});
   final Widget Function(EdgeInsets insets) map;
   final Widget Function(bool inlineFooter) content;
   final Widget? footer;
-  final bool expanded;
+  final bool expanded, overview;
   final ValueChanged<bool> onExpand;
 
   @override
@@ -28,32 +29,44 @@ class PlannerLayout extends StatelessWidget {
           .clamp(330.0, PortalStyle.panelWidth)
           .toDouble();
       final drawer = !wide && !keyboard;
+      final showOverview = overview && !keyboard && !expanded && h >= 430;
       final top = wide
-          ? (keyboard ? 8.0 : PortalStyle.header + 4)
+          ? (keyboard
+              ? 8.0
+              : h > 520
+                  ? 146.0
+                  : 64.0)
           : keyboard
               ? 0.0
               : expanded
                   ? 76.0
-                  : (h * .38).clamp(175.0, 420.0).toDouble();
+                  : showOverview
+                      ? (h - 234).clamp(220.0, h).toDouble()
+                      : (h * .38).clamp(175.0, 420.0).toDouble();
       final sheetTop = top.clamp(0.0, (h - 110).clamp(0.0, h)).toDouble();
       // Keep the pin and zoom controls usable on short screens and at large type sizes.
       final mapInsets = wide
-          ? EdgeInsetsDirectional.fromSTEB(
-                  0, 58, panelWidth + 36, h > 530 ? 88 : 12)
+          ? EdgeInsetsDirectional.fromSTEB(0, showOverview ? 146 : 58,
+                  panelWidth + 36, h > 530 ? 88 : 12)
               .resolve(Directionality.of(context))
-          : const EdgeInsets.only(top: 46);
+          : EdgeInsets.only(top: showOverview && sheetTop >= 325 ? 146 : 46);
       // When the keyboard or a short landscape viewport leaves too little room,
       // keep all controls reachable through one scrollable area.
       // At larger text sizes the review summary and button stack vertically.
       final textSize = MediaQuery.textScalerOf(context).scale(16);
       final footerSpace = textSize > 21 ? 148 + 8 * textSize : 212;
-      final fixedFooter = !keyboard && h - sheetTop > footerSpace;
+      final fixedFooter =
+          !keyboard && !showOverview && h - sheetTop > footerSpace;
       return Stack(children: [
         Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: wide ? h : (h * .38).clamp(220.0, 420.0).toDouble() + 18,
+            height: wide
+                ? h
+                : showOverview
+                    ? sheetTop
+                    : (h * .38).clamp(220.0, 420.0).toDouble() + 18,
             child: map(mapInsets)),
         PositionedDirectional(
           key: const ValueKey('planner-sheet'),
@@ -61,7 +74,7 @@ class PlannerLayout extends StatelessWidget {
           start: wide ? null : 0,
           end: wide ? 20 : 0,
           width: wide ? panelWidth : null,
-          bottom: wide ? 18 : 0,
+          bottom: wide ? (h > 520 ? 82 : 18) : 0,
           child: Container(
             decoration: BoxDecoration(
                 color: Colors.white,
@@ -73,6 +86,15 @@ class PlannerLayout extends StatelessWidget {
             child: Material(
                 color: Colors.transparent,
                 child: Column(children: [
+                  if (wide && showOverview)
+                    Center(
+                        child: Container(
+                            width: 38,
+                            height: 5,
+                            margin: const EdgeInsets.symmetric(vertical: 9),
+                            decoration: BoxDecoration(
+                                color: const Color(0xffd7dbe1),
+                                borderRadius: BorderRadius.circular(5)))),
                   if (drawer)
                     GestureDetector(
                       behavior: HitTestBehavior.opaque,
