@@ -79,7 +79,8 @@ class CheckoutPrice {
         if (line is! _Json || line['client_order_id'] != 'parcel-$parcel') {
           throw const FormatException('Mismatched parcel');
         }
-        if (line.containsKey('service') && line['service'] != stop.rate.service) {
+        if (line.containsKey('service') &&
+            line['service'] != stop.rate.service) {
           throw const FormatException('Mismatched courier service');
         }
         final eta = line['eta_hours'];
@@ -147,6 +148,21 @@ class CashCheckout {
     if (stops.isEmpty) return null;
     final amount = stops.first.rate.donationOmr;
     return stops.every((s) => s.rate.donationOmr == amount) ? amount : null;
+  }
+
+  String? _credit;
+  String? get credit => _credit;
+  bool? _useCredit;
+  bool get useCredit => _useCredit == true;
+  bool get creditCoversTotal =>
+      _credit != null &&
+      price != null &&
+      int.parse(_credit!.replaceAll('.', '')) >=
+          int.parse(price!.total.replaceAll('.', '')) &&
+      price!.total != '0.000';
+
+  void selectCredit(bool value) {
+    if (!submitted && (!value || creditCoversTotal)) _useCredit = value;
   }
 
   CheckoutPrice? _price;
@@ -251,7 +267,11 @@ class CashCheckout {
       ApiEndpoints.checkoutQuotes,
       data: {'origin': _origin, 'orders': _orders, 'donation': donate},
     );
+    _credit =
+        response['credit_omr'] == null ? null : _amount(response['credit_omr']);
     _price = CheckoutPrice._parse(response, stops, started, donation, goods);
+    // Set the initial default once. Repricing must not change a user's choice.
+    _useCredit ??= creditCoversTotal;
   }
 
   Future<void> bookStops(List<DeliveryContact> contacts,
@@ -271,30 +291,34 @@ class CashCheckout {
     ];
     // The server issues a unique UUID for each quote. Use that same ID on
     // retries and freeze the body until the server acknowledges the request.
+    if (!submitted && useCredit && !creditCoversTotal) {
+      throw const AppException(message: 'Credit unavailable', statusCode: 409);
+    }
     final reference = 'booking-${offer.id}';
-    final body = _submission ?? <String, dynamic>{
-      'client_request_id': reference,
-      if (recovery?.needsContact == true)
-        'sender': {
-          'name': (pickupName ?? recovery!.sender).trim(),
-          'phone': CheckoutInput.phone(pickupPhone ?? ''),
-        },
-      'quote_id': offer.id,
-      'payment_method': 'cash',
-      'origin': _origin,
-      'donation': offer.donation != null,
-      'orders': [
-        for (final (i, order) in _orders.indexed)
-          {
-            ...order,
-            'recipient': {
-              'name': recipients[i].name.trim(),
-              'phone': CheckoutInput.phone(recipients[i].phone),
+    final body = _submission ??
+        <String, dynamic>{
+          'client_request_id': reference,
+          if (recovery?.needsContact == true)
+            'sender': {
+              'name': (pickupName ?? recovery!.sender).trim(),
+              'phone': CheckoutInput.phone(pickupPhone ?? ''),
             },
-            'contents': recipients[i].contents.trim(),
-          },
-      ],
-    };
+          'quote_id': offer.id,
+          'payment_method': useCredit ? 'credit' : 'cash',
+          'origin': _origin,
+          'donation': offer.donation != null,
+          'orders': [
+            for (final (i, order) in _orders.indexed)
+              {
+                ...order,
+                'recipient': {
+                  'name': recipients[i].name.trim(),
+                  'phone': CheckoutInput.phone(recipients[i].phone),
+                },
+                'contents': recipients[i].contents.trim(),
+              },
+          ],
+        };
     // Persist before dispatch. A write failure cannot leave a sent request
     // without its retry key. Never replace an unresolved older booking.
     await recovery?.reserve(reference);
@@ -437,7 +461,9 @@ class BookingRequest {
   bool get canCancel =>
       _cancelEnabled &&
       _open &&
-      (paymentStatus == 'pending' || paymentStatus == 'awaiting_collection');
+      (paymentStatus == 'pending' ||
+          paymentStatus == 'credit_paid' ||
+          paymentStatus == 'awaiting_collection');
 
   Future<void> cancel(ApiClient client) async {
     if (!canCancel) throw StateError('Request no longer cancellable');
@@ -448,10 +474,13 @@ class BookingRequest {
     }
   }
 
-  static Future<({List<BookingRequest> items, bool more, int unavailable})> load(
-      ApiClient client, int page, {String? batchId}) async {
-    final result = await client
-        .getJson(ApiEndpoints.bookingRequests, queryParameters: {'page': page, if (batchId != null) 'batch_id': batchId});
+  static Future<({List<BookingRequest> items, bool more, int unavailable})>
+      load(ApiClient client, int page, {String? batchId}) async {
+    final result = await client.getJson(ApiEndpoints.bookingRequests,
+        queryParameters: {
+          'page': page,
+          if (batchId != null) 'batch_id': batchId
+        });
     return (
       items: (result['items'] as List)
           .map((e) => BookingRequest._(e as _Json))

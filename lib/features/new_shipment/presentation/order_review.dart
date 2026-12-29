@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../../shared/widgets/preview_badge.dart';
-import '../../engagement/presentation/merchant_signup.dart';
+import 'review_payments.dart';
 import '../domain/checkout_input.dart';
 import '../domain/order_draft.dart';
 import 'carrier_panel.dart';
@@ -225,17 +225,13 @@ class _Recipient extends StatelessWidget {
             title: Text(tr('cod')),
             value: order.cod,
             onChanged: (value) {
+              if (value) {
+                explainCod(context, loc, preview: true);
+                return;
+              }
               order.cod = value;
               refresh();
             }),
-        if (order.cod)
-          Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                  onPressed: () =>
-                      showMerchantSignup(context, loc, previewOnly: true),
-                  icon: const Icon(Icons.storefront_outlined),
-                  label: Text(tr('merchant_title')))),
         if (order.cod)
           TextFormField(
             initialValue: order.collection,

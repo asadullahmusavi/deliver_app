@@ -10,6 +10,7 @@ String bookingStatusLabel(String? status) => switch (status) {
 String cashStatusLabel(String? status) => switch (status) {
       'pending' => 'booking_cash_pending',
       'awaiting_collection' => 'checkout_awaiting',
+      'credit_paid' => 'credit_paid',
       'void' => 'booking_void',
       'paid' || 'collected' => 'booking_paid',
       _ => 'booking_unknown',

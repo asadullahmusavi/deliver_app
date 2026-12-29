@@ -28,6 +28,7 @@ class _Client extends Fake implements ApiClient {
   String bookingStatus = 'pending_review';
   String paymentStatus = 'pending';
   Map<String, bool> quoteFlags = const {};
+  String? credit;
   String total = '3.500';
   String donation = '0.000';
   List<String> shipping = ['1.500', '1.500'];
@@ -45,6 +46,7 @@ class _Client extends Fake implements ApiClient {
     return switch (path) {
       ApiEndpoints.checkoutQuotes => {
           ...quoteFlags,
+          'credit_omr': credit,
           'quote_id': _quote,
           'currency': 'OMR',
           'expires_in': 600,
@@ -155,6 +157,46 @@ Future<void> _enter(WidgetTester tester, String label, String value) async {
 }
 
 void main() {
+  test('Funded merchant defaults to credit and cash remains explicit',
+      () async {
+    final client = _Client()
+      ..credit = '4.000'
+      ..paymentStatus = 'credit_paid';
+    final model = _checkout(client);
+    await model.quote('A', 'B');
+    expect(model.useCredit, isTrue);
+    model.edit();
+    client.credit = '1.000';
+    await model.quote('A', 'B');
+    expect(model.creditCoversTotal, isFalse);
+    await expectLater(_submit(model), throwsA(isA<AppException>()));
+    model.selectCredit(false);
+    client.paymentStatus = 'pending';
+    await _submit(model);
+    expect(client.bodies.last['payment_method'], 'cash');
+    final funded = _checkout(client);
+    client.credit = '3.500';
+    client.paymentStatus = 'credit_paid';
+    await funded.quote('A', 'B');
+    await _submit(funded);
+    expect(client.bodies.last['payment_method'], 'credit');
+    expect(funded.canCollect, isFalse);
+  });
+
+  testWidgets('COD explanation leads to signup without submitting the order',
+      (tester) async {
+    final client = _Client();
+    final loc = await _openReview(tester, _mapped(client));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.tr('split')), findsOneWidget);
+    expect(find.text('Apple Pay'), findsOneWidget);
+    await _tap(tester, find.byKey(const ValueKey('cod-toggle')));
+    await _tap(tester, find.text(loc.tr('cod_apply')));
+    expect(find.text(loc.tr('merchant_title')), findsWidgets);
+    expect(client.calls, [ApiEndpoints.checkoutQuotes]);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('Cash submission and collection retry the original requests', () async {
     final client = _Client();
     final model = _checkout(client);
@@ -377,7 +419,8 @@ void main() {
     expect(find.text(loc.tr('checkout_pricing')), findsOneWidget);
     expect(find.text(loc.tr('recipient_heading')), findsOneWidget);
     expect(find.byKey(const ValueKey('pickup_address_details')), findsNothing);
-    expect(find.byKey(const ValueKey('checkout_destination_details')), findsNothing);
+    expect(find.byKey(const ValueKey('checkout_destination_details')),
+        findsNothing);
     await _enter(tester, 'detail_contents', 'Books');
     expect(client.bodies.single.toString(), isNot(contains('Books')));
     expect(find.text(loc.tr('checkout_price')), findsNothing);
@@ -407,7 +450,8 @@ void main() {
     expect(find.text(loc.tr('checkout_pending')), findsOneWidget);
   });
 
-  testWidgets('A precise pickup opens recipient entry without address confirmation',
+  testWidgets(
+      'A precise pickup opens recipient entry without address confirmation',
       (tester) async {
     final client = _Client();
     final route = _mapped(client, destination: '23.55832, 58.38226');
@@ -428,17 +472,21 @@ void main() {
     expect(client.calls, [ApiEndpoints.checkoutQuotes]);
   });
 
-  testWidgets('City pickup requests only missing directions beside recipient details',
+  testWidgets(
+      'City pickup requests only missing directions beside recipient details',
       (tester) async {
     final client = _Client();
     final route = _mapped(client);
     final model = CashCheckout.forStops(client,
-        from: route.from, pickup: 'Nizwa', stops: route.stops,
+        from: route.from,
+        pickup: 'Nizwa',
+        stops: route.stops,
         recovery: await BookingRecovery.open(client));
     final loc = await _openReview(tester, model);
     expect(client.calls, isEmpty);
     expect(find.byKey(const ValueKey('detail_recipient')), findsOneWidget);
-    expect(find.byKey(const ValueKey('checkout_destination_details')), findsNothing);
+    expect(find.byKey(const ValueKey('checkout_destination_details')),
+        findsNothing);
     await _enter(tester, 'detail_recipient', 'Saeed');
     await _enter(tester, 'pickup_address_details', 'Gate 4');
     await _tap(tester, find.text(loc.tr('checkout_price')));
@@ -522,7 +570,7 @@ void main() {
     expect(client.bodies.single['donation'], isFalse);
     expect(client.bodies.single['orders'][0]['cod'], isFalse);
     expect(find.text(loc.tr('edit_delivery')).hitTestable(), findsOneWidget);
-    final edit = find.byType(ListTile);
+    final edit = find.widgetWithText(ListTile, loc.tr('edit_delivery'));
     for (final label in [
       'pickup_address',
       'checkout_destination',
@@ -645,7 +693,8 @@ void main() {
     expect(client.calls, [ApiEndpoints.checkoutQuotes]);
   });
 
-  testWidgets('Unsupported amounts prevent submission in both the form and model',
+  testWidgets(
+      'Unsupported amounts prevent submission in both the form and model',
       (tester) async {
     final client = _Client()..quoteFlags = {'amount_supported': false};
     final model = _mapped(client);
@@ -660,7 +709,8 @@ void main() {
 
   for (final legacy in [false, true]) {
     final flag = legacy ? 'false' : 'absent';
-    testWidgets('Recipient entry and submission work with booking_enabled $flag',
+    testWidgets(
+        'Recipient entry and submission work with booking_enabled $flag',
         (tester) async {
       final client = _Client();
       if (legacy) client.quoteFlags = {'booking_enabled': false};
@@ -681,7 +731,8 @@ void main() {
       await _enter(tester, 'checkout_recipient_phone', '90000001');
       await _enter(tester, 'detail_contents', 'Books');
       await _tap(tester, find.text(loc.tr('checkout_submit')));
-      expect(client.calls, [ApiEndpoints.checkoutQuotes, ApiEndpoints.shipments]);
+      expect(
+          client.calls, [ApiEndpoints.checkoutQuotes, ApiEndpoints.shipments]);
       expect(find.text(loc.tr('checkout_pending')), findsOneWidget);
       await _tap(tester, find.text(loc.tr('checkout_collection')));
       expect(client.calls.last, ApiEndpoints.payments);

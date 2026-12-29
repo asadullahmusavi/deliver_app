@@ -323,7 +323,7 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
       ? double.infinity
       : const Distance()(point, branch.point!);
 
-  Widget _method(List<Branch> branches) {
+  List<Branch> _sortedBranches(List<Branch> branches) {
     // Older directories do not include carrier assignments.
     final assigned = branches.any((b) => b.carrierIds.isNotEmpty);
     final options = {
@@ -336,6 +336,11 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
             _distance(a, widget.to).compareTo(_distance(b, widget.to));
         return distance != 0 ? distance : a.choiceKey.compareTo(b.choiceKey);
       });
+    return options;
+  }
+
+  Widget _method(List<Branch> branches) {
+    final options = _sortedBranches(branches);
     return Column(children: [
       DeliveryMethods(widget.loc,
           pickup: _branch != null,
@@ -350,25 +355,37 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
                 key: const ValueKey('change-branch'),
                 icon: const Icon(Icons.swap_horiz, size: 18),
                 label: Text(widget.loc.tr('branch_switch')),
-                onPressed: () async {
-                  final chosen = await showModalBottomSheet<Branch>(
-                      context: context,
-                      useSafeArea: true,
-                      builder: (context) => ListView.builder(
-                          shrinkWrap: true,
-                          itemCount: options.length,
-                          itemBuilder: (context, index) {
-                            final item = options[index];
-                            return ListTile(
-                                key: ValueKey(item.choiceKey),
-                                title: Text(item.choiceLabel),
-                                selected: item.choiceKey == _branch?.choiceKey,
-                                subtitle: Text(_distanceLabel(item)),
-                                onTap: () => Navigator.pop(context, item));
-                          }));
-                  if (mounted && chosen != null) _change(model.orders, chosen);
-                })),
+                onPressed: chooseBranch)),
     ]);
+  }
+
+  Future<void> chooseBranch() async {
+    final options = _sortedBranches(widget.branches.data ?? const []);
+    if (options.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(widget.loc.tr('rates_try_home'))));
+      return;
+    }
+    final chosen = await showModalBottomSheet<Branch>(
+        context: context,
+        useSafeArea: true,
+        builder: (context) => ListView.builder(
+            shrinkWrap: true,
+            itemCount: options.length,
+            itemBuilder: (context, index) {
+              final item = options[index];
+              return ListTile(
+                  key: ValueKey(item.choiceKey),
+                  title: Text(item.choiceLabel),
+                  selected: item.choiceKey == _branch?.choiceKey,
+                  subtitle: Text(_distanceLabel(item)),
+                  onTap: () => Navigator.pop(context, item));
+            }));
+    if (mounted && chosen != null) _change(model.orders, chosen);
+    if (mounted && chosen != null) {
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) await Scrollable.ensureVisible(context, alignment: 0);
+    }
   }
 
   String _distanceLabel(Branch branch) => branch.point == null

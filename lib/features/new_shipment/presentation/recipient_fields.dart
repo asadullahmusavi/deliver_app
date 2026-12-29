@@ -26,23 +26,33 @@ class RecipientFields extends StatelessWidget {
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          CheckoutContactField(
-            loc,
-            'detail_recipient',
-            draft.name,
-            (v) => draft.name = v,
-            index: index,
-            enabled: enabled,
-          ),
-          CheckoutContactField(
-            loc,
-            'checkout_recipient_phone',
-            draft.phone,
-            (v) => draft.phone = v,
-            index: index,
-            enabled: enabled,
-            phone: true,
-          ),
+          LayoutBuilder(builder: (context, box) {
+            final name = CheckoutContactField(
+              loc,
+              'detail_recipient',
+              draft.name,
+              (v) => draft.name = v,
+              index: index,
+              enabled: enabled,
+            );
+            final phone = CheckoutContactField(
+              loc,
+              'checkout_recipient_phone',
+              draft.phone,
+              (v) => draft.phone = v,
+              index: index,
+              enabled: enabled,
+              phone: true,
+            );
+            if (box.maxWidth < MediaQuery.textScalerOf(context).scale(290)) {
+              return Column(children: [name, phone]);
+            }
+            return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: name),
+              const SizedBox(width: 8),
+              Expanded(child: phone)
+            ]);
+          }),
           CheckoutContactField(
             loc,
             'detail_contents',

@@ -496,7 +496,7 @@ void main() {
     await tester.pumpAndSettle();
     await press('review_confirm');
     expect(find.byType(OrderReview), findsNothing);
-    expect(find.textContaining('Courier B'), findsOneWidget);
+    expect(find.textContaining('Courier B'), findsNWidgets(2));
     expect(find.text(loc.tr('home_bawshar')), findsNothing);
     expect(find.text(loc.tr('demo_tag')), findsNothing);
     expect(find.text(loc.tr('simulation')), findsNothing);

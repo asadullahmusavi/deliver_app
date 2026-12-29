@@ -407,6 +407,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     setState(() => reviewing = true);
     late final CashCheckout checkout;
     int? editPoint;
+    int? editBranch;
     try {
       BookingRecovery? account;
       if (pendingBooking == null && widget.secureCheckout) {
@@ -455,6 +456,10 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 recipients: [
                   for (final order in draft.orders) order.liveRecipient
                 ],
+                onChangeBranch: (index) {
+                  editBranch = index;
+                  Navigator.pop(context);
+                },
                 onChangePoint: (index) => editPoint = index ?? -1),
           ));
     } finally {
@@ -477,6 +482,13 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     });
     // Return to the first pickup row after the order is accepted.
     if (checkout.batchId != null && panel.hasClients) panel.jumpTo(0);
+    if (editBranch case final index?) {
+      await showRates(index);
+      if (mounted && draft.active == index) {
+        await ratesKey.currentState?.chooseBranch();
+      }
+      return;
+    }
     if (editPoint case final index?) {
       if (index >= 0 && index != draft.active) {
         resetRoute();

@@ -14,17 +14,24 @@ import 'booking_labels.dart';
 import 'checkout_action_bar.dart';
 import 'new_shipment_controller.dart';
 import 'recipient_fields.dart';
+import 'review_payments.dart';
+import 'review_breakdown.dart';
 
 /// Separate route and form state keep the practice basket out of live requests.
 class CashCheckoutScreen extends StatefulWidget {
   const CashCheckoutScreen(this.loc, this.checkout,
-      {this.pickupDraft, this.recipients, this.onChangePoint, super.key});
+      {this.pickupDraft,
+      this.recipients,
+      this.onChangePoint,
+      this.onChangeBranch,
+      super.key});
 
   final PickupDraft? pickupDraft;
   final List<RecipientDraft>? recipients;
 
   /// A null index edits pickup. Other indices select the corresponding stop.
   final ValueChanged<int?>? onChangePoint;
+  final ValueChanged<int>? onChangeBranch;
 
   final AppLocaleController loc;
   final CashCheckout checkout;
@@ -33,7 +40,7 @@ class CashCheckoutScreen extends StatefulWidget {
   State<CashCheckoutScreen> createState() => _CashCheckoutScreenState();
 }
 
-enum _DeliveryEditor { closed, directions, options }
+enum _DeliveryEditor { closed, directions, options, collection }
 
 class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   static const _addressLimit = 255;
@@ -55,6 +62,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     // or a coordinate selection already gives a driver a specific location.
     return !pin.contains(',') && !pin.contains('،');
   }
+
   bool get _donate =>
       _pickup.donationOmr != null &&
       _pickup.donationOmr == checkout.donationOmr;
@@ -98,6 +106,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
         503 when e.code == 'booking_disabled' => 'booking_paused',
         _ when e.code == 'booking_pending' => 'recover_before_booking',
         _ when e.code == 'outside_service_area' => 'map_location_outside',
+        409 when e.code == 'credit_unavailable' => 'credit_short',
         409 when checkout.batchId == null => 'checkout_changed',
         409 => 'booking_changed',
         403 when List.generate(_recipients.length, _cod).contains(true) =>
@@ -205,9 +214,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             phone: recipient.phone,
             contents: recipient.contents
           ),
-      ],
-          pickupPhone: _pickup.contactPhone,
-          pickupName: _pickup.contactName);
+      ], pickupPhone: _pickup.contactPhone, pickupName: _pickup.contactName);
 
   Widget _location([int? index]) {
     final pin = index == null ? checkout.pickup : checkout.stops[index].address;
@@ -235,7 +242,8 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                     if (widget.onChangePoint != null)
                       Text(tr('change_pin'),
                           style: const TextStyle(
-                              color: PortalStyle.blue, fontWeight: FontWeight.w600)),
+                              color: PortalStyle.blue,
+                              fontWeight: FontWeight.w600)),
                   ],
                 ),
           trailing: widget.onChangePoint == null
@@ -261,7 +269,9 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
         decoration: InputDecoration(
           labelText: tr(mapped && index == null && _needsPickupDetails
               ? 'pickup_directions'
-              : mapped ? 'address_details' : label),
+              : mapped
+                  ? 'address_details'
+                  : label),
           errorMaxLines: 2,
         ),
         validator: (value) {
@@ -342,44 +352,86 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             title: Text("${tr('checkout_donation')} · $donation OMR"),
             subtitle: Text(tr('checkout_donation_hint')),
           ),
-        for (final (i, stop) in checkout.stops.indexed) ...[
+        for (final (i, _) in checkout.stops.indexed) ...[
           const Divider(height: 20),
           _stopHeader(i),
           _location(i),
-          if (stop.rate.codEnabled || _cod(i))
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _cod(i),
-              onChanged: _busy
-                  ? null
-                  : (value) => setState(() => _recipients[i].cod = value),
-              title: Text(tr('cod')),
-              subtitle: Text(tr(stop.rate.codEnabled
-                  ? 'checkout_goods_help'
-                  : 'checkout_cod_forbidden')),
-            ),
-          if (_cod(i) && stop.rate.codEnabled)
-            TextFormField(
-              key: ValueKey(_key('checkout_goods', i)),
-              autovalidateMode: AutovalidateMode.onUserInteraction,
-              enabled: !_busy,
-              initialValue: _recipients[i].goods,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              textDirection: TextDirection.ltr,
-              decoration: InputDecoration(
-                labelText: tr('checkout_goods'),
-                suffixText: 'OMR',
-                errorMaxLines: 3,
-              ),
-              validator: (value) =>
-                  CashCheckout.normalizeGoods(value ?? '') == null
-                      ? tr('cod_increment')
-                      : null,
-              onChanged: (value) => _recipients[i].goods = value,
-            ),
+          ..._collection(i),
         ],
       ];
+
+  List<Widget> _collection(int i) {
+    final stop = checkout.stops[i];
+    return [
+      SwitchListTile(
+          key: ValueKey(_key('cod-toggle', i)),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+          tileColor: PortalStyle.mist,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          controlAffinity: ListTileControlAffinity.leading,
+          value: _cod(i),
+          title: Text(tr('cod'),
+              style:
+                  const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+          subtitle: Text(
+              tr(stop.rate.codEnabled
+                  ? 'checkout_goods_help'
+                  : _cod(i)
+                      ? 'checkout_cod_forbidden'
+                      : 'cod_hint'),
+              style: const TextStyle(fontSize: 12)),
+          onChanged: _busy || checkout.submitted
+              ? null
+              : (value) {
+                  if (value && !stop.rate.codEnabled) {
+                    explainCod(context, widget.loc);
+                    return;
+                  }
+                  setState(() {
+                    _recipients[i].cod = value;
+                    if (_editor == _DeliveryEditor.closed) {
+                      checkout.edit();
+                      _editor = _DeliveryEditor.collection;
+                    }
+                  });
+                }),
+      if (_cod(i) && stop.rate.codEnabled)
+        TextFormField(
+          key: ValueKey(_key('checkout_goods', i)),
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          enabled: !_busy,
+          initialValue: _recipients[i].goods,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textDirection: TextDirection.ltr,
+          decoration: InputDecoration(
+            labelText: tr('checkout_goods'),
+            suffixText: 'OMR',
+            errorMaxLines: 3,
+          ),
+          validator: (value) => CashCheckout.normalizeGoods(value ?? '') == null
+              ? tr('cod_increment')
+              : null,
+          onChanged: (value) => _recipients[i].goods = value,
+        ),
+    ];
+  }
+
+  Widget _donation(String amount) => Card(
+      color: const Color(0xfffff9f0),
+      child: SwitchListTile(
+          value: _donate,
+          secondary: const Icon(Icons.favorite_border, color: PortalStyle.gold),
+          title: Text(amount == '0.100'
+              ? tr('donation')
+              : "${tr('checkout_donation')} · $amount OMR"),
+          subtitle: Text(tr('checkout_donation_hint')),
+          onChanged: _busy || checkout.submitted
+              ? null
+              : (enabled) {
+                  _pickup.donationOmr = enabled ? amount : null;
+                  _refreshPrice();
+                }));
 
   // A donation is a deliberate addition, not a change to the courier price.
   bool _rateChanged(CheckoutPrice price) {
@@ -422,15 +474,16 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                 _stopHeader(i),
                 _line(tr('checkout_destination'), _destination(i)),
                 if (price.stops[i].hours case final hours?)
-                  _line(tr('checkout_eta'),
-                      '$hours ${tr('hours')}'),
+                  _line(tr('checkout_eta'), '$hours ${tr('hours')}'),
                 if (!checkout.submitted && _changedStop(price, i))
                   Semantics(
                     liveRegion: true,
-                    child: Text(widget.loc.tr('checkout_previous_offer', params: {
-                      'hours': '${stop.rate.hours}',
-                      'amount': stop.rate.priceOmr.toStringAsFixed(3),
-                    }), style: const TextStyle(color: Color(0xFF764300))),
+                    child: Text(
+                        widget.loc.tr('checkout_previous_offer', params: {
+                          'hours': '${stop.rate.hours}',
+                          'amount': stop.rate.priceOmr.toStringAsFixed(3),
+                        }),
+                        style: const TextStyle(color: Color(0xFF764300))),
                   ),
                 _line(tr('shipping'),
                     '${stop.count} × ${price.stops[i].shipping} OMR'),
@@ -462,9 +515,11 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
                   value: _confirmedQuote == price.id,
-                  onChanged: _busy ? null : (yes) => setState(() {
-                    _confirmedQuote = yes == true ? price.id : null;
-                  }),
+                  onChanged: _busy
+                      ? null
+                      : (yes) => setState(() {
+                            _confirmedQuote = yes == true ? price.id : null;
+                          }),
                   title: Text(tr('accept_revised_terms')),
                 ),
             ],
@@ -538,7 +593,8 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                 Text(tr('checkout_account'),
                     style: const TextStyle(color: PortalStyle.muted)),
               for (var i = 0; i < checkout.stops.length; i++) ...[
-                if (checkout.stops.length > 1)
+                if (_editor == _DeliveryEditor.closed ||
+                    checkout.stops.length > 1)
                   Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: Text(
@@ -552,6 +608,17 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                   enabled: editable,
                   last: i == checkout.stops.length - 1,
                 ),
+                const SizedBox(height: 10),
+                if (_editor == _DeliveryEditor.closed && !checkout.submitted)
+                  ..._collection(i),
+                if (widget.onChangeBranch != null &&
+                    !checkout.submitted &&
+                    _editor == _DeliveryEditor.closed)
+                  TextButton.icon(
+                      onPressed: _busy ? null : () => widget.onChangeBranch!(i),
+                      icon: const Icon(Icons.storefront_outlined),
+                      label: Text(
+                          checkout.stops[i].branch ?? tr('branch_pickup'))),
               ],
             ],
           ),
@@ -565,13 +632,20 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   List<Widget> _checkoutContent(CheckoutPrice? price) => [
         if (_editor == _DeliveryEditor.closed && !checkout.submitted)
           _editOptions(),
+        if (_editor == _DeliveryEditor.closed)
+          PickupSummary(widget.loc, checkout, _pickupAddress),
         if (_editor != _DeliveryEditor.closed)
           Form(
             key: _delivery,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _location(),
+                if (_editor != _DeliveryEditor.collection) _location(),
+                if (_editor == _DeliveryEditor.collection)
+                  for (final (i, _) in checkout.stops.indexed) ...[
+                    _stopHeader(i),
+                    ..._collection(i)
+                  ],
                 if (_editor == _DeliveryEditor.options) ..._options(),
               ],
             ),
@@ -584,13 +658,28 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             child: Text(tr('checkout_pricing'), textAlign: TextAlign.center),
           ),
         ] else if (price == null && _editor == _DeliveryEditor.closed) ...[
-          Text(_pickupAddress),
           for (var i = 0; i < checkout.stops.length; i++) Text(_destination(i)),
         ],
         _recipientForm(),
         if (price != null) ...[
+          CompanySplit(widget.loc, checkout.stops, price),
           _summary(price),
-          Text(tr(price.amountSupported ? 'checkout_terms' : 'checkout_precision')),
+          if (!checkout.submitted && checkout.donationOmr != null)
+            _donation(checkout.donationOmr!),
+          if (!checkout.submitted)
+            AbsorbPointer(
+                absorbing: _busy,
+                child: ReviewPayments(widget.loc,
+                    credit: checkout.credit,
+                    covered: checkout.creditCoversTotal,
+                    selectedCredit: checkout.useCredit,
+                    onCredit: (value) =>
+                        setState(() => checkout.selectCredit(value)))),
+          Text(tr(!price.amountSupported
+              ? 'checkout_precision'
+              : checkout.useCredit
+                  ? 'credit_terms'
+                  : 'checkout_terms')),
         ],
       ];
 
@@ -646,19 +735,31 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             ? 'retry'
             : 'checkout_submit';
     return FilledButton(
-      onPressed: _busy || _unsupportedCod || price?.amountSupported == false ||
-              (price != null && _needsConfirmation(price) &&
+      onPressed: _busy ||
+              _unsupportedCod ||
+              price?.amountSupported == false ||
+              (price != null &&
+                  checkout.useCredit &&
+                  !checkout.creditCoversTotal) ||
+              (price != null &&
+                  _needsConfirmation(price) &&
                   _confirmedQuote != price.id)
           ? null
           : () => _run(price == null ? _quote : _book),
       style: FilledButton.styleFrom(
-        backgroundColor: PortalStyle.ink,
+        backgroundColor: PortalStyle.blue,
         minimumSize: const Size(double.infinity, 54),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
       ),
-      child: Text(tr(label),
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Text(tr(label),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+        if (price != null && checkout.useCredit)
+          Text(tr('credit'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12)),
+      ]),
     );
   }
 
@@ -682,7 +783,20 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                 submitted: checkout.submitted,
                 busy: _busy,
                 onExpireRefresh: _refreshPrice,
-                action: action),
+                action: checkout.submitted
+                    ? action
+                    : Row(children: [
+                        Flexible(
+                            flex: 2,
+                            child: OutlinedButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => Navigator.maybePop(context),
+                                child: Text(tr('back_edit'),
+                                    textAlign: TextAlign.center))),
+                        const SizedBox(width: 8),
+                        Expanded(flex: 3, child: action)
+                      ])),
         body: SafeArea(
           child: Align(
             alignment: Alignment.topCenter,
@@ -699,8 +813,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                       ..._receipt(batch),
                     ] else
                       ..._checkoutContent(price),
-                    if (_busy && price != null)
-                      const LinearProgressIndicator(),
+                    if (_busy && price != null) const LinearProgressIndicator(),
                     if (_error case final error?)
                       Semantics(
                         key: _errorKey,
