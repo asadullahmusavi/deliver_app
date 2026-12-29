@@ -13,11 +13,13 @@ import 'booking_reference_storage.dart'
 /// Store only an opaque request ID. Contact and address fields stay in memory.
 /// A restart can check the original request without replaying a booking.
 class BookingRecovery {
-  BookingRecovery._(this._client, this._key, this.sender, this.needsContact);
+  BookingRecovery._(
+      this._client, this._key, this.accountId, this.sender, this.needsContact);
 
   static final _volatile = <String, String>{};
   final ApiClient _client;
   final String _key;
+  final int accountId;
   final String sender;
   final bool needsContact;
   bool volatileOnly = false;
@@ -34,6 +36,7 @@ class BookingRecovery {
     return BookingRecovery._(
         client,
         'masar_booking_${portal}_$user',
+        user,
         name is String ? name.trim() : '',
         phone is! String || !CheckoutInput.validPhone(phone));
   }

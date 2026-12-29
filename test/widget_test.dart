@@ -263,7 +263,7 @@ void main() {
                   )),
                 )),
           )));
-      final search = find.text(loc.tr('search'));
+      final search = find.text(loc.tr('search_by_name'));
       await tester.ensureVisible(search);
       await tester.pumpAndSettle();
       await tester.tap(search);

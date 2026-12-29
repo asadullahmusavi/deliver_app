@@ -93,6 +93,10 @@ async function check() {
       const choosePlace = async (action, name) => {
         assert.equal(await button(en.review_confirm).count(), 0);
         await click(button(action));
+        if (action === en.set_pickup) {
+          await click(page.getByRole('textbox').first());
+          await page.keyboard.type('Qurum', { delay: 30 });
+        }
         const place = button(name).or(page.getByLabel(name, { exact: true }))
           .or(page.getByText(name, { exact: true })).first();
         await place.scrollIntoViewIfNeeded();

@@ -99,11 +99,18 @@ void main() {
     expect(find.text(loc.tr('rewards_available', params: {'n': '2'})),
         findsOneWidget);
     expect(api.posts, isEmpty);
+    await tester.tap(find.text(loc.tr('reward_ship', params: {'n': '2'})));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.tr('reward_completed')), findsOneWidget);
+    expect(find.text('TREENDS30'), findsNothing);
+    expect(api.posts, isEmpty);
+    await tester.tap(find.text(loc.tr('reward_ok')));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(loc.tr('referral_invite')));
     await tester.pumpAndSettle();
     expect(api.posts, [(ApiEndpoints.referrals, null)]);
     expect(find.text('REAL-CODE'), findsOneWidget);
-    expect(find.text(loc.tr('copy_referral_code')), findsOneWidget);
+    expect(find.text(loc.tr('reward_share')), findsOneWidget);
     expect(find.text(loc.tr('copy_referral_link')), findsNothing);
   });
 

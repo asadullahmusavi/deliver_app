@@ -22,6 +22,7 @@ import 'package:delivery_portal/features/shipments/domain/shipments_repository.d
 import 'package:delivery_portal/features/shipments/presentation/tracking_field.dart';
 import 'package:delivery_portal/shared/widgets/oman_route_map.dart';
 import 'package:delivery_portal/shared/widgets/portal_brand.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/pickup_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
@@ -167,9 +168,10 @@ void main() {
     OmanRouteMap map() => tester.widget(find.byType(OmanRouteMap));
     RouteEditor editor() => tester.widget(find.byType(RouteEditor));
     Future<void> paste(String coordinates) async {
-      await tester.tap(find.text(loc.tr('link')));
+      final hasPickup = map().hasPickup;
+      await tester.tap(find.text(loc.tr('location_link')));
       await tester.pumpAndSettle();
-      final dialog = find.byType(AlertDialog);
+      final dialog = find.byType(hasPickup ? AlertDialog : PickupPage);
       final input = find.descendant(of: dialog, matching: find.byType(TextField));
       await tester.enterText(input, 'https://maps.google.com/?q=$coordinates');
       await tester.pumpAndSettle();
@@ -355,6 +357,8 @@ void main() {
         of: find.byType(ReviewFooter), matching: find.byType(FilledButton));
     Future<void> nextStep(String label) async {
       expect(review, findsNothing);
+      await tester.ensureVisible(next);
+      await tester.pumpAndSettle();
       expect(
           find
               .descendant(of: next, matching: find.text(loc.tr(label)))
@@ -365,7 +369,9 @@ void main() {
     }
 
     await nextStep('set_pickup');
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(PickupPage), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Qurum');
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Al Qurum, Bawshar'));
     await tester.pumpAndSettle();
     expect(map().fromPoint, const LatLng(23.613, 58.484));
@@ -505,8 +511,10 @@ void main() {
     expect(find.text(_batchId), findsOneWidget);
     await press('close');
     expect(review, findsNothing);
-    expect(next.hitTestable(), findsOneWidget);
+    expect(find.text(loc.tr('change_btn')).hitTestable(), findsOneWidget);
     expect(map().hasDestination, isFalse);
+    await nextStep('set_pickup');
+    expect(find.byType(PickupPage), findsOneWidget);
   });
 
   testWidgets(
@@ -548,7 +556,9 @@ void main() {
       await press('review_confirm');
     }
 
-    await tap(footer);
+    await press('change_btn');
+    await tester.enterText(find.byType(TextField), 'Qurum');
+    await tester.pumpAndSettle();
     await tap(find.text('Al Qurum, Bawshar'));
     await tap(footer);
     await tap(find.text('Nizwa'));
@@ -571,7 +581,7 @@ void main() {
     expect(find.byKey(const ValueKey('checkout_destination')), findsNothing);
     await enter('checkout_destination_details', 'Unit 3');
     await tap(find.text(loc.tr('change_pin')).last);
-    await press('search');
+    await press('search_by_name');
     await tap(find.text('Salalah'));
     expect(find.text(loc.tr('review_confirm')), findsNothing);
     await chooseRate();

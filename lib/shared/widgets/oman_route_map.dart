@@ -534,7 +534,7 @@ class _OmanRouteMapState extends State<OmanRouteMap> {
                   widget.onSelectionModeChanged?.call('to');
                   widget.onSelectPin?.call('from');
                   setState(() {
-                    _isDrawingRoute = !widget.hasDestination;
+                    _isDrawingRoute = !widget.hasDestination && widget.onToChanged != null;
                     _rubberBandEnd = _isDrawingRoute ? latLng : null;
                   });
                 } else {

@@ -18,6 +18,7 @@ import '../../shipments/presentation/booking_history_screen.dart';
 import '../../shipments/presentation/tracking_field.dart';
 import '../data/booking_recovery.dart';
 import '../data/cash_checkout.dart';
+import '../data/pickup_book.dart';
 import '../domain/booking_estimate.dart';
 import '../domain/checkout_draft.dart';
 import '../domain/order_draft.dart';
@@ -26,6 +27,7 @@ import 'cash_checkout_screen.dart';
 import 'live_rates_panel.dart';
 import 'new_shipment_controller.dart';
 import 'order_review.dart';
+import 'pickup_page.dart';
 import 'place_picker.dart';
 import 'planner_layout.dart';
 import 'review_footer.dart';
@@ -60,6 +62,8 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   // recipient, payment and server-issued price, separate from the preview.
   var draft = DemoBasket();
   var pickupDraft = PickupDraft();
+  final rewardsKey = GlobalKey();
+  late final pickupBook = PickupBook(demo: widget.branches.demo);
   CashCheckout? pendingBooking;
   bool reviewing = false;
   bool recoveryPending = false;
@@ -85,6 +89,8 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   Future<void> _checkUnfinished() async {
     try {
       final account = await BookingRecovery.open(widget.client);
+      if (!mounted) return;
+      pickupBook.load(account.accountId);
       if (await account.pending() != null && mounted && !reviewing) {
         setState(() => recoveryPending = true);
       }
@@ -266,6 +272,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
 
   @override
   void dispose() {
+    pickupBook.dispose();
     branches.dispose();
     panel.dispose();
     super.dispose();
@@ -315,9 +322,25 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   void destination(LatLng value, [String? label]) =>
       setPoint(value, isPickup: false, name: label);
 
+  Future<void> openPickup([PickupMethod method = PickupMethod.search]) async {
+    final result = await Navigator.push<Place>(
+        context,
+        MaterialPageRoute(
+            builder: (_) => PickupPage(
+                loc: widget.loc,
+                book: pickupBook,
+                center: origin,
+                method: method)));
+    if (!mounted || result == null) return;
+    setPoint(result.point, isPickup: true, name: result.name);
+  }
+
   Future<void> pick(bool link) async {
     final isPickup = editingPickup;
-    final title = widget.loc.tr(isPickup ? 'set_pickup' : 'set_destination');
+    if (isPickup) {
+      return openPickup(link ? PickupMethod.link : PickupMethod.search);
+    }
+    final title = widget.loc.tr('set_destination');
     final result = await showDialog<Place>(
       context: context,
       builder: (_) => PlacePicker(widget.loc, link, title: title),
@@ -452,6 +475,8 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
         movingOrigin = false;
       }
     });
+    // Return to the first pickup row after the order is accepted.
+    if (checkout.batchId != null && panel.hasClients) panel.jumpTo(0);
     if (editPoint case final index?) {
       if (index >= 0 && index != draft.active) {
         resetRoute();
@@ -482,8 +507,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   }
 
   void choosePickup() {
-    edit(true);
-    pick(false);
+    openPickup();
   }
 
   Future<void> showRates(int index, {bool refresh = false}) async {
@@ -601,8 +625,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
       return;
     }
     if (needsPickup) {
-      edit(true);
-      await pick(false);
+      await openPickup();
       if (!mounted || needsPickup || basket.current != order) return;
     }
     // Only the demo can supply an example destination and carrier.
@@ -717,6 +740,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     final overview = !pending && !touring && point == null;
     final tracking = TrackingField(
         key: trackingKey, repository: widget.shipments, loc: widget.loc);
+    final rewards = RewardsCard(widget.loc, key: rewardsKey);
     final compact = MediaQuery.textScalerOf(context).scale(14) > 18;
     final homePanel = overview && !expanded && !compact;
     return PlannerLayout(
@@ -829,6 +853,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
               addKey: targets[ShippingStep.multiple],
               loc: widget.loc,
               pickup: pickupName,
+              openPickup: choosePickup,
               basket: basket,
               originSelected: editingPickup,
               destinationEnabled: hasPickup,
@@ -850,7 +875,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 edit(false);
               },
             ),
-            if (homePanel) plannerHeading(wide, touring),
+            if (homePanel) ...[rewards, plannerHeading(wide, touring)],
             if (inlineFooter) footer,
             if (hasPickup && point != null) ...[
               SizedBox(key: offers, height: 12),
@@ -933,8 +958,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 children: [
                   const Divider(height: 28),
                   if (!homePanel) tracking,
-                  RewardsCard(widget.loc,
-                      key: const ValueKey('planner-rewards')),
+                  if (!homePanel) rewards,
                   OutlinedButton.icon(
                     key: const ValueKey('planner-merchant'),
                     icon: const Icon(Icons.storefront_outlined),

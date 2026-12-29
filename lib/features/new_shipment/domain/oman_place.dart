@@ -136,6 +136,7 @@ class _Area {
 final _areas = [
   _Area('Al Qurum, Bawshar', 'القرم، بوشر', 23.613, 58.484, ['Qurm']),
   _Area('Bawshar', 'بوشر', 23.556, 58.405, ['Bousher', 'Bosher']),
+  _Area('Al Amerat', 'العامرات', 23.515, 58.498, ['Al Amrat']),
   _Area('Al Khuwair', 'الخوير', 23.588, 58.383, ['Al Khwair']),
   _Area('Ruwi', 'روي', 23.597, 58.55),
   _Area('Sohar', 'صحار', 24.347, 56.708, ['Suhar']),
