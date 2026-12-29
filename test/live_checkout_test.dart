@@ -411,6 +411,68 @@ void main() {
     expect(find.byType(Dialog), findsNothing);
   });
 
+  testWidgets(
+      'Wide review shows live points, reprices the donation once and keeps the footer pinned',
+      (tester) async {
+    tester.view.physicalSize = const Size(1918, 830);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final client = _Client()
+      ..shipping = ['1.500']
+      ..total = '2.000'
+      ..credit = '5.000';
+    final model = CashCheckout.forStops(client,
+        from: const LatLng(23.55, 58.41),
+        pickup: 'Home — Bawshar',
+        stops: [
+          CheckoutStop(
+              rate: CarrierQuote.fromJson({
+                'carrier': 'Genakom',
+                'carrier_id': 14,
+                'service': 'standard',
+                'branch_id': 5,
+                'price_omr': '2.000',
+                'pickup_fee_omr': '0.500',
+                'eta_hours': 24,
+                'points_per_shipment': 10,
+                'donation_omr': '0.100'
+              }),
+              branch: 'Al Maabilah Branch',
+              branchDistanceKm: 0.9,
+              count: 1,
+              to: const LatLng(23.61, 58.20),
+              address: 'Warehouse — South Maabilah')
+        ]);
+    final loc = await _openReview(tester, model);
+    await tester.pumpAndSettle();
+    expect(find.text('+10 points after delivery'), findsOneWidget);
+    expect(find.textContaining('0.9 km from recipient'), findsOneWidget);
+    expect(find.text('2.000 OMR'), findsOneWidget);
+    expect(model.useCredit, isTrue);
+    final submit = find.widgetWithText(FilledButton, loc.tr('checkout_submit'));
+    final bounds = tester.getRect(submit);
+    final back = tester
+        .getRect(find.widgetWithText(OutlinedButton, loc.tr('back_edit')));
+    expect(back.left, 14);
+    expect(bounds.left, closeTo(back.right + 8, 0.01));
+    expect(bounds.right, 1904);
+    expect(bounds.height, 48);
+    expect(tester.getSize(find.byKey(const ValueKey('detail_recipient'))).width,
+        greaterThan(880));
+    for (final tag in ['Visa', 'Mastercard', 'Apple Pay', loc.tr('pay_bank')]) {
+      expect(find.text(tag), findsOneWidget);
+    }
+    client
+      ..donation = '0.100'
+      ..total = '2.100';
+    await _tap(tester, find.text(loc.tr('donation')));
+    expect(client.calls, List.filled(2, ApiEndpoints.checkoutQuotes));
+    expect(client.bodies.last['donation'], isTrue);
+    expect(find.text('2.100 OMR'), findsOneWidget);
+    expect(tester.getRect(submit), bounds);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Review refreshes merchant funds without submitting a booking',
       (tester) async {
     final client = _Client();
@@ -594,17 +656,13 @@ void main() {
     expect(client.bodies.single['donation'], isFalse);
     expect(client.bodies.single['orders'][0]['cod'], isFalse);
     expect(find.text(loc.tr('edit_delivery')).hitTestable(), findsOneWidget);
-    final edit = find.widgetWithText(ListTile, loc.tr('edit_delivery'));
     for (final label in [
-      'pickup_address',
-      'checkout_destination',
+      'review_address',
       'cod',
-      'checkout_donation'
+      'checkout_donation',
+      'review_fee'
     ]) {
-      expect(
-          find.descendant(
-              of: edit, matching: find.textContaining(loc.tr(label))),
-          findsOneWidget);
+      expect(find.textContaining(loc.tr(label)), findsWidgets);
     }
     await _enter(tester, 'detail_recipient', 'سالم');
     await _tap(tester, find.text(loc.tr('edit_delivery')));
@@ -750,7 +808,7 @@ void main() {
       expect(find.byKey(const ValueKey('detail_recipient')), findsOneWidget);
       expect(find.byKey(const ValueKey('checkout_sender')), findsNothing);
       expect(find.byKey(const ValueKey('checkout_sender_phone')), findsNothing);
-      expect(find.text(loc.tr('checkout_account')), findsOneWidget);
+      expect(find.byTooltip(loc.tr('checkout_account')), findsOneWidget);
       await _enter(tester, 'detail_recipient', 'Recipient');
       await _enter(tester, 'checkout_recipient_phone', '90000001');
       await _enter(tester, 'detail_contents', 'Books');

@@ -177,7 +177,8 @@ void main() {
       expect(find.byType(DemoPayment), findsOneWidget);
       expect(find.byType(Dialog), findsNothing);
       expect(find.text(loc.tr('simulation')), findsOneWidget);
-      expect(find.text("${loc.tr('finish_demo')} · 2.200 OMR"), findsOneWidget);
+      expect(find.text(loc.tr('finish_demo')), findsOneWidget);
+      expect(find.text('2.200 OMR'), findsOneWidget);
       final fields = find.byType(TextFormField);
       expect(fields, findsNWidgets(3));
       await tester.enterText(fields.at(0), 'Saeed');
@@ -188,7 +189,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(donation);
       await tester.pumpAndSettle();
-      await tester.tap(find.text("${loc.tr('finish_demo')} · 2.300 OMR"));
+      expect(find.text('2.300 OMR'), findsOneWidget);
+      await tester.tap(find.text(loc.tr('finish_demo')));
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsNothing);
       expect(find.byType(OrderReview), findsNothing);

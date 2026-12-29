@@ -598,6 +598,9 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
         rate: quote,
         branch: model.branch,
         branchConfirmed: _branch != null,
+        branchDistanceKm: _branch?.point == null
+            ? null
+            : _distance(_branch!, widget.to) / 1000,
         count: model.orders,
         to: widget.to,
         address: widget.address);

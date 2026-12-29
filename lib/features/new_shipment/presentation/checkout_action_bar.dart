@@ -16,12 +16,13 @@ class CheckoutActionBar extends StatefulWidget {
     required this.busy,
     required this.onExpireRefresh,
     required this.action,
+    this.warnOnly = false,
     super.key,
   });
 
   final AppLocaleController loc;
   final CheckoutPrice? price;
-  final bool submitted, busy;
+  final bool submitted, busy, warnOnly;
   final VoidCallback onExpireRefresh;
   final Widget action;
 
@@ -132,7 +133,7 @@ class _CheckoutActionBarState extends State<CheckoutActionBar>
         : widget.action;
     final compact = box.maxHeight < 300;
     Widget controls = action;
-    if (seconds != null) {
+    if (seconds != null && (!widget.warnOnly || seconds <= 60)) {
       final status = seconds == 0 || compact
           ? _status(seconds)
           : Wrap(
@@ -165,7 +166,7 @@ class _CheckoutActionBarState extends State<CheckoutActionBar>
         primary: false,
         reverse: true,
         padding:
-            EdgeInsets.symmetric(horizontal: 18, vertical: compact ? 4 : 12),
+            EdgeInsets.symmetric(horizontal: 14, vertical: compact ? 4 : 10),
         child: controls,
       ),
     );
@@ -179,12 +180,13 @@ class _CheckoutActionBarState extends State<CheckoutActionBar>
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Material(
         color: Colors.white,
+        shape: const Border(top: BorderSide(color: Color(0xffe6e8ee))),
         child: SafeArea(
           top: false,
           child: Center(
             heightFactor: 1,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 580),
+              constraints: const BoxConstraints(minWidth: double.infinity),
               child: LayoutBuilder(builder: _controls),
             ),
           ),

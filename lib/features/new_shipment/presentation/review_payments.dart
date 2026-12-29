@@ -1,5 +1,6 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import 'review_style.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
@@ -144,8 +145,8 @@ class ReviewPayments extends StatefulWidget {
 }
 
 class _ReviewPaymentsState extends State<ReviewPayments> {
-  bool online = false;
-  bool previewCredit = true;
+  late bool online = widget.preview;
+  bool previewCredit = false;
 
   Future<void> _chooseCredit() async {
     if (widget.preview) {
@@ -174,7 +175,7 @@ class _ReviewPaymentsState extends State<ReviewPayments> {
             child: Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Material(
-                    color: selected ? const Color(0xfff2f7ff) : Colors.white,
+                    color: Colors.white,
                     shape: RoundedRectangleBorder(
                         side: BorderSide(
                             color:
@@ -183,8 +184,17 @@ class _ReviewPaymentsState extends State<ReviewPayments> {
                     child: InkWell(
                         onTap: action,
                         borderRadius: BorderRadius.circular(16),
-                        child: Padding(
-                            padding: const EdgeInsets.all(12),
+                        child: Ink(
+                            decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(16),
+                                gradient: selected
+                                    ? const LinearGradient(colors: [
+                                        Color(0xfff2f7ff),
+                                        Colors.white
+                                      ])
+                                    : null),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 9),
                             child: Row(children: [
                               Container(
                                   padding: const EdgeInsets.all(9),
@@ -220,7 +230,7 @@ class _ReviewPaymentsState extends State<ReviewPayments> {
                                       for (final tag in tags)
                                         Container(
                                             padding: const EdgeInsets.symmetric(
-                                                horizontal: 6, vertical: 2),
+                                                horizontal: 3, vertical: 2),
                                             decoration: BoxDecoration(
                                                 color: PortalStyle.mist,
                                                 borderRadius:
@@ -229,7 +239,32 @@ class _ReviewPaymentsState extends State<ReviewPayments> {
                                                 style: const TextStyle(
                                                     fontSize: 10,
                                                     fontWeight:
-                                                        FontWeight.w700)))
+                                                        FontWeight.w700))),
+                                      if (title == 'credit' &&
+                                          !widget.preview &&
+                                          widget.credit == null)
+                                        InkWell(
+                                            onTap: () => showMerchantSignup(
+                                                context, widget.loc),
+                                            child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 5,
+                                                        vertical: 2),
+                                                decoration: BoxDecoration(
+                                                    color:
+                                                        const Color(0xfffff6e5),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                            6)),
+                                                child: Text(
+                                                    tr('merchant_title'),
+                                                    style: const TextStyle(
+                                                        fontSize: 11,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                        color:
+                                                            Color(0xff955e10)))))
                                     ])
                                   ])),
                               Icon(
@@ -243,12 +278,15 @@ class _ReviewPaymentsState extends State<ReviewPayments> {
                             ]))))));
     return Card(
         child: Padding(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(14),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(tr('pay_method'),
-                      style: const TextStyle(fontWeight: FontWeight.w800)),
+                  Row(children: [
+                    const Icon(Icons.credit_card_outlined, size: 15),
+                    const SizedBox(width: 6),
+                    Expanded(child: Text(tr('pay_method'), style: reviewTitle))
+                  ]),
                   method(
                       Icons.credit_card_outlined,
                       'pay_online',
@@ -289,14 +327,6 @@ class _ReviewPaymentsState extends State<ReviewPayments> {
                           ? previewCredit && !online
                           : widget.selectedCredit,
                       action: _chooseCredit),
-                  if (!widget.preview && widget.credit == null)
-                    Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: TextButton(
-                            onPressed: () => showMerchantSignup(
-                                context, widget.loc,
-                                previewOnly: widget.preview),
-                            child: Text(tr('merchant_title'))))
                 ])));
   }
 }

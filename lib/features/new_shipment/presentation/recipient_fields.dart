@@ -91,7 +91,7 @@ class CheckoutContactField extends StatelessWidget {
   Widget build(BuildContext context) {
     final tr = loc.tr;
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(top: 7),
       child: TextFormField(
         key: ValueKey(index == 0 ? label : '$label-$index'),
         initialValue: value,
@@ -100,8 +100,16 @@ class CheckoutContactField extends StatelessWidget {
         textDirection: phone ? TextDirection.ltr : null,
         textInputAction: last ? TextInputAction.done : TextInputAction.next,
         decoration: InputDecoration(
-          labelText: tr(label),
-          prefixText: phone ? '+968 ' : null,
+          hintText: phone
+              ? '9xxxxxxx'
+              : tr(switch (label) {
+                  'detail_recipient' => 'review_name',
+                  'detail_contents' => 'review_description',
+                  _ => label
+                }),
+          prefixIcon: phone ? const PhonePrefix() : null,
+          prefixIconConstraints:
+              const BoxConstraints(minWidth: 48, minHeight: 40),
         ),
         inputFormatters: [
           if (phone)
@@ -120,4 +128,21 @@ class CheckoutContactField extends StatelessWidget {
       ),
     );
   }
+}
+
+class PhonePrefix extends StatelessWidget {
+  const PhonePrefix({super.key});
+  @override
+  Widget build(BuildContext context) => Container(
+      width: 48,
+      height: 40,
+      margin: const EdgeInsetsDirectional.only(end: 8),
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(
+          color: Color(0xfff0f3f8),
+          borderRadius:
+              BorderRadiusDirectional.horizontal(start: Radius.circular(10))),
+      child: const Text('+968',
+          textDirection: TextDirection.ltr,
+          style: TextStyle(color: Color(0xff697184), fontSize: 13)));
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'review_style.dart';
 
 import '../../../core/error/app_exception.dart';
 import '../../../core/localization/app_locale_controller.dart';
@@ -358,6 +359,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     return [
       SwitchListTile(
           key: ValueKey(_key('cod-toggle', i)),
+          dense: true,
           contentPadding: const EdgeInsets.symmetric(horizontal: 8),
           tileColor: PortalStyle.mist,
           shape:
@@ -410,21 +412,20 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     ];
   }
 
-  Widget _donation(String amount) => Card(
-      color: const Color(0xfffff9f0),
-      child: SwitchListTile(
-          value: _donate,
-          secondary: const Icon(Icons.favorite_border, color: PortalStyle.gold),
-          title: Text(amount == '0.100'
-              ? tr('donation')
-              : "${tr('checkout_donation')} · $amount OMR"),
-          subtitle: Text(tr('checkout_donation_hint')),
-          onChanged: _busy || checkout.submitted
-              ? null
-              : (enabled) {
-                  _pickup.donationOmr = enabled ? amount : null;
-                  _refreshPrice();
-                }));
+  Widget _donation(String amount) => ReviewDonation(
+      widget.loc,
+      _donate,
+      _busy || checkout.submitted
+          ? null
+          : (enabled) {
+              _pickup.donationOmr = enabled ? amount : null;
+              _refreshPrice();
+            },
+      amount: amount);
+
+  String _shippingTotal(CheckoutPrice price) =>
+      reviewAmount(checkout.stops.indexed.fold<int>(
+          0, (sum, entry) => sum + stopBaisa(price, entry.$1, entry.$2.count)));
 
   // A donation is a deliberate addition, not a change to the courier price.
   bool _rateChanged(CheckoutPrice price) {
@@ -456,7 +457,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   }
 
   Widget _summary(CheckoutPrice price) => Card(
-        margin: const EdgeInsets.symmetric(vertical: 12),
+        margin: const EdgeInsets.only(bottom: 10),
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -469,8 +470,10 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                   ..._charges(i, price),
                 ],
               ],
-              const Divider(),
-              _line(tr('pickup_fee'), '${price.pickupFee} OMR'),
+              ReviewLine(
+                  "${tr('shipping')} (${shipmentCount(widget.loc, checkout.count)})",
+                  '${_shippingTotal(price)} OMR'),
+              ReviewLine(tr('review_fee'), '${price.pickupFee} OMR'),
               if (price.donation case final donation?)
                 _line(tr('checkout_donation'), '$donation OMR'),
               const Divider(),
@@ -487,7 +490,17 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                         style: const TextStyle(color: Color(0xFF764300))),
                   ),
                 ),
-              _line(tr('total'), '${price.total} OMR'),
+              ReviewLine(tr('total'), '${price.total} OMR', total: true),
+              if (checkout.batchId == null)
+                Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                        tr(!price.amountSupported
+                            ? 'checkout_precision'
+                            : checkout.useCredit
+                                ? 'credit_terms'
+                                : 'checkout_terms'),
+                        style: reviewNote)),
               if (_needsConfirmation(price))
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
@@ -505,32 +518,28 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
       );
 
   Widget _editOptions() {
-    final options = [
-      tr('pickup_address'),
-      tr('checkout_destination'),
-      if (checkout.stops.any((s) => s.rate.codEnabled)) tr('cod'),
-      if (checkout.donationOmr != null) tr('checkout_donation'),
-    ];
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.edit_outlined),
-      title: Text(tr('edit_delivery')),
-      subtitle: Text(options.join(' · ')),
-      trailing: const Icon(Icons.chevron_right),
-      enabled: !_busy,
-      onTap: () => setState(() {
-        checkout.edit();
-        _editor = _DeliveryEditor.options;
-        _error = null;
-      }),
+    return TextButton.icon(
+      style: TextButton.styleFrom(
+          minimumSize: const Size(32, 26),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          padding: const EdgeInsets.symmetric(horizontal: 5)),
+      icon: const Icon(Icons.edit_outlined, size: 14),
+      label: Text(tr('edit_delivery'), style: const TextStyle(fontSize: 12)),
+      onPressed: _busy
+          ? null
+          : () => setState(() {
+                checkout.edit();
+                _editor = _DeliveryEditor.options;
+                _error = null;
+              }),
     );
   }
 
   List<Widget> _charges(int i, CheckoutPrice price) {
     final stop = checkout.stops[i];
     return [
-      if (price.stops[i].hours case final hours?)
-        _line(tr('checkout_eta'), '$hours ${tr('hours')}'),
+      if (checkout.batchId != null && price.stops[i].hours != null)
+        _line(tr('checkout_eta'), '${price.stops[i].hours} ${tr('hours')}'),
       if (!checkout.submitted && _changedStop(price, i))
         Semantics(
           liveRegion: true,
@@ -541,7 +550,8 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
               }),
               style: const TextStyle(color: Color(0xFF764300))),
         ),
-      _line(tr('shipping'), '${stop.count} × ${price.stops[i].shipping} OMR'),
+      if (checkout.batchId != null || stop.count > 1)
+        _line(tr('shipping'), '${stop.count} × ${price.stops[i].shipping} OMR'),
       if (price.stops[i].goods case final goods?) ...[
         _line(tr('checkout_goods'), '${stop.count} × $goods OMR'),
         Text(tr('checkout_goods_help')),
@@ -557,6 +567,91 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: children)));
 
+  Widget _service(int index, CheckoutPrice? price, bool editing) {
+    final stop = checkout.stops[index];
+    final branch = stop.branch;
+    final hours = price?.stops[index].hours ?? stop.rate.hours;
+    final distance = stop.branchDistanceKm;
+    final title = [
+      stop.rate.carrier,
+      if (branch != null) branch,
+      if (stop.rate.service == 'vip') tr('quote_vip')
+    ].join(' · ');
+    final detail = [
+      if (distance != null)
+        widget.loc
+            .tr('branch_distance', params: {'n': distance.toStringAsFixed(1)}),
+      tr('checkout_eta')
+    ].join(' · ');
+    final change =
+        widget.onChangeBranch == null || checkout.submitted || editing || _busy
+            ? null
+            : () => widget.onChangeBranch!(index);
+    return Padding(
+        padding: const EdgeInsets.only(top: 7),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Wrap(spacing: 8, runSpacing: 3, children: [
+            Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                color: const Color(0xffedfcfc),
+                child: Text(
+                    tr(branch == null ? 'home_delivery' : 'branch_pickup'),
+                    style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xff116171),
+                        fontWeight: FontWeight.bold))),
+            Text(title, style: const TextStyle(fontSize: 13, color: reviewInk)),
+          ]),
+          Wrap(spacing: 4, children: [
+            Text('$detail ·', style: reviewNote),
+            Text("$hours ${tr('hours')}", style: reviewNote)
+          ]),
+          if (change != null)
+            Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(children: [
+                  Expanded(
+                      child: InkWell(
+                          onTap: change,
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                              constraints: const BoxConstraints(minHeight: 41),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                              decoration: BoxDecoration(
+                                  border: Border.all(color: reviewBorder),
+                                  borderRadius: BorderRadius.circular(10)),
+                              child: Row(children: [
+                                Expanded(
+                                    child: Text(
+                                        [
+                                          if (branch != null &&
+                                              !branch
+                                                  .contains(stop.rate.carrier))
+                                            '${stop.rate.carrier} ·',
+                                          branch ?? tr('home_delivery'),
+                                          if (distance != null)
+                                            "(${distance.toStringAsFixed(1)} ${tr('km')})",
+                                          if (price != null)
+                                            '— ${reviewAmount(stopBaisa(price, index, stop.count))}'
+                                        ].join(' '),
+                                        style: const TextStyle(fontSize: 13))),
+                                const Icon(Icons.unfold_more, size: 16)
+                              ])))),
+                  const SizedBox(width: 6),
+                  TextButton.icon(
+                      onPressed: change,
+                      style: TextButton.styleFrom(
+                          foregroundColor: reviewInk,
+                          padding: const EdgeInsets.symmetric(horizontal: 7),
+                          minimumSize: const Size(58, 38)),
+                      icon: const Icon(Icons.edit_outlined, size: 14),
+                      label: Text(tr('review_edit'),
+                          style: const TextStyle(fontSize: 13))),
+                ]))
+        ]));
+  }
+
   Widget _reviewForm(CheckoutPrice? price) {
     final editable = !checkout.submitted && (!_busy || price == null);
     final editing = _editor == _DeliveryEditor.options;
@@ -571,8 +666,8 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             if (editing || _editor == _DeliveryEditor.directions)
               _location()
             else ...[
-              PickupSummary(widget.loc, checkout, _pickupAddress),
-              if (!checkout.submitted) _editOptions(),
+              PickupSummary(widget.loc, checkout, _pickupAddress,
+                  edit: checkout.submitted ? null : _editOptions()),
             ],
             if (_needsContact)
               Form(
@@ -596,29 +691,19 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                           enabled: editable,
                           phone: true,
                         ),
-                      ]))
-            else
-              Text(tr('checkout_account'),
-                  style: const TextStyle(color: PortalStyle.muted)),
+                      ])),
           ]),
           for (final (i, stop) in checkout.stops.indexed)
             _panel([
               if (editing)
                 _location(i)
               else
-                Row(children: [
-                  CircleAvatar(
-                      radius: 13,
-                      backgroundColor: PortalStyle.blue,
-                      foregroundColor: Colors.white,
-                      child: Text('${i + 1}',
-                          style: const TextStyle(fontSize: 13))),
-                  const SizedBox(width: 8),
-                  Expanded(
-                      child: Text(_destination(i),
-                          style: const TextStyle(fontWeight: FontWeight.bold))),
-                ]),
-              const SizedBox(height: 8),
+                ReviewDestination(
+                    i + 1,
+                    _destination(i),
+                    price == null
+                        ? null
+                        : reviewAmount(stopBaisa(price, i, stop.count))),
               Form(
                   key: _contacts[i + 1],
                   child: Semantics(
@@ -634,19 +719,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                       ))),
               const SizedBox(height: 10),
               if (!checkout.submitted) ..._collection(i),
-              _stopHeader(i),
-              if (widget.onChangeBranch != null &&
-                  !checkout.submitted &&
-                  !editing)
-                Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton.icon(
-                        onPressed:
-                            _busy ? null : () => widget.onChangeBranch!(i),
-                        icon: const Icon(Icons.storefront_outlined),
-                        label: Text(stop.branch == null
-                            ? tr('branch_pickup')
-                            : tr('change_btn')))),
+              _service(i, price, editing),
               if (price != null) ..._charges(i, price),
             ]),
           if (editing) ...[
@@ -676,8 +749,11 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
         if (price != null) ...[
           CompanySplit(widget.loc, checkout.stops, price),
           _summary(price),
-          if (!checkout.submitted && checkout.donationOmr != null)
-            _donation(checkout.donationOmr!),
+          if (!checkout.submitted)
+            if (checkout.donationOmr case final amount?)
+              _donation(amount)
+            else
+              ReviewDonation(widget.loc, false, null, unavailable: true),
           if (!checkout.submitted)
             AbsorbPointer(
                 absorbing: _busy,
@@ -688,11 +764,6 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                     selectedCredit: checkout.useCredit,
                     onCredit: (value) =>
                         setState(() => checkout.selectCredit(value)))),
-          Text(tr(!price.amountSupported
-              ? 'checkout_precision'
-              : checkout.useCredit
-                  ? 'credit_terms'
-                  : 'checkout_terms')),
         ],
       ];
 
@@ -747,7 +818,8 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
         : checkout.submitted
             ? 'retry'
             : 'checkout_submit';
-    return FilledButton(
+    return ReviewButton(
+      tr(label),
       onPressed: _busy ||
               _unsupportedCod ||
               price?.amountSupported == false ||
@@ -759,20 +831,6 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                   _confirmedQuote != price.id)
           ? null
           : () => _run(price == null ? _quote : _book),
-      style: FilledButton.styleFrom(
-        backgroundColor: PortalStyle.blue,
-        minimumSize: const Size(double.infinity, 54),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
-      ),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Text(tr(label),
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-        if (price != null && checkout.useCredit)
-          Text(tr('credit'),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 12)),
-      ]),
     );
   }
 
@@ -784,70 +842,64 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     final compact = insets.bottom > 0 &&
         MediaQuery.sizeOf(context).height - insets.bottom < 200;
     return PopScope(
-      canPop: !_busy || price == null,
-      child: Scaffold(
-        appBar: compact ? null : AppBar(title: Text(tr('review'))),
-        backgroundColor: PortalStyle.mist,
-        bottomNavigationBar: action == null
-            ? null
-            : CheckoutActionBar(
-                loc: widget.loc,
-                price: price,
-                submitted: checkout.submitted,
-                busy: _busy,
-                onExpireRefresh: _refreshPrice,
-                action: checkout.submitted
-                    ? action
-                    : Row(children: [
-                        Flexible(
-                            flex: 2,
-                            child: OutlinedButton(
-                                onPressed: _busy
-                                    ? null
-                                    : () => Navigator.maybePop(context),
-                                child: Text(tr('back_edit'),
-                                    textAlign: TextAlign.center))),
-                        const SizedBox(width: 8),
-                        Expanded(flex: 3, child: action)
-                      ])),
-        body: SafeArea(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 580),
-              child: SingleChildScrollView(
-                key: ValueKey(checkout.batchId),
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (checkout.batchId case final batch?) ...[
-                      _summary(price!),
-                      ..._receipt(batch),
-                    ] else
-                      ..._checkoutContent(price),
-                    if (_busy && price != null) const LinearProgressIndicator(),
-                    if (_error case final error?)
-                      Semantics(
-                        key: _errorKey,
-                        liveRegion: true,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Text(
-                            tr(error),
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.error,
+        canPop: !_busy || price == null,
+        child: Theme(
+          data: reviewTheme(context),
+          child: Scaffold(
+            appBar: compact ? null : reviewBar(widget.loc),
+            backgroundColor: const Color(0xfff5f6fb),
+            bottomNavigationBar: action == null
+                ? null
+                : CheckoutActionBar(
+                    loc: widget.loc,
+                    price: price,
+                    submitted: checkout.submitted,
+                    busy: _busy,
+                    onExpireRefresh: _refreshPrice,
+                    warnOnly: true,
+                    action: checkout.submitted
+                        ? action
+                        : ReviewActions(widget.loc,
+                            action: action, busy: _busy)),
+            body: SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minWidth: double.infinity),
+                  child: SingleChildScrollView(
+                    key: ValueKey(checkout.batchId),
+                    padding: reviewInset,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (checkout.batchId case final batch?) ...[
+                          _summary(price!),
+                          ..._receipt(batch),
+                        ] else
+                          ..._checkoutContent(price),
+                        if (_busy && price != null)
+                          const LinearProgressIndicator(),
+                        if (_error case final error?)
+                          Semantics(
+                            key: _errorKey,
+                            liveRegion: true,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: Text(
+                                tr(error),
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-      ),
-    );
+        ));
   }
 }

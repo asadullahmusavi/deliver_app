@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
-import '../../../core/theme/portal_style.dart';
-import '../../../shared/widgets/preview_badge.dart';
+import 'review_breakdown.dart';
+import 'review_style.dart';
+import 'recipient_fields.dart';
 import 'review_payments.dart';
 import '../domain/checkout_input.dart';
 import '../domain/order_draft.dart';
@@ -28,141 +29,115 @@ class _OrderReviewState extends State<OrderReview> {
     if (form.currentState!.validate()) Navigator.pop(context, true);
   }
 
-  Widget line(String label, int amount) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(children: [
-          Expanded(child: Text(label)),
-          Text(DemoBasket.amount(amount),
-              style: const TextStyle(fontWeight: FontWeight.bold)),
-        ]),
-      );
-
   @override
   Widget build(BuildContext context) {
     final tr = widget.loc.tr;
     final basket = widget.basket;
-    final addresses =
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(
-          padding: const EdgeInsets.fromLTRB(10, 0, 10, 8),
-          child: Text(tr('simulation'),
-              style: const TextStyle(fontSize: 13, color: PortalStyle.muted))),
-      Card(
-          child: ListTile(
-        leading: const Icon(Icons.home_outlined),
-        title: Text(widget.origin),
-        subtitle: Text(
-            '${tr('orders')}: ${basket.orders.length} · ${tr('each_shipment_bonus')}'),
-      )),
-      for (final (i, order) in basket.orders.indexed) ...[
-        _Recipient(order, widget.loc, () => setState(() {}), i + 1),
-        // Keep sample services inside the explicitly labelled preview.
-        if (widget.chooseSampleCarrier)
-          CarrierPanel(
-            widget.loc,
-            order,
-            (branch) => setState(() {
-              order.pickup = branch;
-              if (!branch && order.carrier == 'Genakom VIP') {
-                order.carrier = 'Daleeli';
-              }
-            }),
-            (name) => setState(() => order.carrier = name),
-            preview: true,
-          ),
-      ],
-    ]);
-    final summary =
-        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Card(
-          child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(tr('split'), style: Theme.of(context).textTheme.titleMedium),
-          for (final entry in basket.byCarrier.entries)
-            line(entry.key, entry.value),
-          const Divider(),
-          line(tr('shipping'), basket.shipping),
-          line(tr('pickup_fee'), DemoBasket.pickupFee),
-          if (basket.donation) line(tr('donation'), 100),
-          const Divider(),
-          Container(
-            margin: const EdgeInsets.only(bottom: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-                gradient: PortalStyle.navy,
-                borderRadius: BorderRadius.circular(14)),
-            child: DefaultTextStyle.merge(
-                style: const TextStyle(color: Colors.white, fontSize: 16),
-                child: line(tr('total'), basket.total)),
-          ),
-        ]),
-      )),
-      Card(
-          color: const Color(0xFFFFF9EF),
-          child: SwitchListTile(
-            title: Text(tr('donation')),
-            secondary: const Icon(Icons.favorite_border),
-            value: basket.donation,
-            onChanged: (v) => setState(() => basket.donation = v),
-          )),
-      DemoPayment(widget.loc),
-    ]);
-    // Keep one form and one scroll position for the whole order, even when
-    // the summary fits alongside the recipient details in a desktop window.
-    final wide = MediaQuery.sizeOf(context).width >= 920;
-    return Scaffold(
-      backgroundColor: PortalStyle.mist,
-      appBar: AppBar(title: Text(tr('review')), actions: [
-        Padding(
-            padding: const EdgeInsets.all(12), child: PreviewBadge(widget.loc)),
-      ]),
-      body: SafeArea(
-          child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 1120),
-          child: Form(
-              key: form,
-              child: SingleChildScrollView(
-                padding: EdgeInsets.all(wide ? 24 : 10),
-                child: wide
-                    ? Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                            Expanded(flex: 6, child: addresses),
-                            const SizedBox(width: 16),
-                            Expanded(flex: 5, child: summary),
-                          ])
-                    : Column(children: [addresses, summary]),
-              )),
-        ),
-      )),
-      bottomNavigationBar: Material(
-          color: Colors.white,
-          child: SafeArea(
-            child: Center(
-                heightFactor: 1,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1080),
-                  child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Row(children: [
-                        TextButton(
-                            onPressed: () => Navigator.pop(context),
-                            child: Text(tr('back_edit'))),
-                        if (wide) const Spacer(),
-                        const SizedBox(width: 8),
-                        Expanded(
-                            child: FilledButton(
-                                onPressed: complete,
-                                child: Text(
-                                    "${tr('finish_demo')} · ${DemoBasket.amount(basket.total)}",
-                                    textAlign: TextAlign.center))),
-                      ])),
-                )),
-          )),
-    );
+    final count = basket.orders.length;
+    return Theme(
+        data: reviewTheme(context),
+        child: Scaffold(
+          appBar: reviewBar(widget.loc, preview: true),
+          body: SafeArea(
+              child: Form(
+                  key: form,
+                  child: SingleChildScrollView(
+                      padding: reviewInset,
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Card(
+                                child: Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: PickupRows(widget.loc, widget.origin,
+                                        count, count * 10))),
+                            for (final (i, order) in basket.orders.indexed) ...[
+                              _Recipient(order, widget.loc,
+                                  () => setState(() {}), i + 1),
+                              // Keep sample services inside the explicitly labelled preview.
+                              if (widget.chooseSampleCarrier)
+                                CarrierPanel(
+                                  widget.loc,
+                                  order,
+                                  (branch) => setState(() {
+                                    order.pickup = branch;
+                                    if (!branch &&
+                                        order.carrier == 'Genakom VIP') {
+                                      order.carrier = 'Daleeli';
+                                    }
+                                  }),
+                                  (name) =>
+                                      setState(() => order.carrier = name),
+                                  preview: true,
+                                ),
+                            ],
+                            Card(
+                                child: Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(tr('split'), style: reviewTitle),
+                                          for (final entry
+                                              in basket.byCarrier.entries)
+                                            ReviewCompany(
+                                                entry.key,
+                                                shipmentCount(
+                                                    widget.loc,
+                                                    basket.orders
+                                                        .where((o) =>
+                                                            o.carrier ==
+                                                            entry.key)
+                                                        .length),
+                                                reviewAmount(entry.value))
+                                        ]))),
+                            Card(
+                                child: Padding(
+                                    padding: const EdgeInsets.all(14),
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          ReviewLine(
+                                              "${tr('shipping')} (${shipmentCount(widget.loc, count)})",
+                                              DemoBasket.amount(
+                                                  basket.shipping)),
+                                          ReviewLine(
+                                              tr('review_fee'),
+                                              DemoBasket.amount(
+                                                  DemoBasket.pickupFee)),
+                                          if (basket.donation)
+                                            ReviewLine(tr('donation'),
+                                                DemoBasket.amount(100)),
+                                          const Divider(
+                                              height: 16, color: reviewBorder),
+                                          ReviewLine(tr('total'),
+                                              DemoBasket.amount(basket.total),
+                                              total: true),
+                                          const SizedBox(height: 5),
+                                          Text(tr('simulation'),
+                                              style: reviewNote)
+                                        ]))),
+                            ReviewDonation(widget.loc, basket.donation,
+                                (v) => setState(() => basket.donation = v)),
+                            DemoPayment(widget.loc),
+                          ])))),
+          bottomNavigationBar: Padding(
+              padding: EdgeInsets.only(
+                  bottom: MediaQuery.viewInsetsOf(context).bottom),
+              child: Material(
+                  color: Colors.white,
+                  shape: const Border(top: BorderSide(color: reviewBorder)),
+                  child: SafeArea(
+                      top: false,
+                      child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 10),
+                          child: ReviewActions(widget.loc,
+                              action: ReviewButton(tr('finish_demo'),
+                                  onPressed: complete)))))),
+        ));
   }
 }
 
@@ -180,49 +155,54 @@ class _Recipient extends StatelessWidget {
         value == null || value.trim().isEmpty ? tr('required') : null;
     return Card(
         child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          CircleAvatar(
-              radius: 16,
-              backgroundColor: PortalStyle.blue,
-              child: Text('$number',
-                  style: const TextStyle(color: Colors.white, fontSize: 14))),
-          const SizedBox(width: 10),
-          Expanded(
-              child: Text(order.address,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w800, fontSize: 16))),
-        ]),
-        const SizedBox(height: 12),
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        ReviewDestination(number, order.address, reviewAmount(order.baisa)),
+        const SizedBox(height: 7),
+        LayoutBuilder(builder: (context, box) {
+          final name = TextFormField(
+              initialValue: order.recipient,
+              decoration: InputDecoration(hintText: tr('review_name')),
+              validator: requiredText,
+              onChanged: (value) => order.recipient = value);
+          final phone = TextFormField(
+              initialValue: order.phone,
+              keyboardType: TextInputType.phone,
+              textDirection: TextDirection.ltr,
+              inputFormatters: [CheckoutInput.phoneFormatter],
+              decoration: const InputDecoration(
+                  hintText: '9xxxxxxx',
+                  prefixIcon: PhonePrefix(),
+                  prefixIconConstraints:
+                      BoxConstraints(minWidth: 48, minHeight: 40)),
+              validator: (v) =>
+                  CheckoutInput.validPhone(v ?? '') ? null : tr('eight_digits'),
+              onChanged: (v) => order.phone = CheckoutInput.digits(v));
+          if (box.maxWidth < MediaQuery.textScalerOf(context).scale(290)) {
+            return Column(children: [name, const SizedBox(height: 7), phone]);
+          }
+          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: name),
+            const SizedBox(width: 7),
+            Expanded(child: phone)
+          ]);
+        }),
+        const SizedBox(height: 7),
         TextFormField(
-          initialValue: order.recipient,
-          decoration: InputDecoration(labelText: tr('detail_recipient')),
-          validator: requiredText,
-          onChanged: (value) => order.recipient = value,
-        ),
-        const SizedBox(height: 12),
-        TextFormField(
-          initialValue: order.phone,
-          keyboardType: TextInputType.phone,
-          textDirection: TextDirection.ltr,
-          inputFormatters: [CheckoutInput.phoneFormatter],
-          decoration:
-              InputDecoration(labelText: tr('phone'), prefixText: '+968 '),
-          validator: (value) =>
-              CheckoutInput.validPhone(value ?? '') ? null : tr('eight_digits'),
-          onChanged: (value) => order.phone = CheckoutInput.digits(value),
-        ),
-        const SizedBox(height: 12),
-        TextFormField(
-          initialValue: order.contents,
-          validator: requiredText,
-          decoration: InputDecoration(labelText: tr('detail_contents')),
-          onChanged: (value) => order.contents = value,
-        ),
+            initialValue: order.contents,
+            validator: requiredText,
+            decoration: InputDecoration(hintText: tr('review_description')),
+            onChanged: (v) => order.contents = v),
+        const SizedBox(height: 8),
         SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(tr('cod')),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            tileColor: const Color(0xfff0f3f8),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            title: Text(tr('cod'), style: reviewTitle),
+            subtitle: Text(tr('cod_hint'), style: reviewNote),
             value: order.cod,
             onChanged: (value) {
               if (value) {
@@ -250,23 +230,35 @@ class _Recipient extends StatelessWidget {
                 order.collection = CheckoutInput.decimal(value),
           ),
         const SizedBox(height: 10),
-        DropdownButtonFormField<String>(
-          isExpanded: true,
-          initialValue: order.carrier,
-          decoration: InputDecoration(
-              labelText: tr(order.pickup ? 'branch_pickup' : 'home_delivery')),
-          items: [
-            for (final quote in order.options)
-              DropdownMenuItem(
-                  value: quote.carrier,
-                  child: Text(
-                      '${quote.carrier} · ${quote.priceOmr.toStringAsFixed(3)} OMR')),
-          ],
-          onChanged: (value) {
-            if (value != null) order.carrier = value;
-            refresh();
-          },
-        ),
+        Text(
+            "${tr(order.pickup ? 'branch_pickup' : 'home_delivery')}  ·  ${order.carrier}",
+            style: const TextStyle(fontSize: 13, color: Color(0xff116171))),
+        Text("${tr('checkout_eta')} · ${order.quote.hours} ${tr('hours')}",
+            style: reviewNote),
+        const SizedBox(height: 6),
+        Row(children: [
+          Expanded(
+              child: DropdownButtonFormField<String>(
+            isExpanded: true,
+            initialValue: order.carrier,
+            style: const TextStyle(fontSize: 13, color: reviewInk),
+            items: [
+              for (final quote in order.options)
+                DropdownMenuItem(
+                    value: quote.carrier,
+                    child: Text(
+                        '${quote.carrier} · ${quote.priceOmr.toStringAsFixed(3)} OMR')),
+            ],
+            onChanged: (value) {
+              if (value != null) order.carrier = value;
+              refresh();
+            },
+          )),
+          TextButton.icon(
+              onPressed: () => Navigator.maybePop(context),
+              icon: const Icon(Icons.edit_outlined, size: 14),
+              label: Text(tr('review_edit')))
+        ]),
       ]),
     ));
   }
