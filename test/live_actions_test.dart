@@ -14,6 +14,7 @@ class _Api extends Fake implements ApiClient {
   final posts = <(String, Object?)>[];
   final gets = <String>[];
   String? failure;
+  Map<String, dynamic>? rewards;
 
   @override
   Future<Map<String, dynamic>> getJson(String path,
@@ -30,13 +31,14 @@ class _Api extends Fake implements ApiClient {
       };
     }
     expect(path, ApiEndpoints.rewards);
-    return {
-      'points': 26,
-      'free_shipments': 2,
-      'points_per_shipment': 2,
-      'free_shipment_threshold': 40,
-      'referral_bonus': 0,
-    };
+    return rewards ??
+        {
+          'points': 26,
+          'free_shipments': 2,
+          'points_per_shipment': 2,
+          'free_shipment_threshold': 40,
+          'referral_bonus': 0,
+        };
   }
 
   @override
@@ -86,6 +88,88 @@ Future<AppLocaleController> _setup(WidgetTester tester, _Api api,
 }
 
 void main() {
+  for (final language in ['en', 'ar']) {
+    testWidgets(
+        'Paused rewards keep both actions and never issue codes in $language',
+        (tester) async {
+      final api = _Api()
+        ..rewards = {
+          'points': 45,
+          'free_shipments': 0,
+          'active': false,
+          'invitations_enabled': false,
+          'points_per_shipment': 0,
+          'free_shipment_threshold': 0,
+          'referral_bonus': 0,
+        };
+      final loc = await _setup(tester, api, language: language);
+      expect(find.text('45 ${loc.tr("points_suffix")}'), findsOneWidget);
+      for (final key in ['reward_each', 'referral_invite']) {
+        await tester.tap(find.text(loc.tr(key)));
+        await tester.pumpAndSettle();
+        expect(find.byType(Dialog), findsOneWidget);
+        expect(find.text(loc.tr('reward_invites_off')), findsOneWidget);
+        expect(find.text(loc.tr('reward_share')), findsNothing);
+        expect(find.text('TREENDS30'), findsNothing);
+        await tester.tap(find.text(loc.tr('reward_ok')));
+        await tester.pumpAndSettle();
+      }
+      expect(api.posts, isEmpty);
+    });
+
+    testWidgets(
+        'Live rewards use account bonuses and reuse the invitation in $language',
+        (tester) async {
+      final api = _Api()
+        ..rewards = {
+          'points': 70,
+          'free_shipments': 0,
+          'active': true,
+          'invitations_enabled': true,
+          'points_per_shipment': 10,
+          'free_shipment_threshold': 100,
+          'referral_bonus': 30,
+        };
+      final loc = await _setup(tester, api, language: language);
+      expect(find.text(loc.tr('each_shipment_bonus')), findsOneWidget);
+      expect(find.text(loc.tr('invite_friend_bonus')), findsOneWidget);
+      expect(find.byIcon(Icons.check_rounded), findsNWidgets(7));
+      await tester.tap(find.text(loc.tr('each_shipment_bonus')));
+      await tester.pumpAndSettle();
+      expect(find.text(loc.tr('reward_first')), findsOneWidget);
+      expect(api.posts, isEmpty);
+      await tester.tap(find.text(loc.tr('invite_friend_bonus')).last);
+      await tester.pumpAndSettle();
+      expect(find.text('REAL-CODE'), findsOneWidget);
+      await tester.tap(find.text(loc.tr('reward_ok')));
+      await tester.pumpAndSettle();
+      for (final key in ['invite_friend_bonus', 'each_shipment_bonus']) {
+        await tester.tap(find.text(loc.tr(key)));
+        await tester.pumpAndSettle();
+        expect(find.text('REAL-CODE'), findsOneWidget);
+        expect(find.text(loc.tr('reward_share')), findsOneWidget);
+        await tester.tap(find.text(loc.tr('reward_ok')));
+        await tester.pumpAndSettle();
+      }
+      expect(api.posts, [(ApiEndpoints.referrals, null)]);
+    });
+
+    testWidgets(
+        'Unavailable rewards keep the card and recover on tap in $language',
+        (tester) async {
+      final api = _Api()..failure = ApiEndpoints.rewards;
+      final loc = await _setup(tester, api, language: language);
+      expect(find.text(loc.tr('rewards_title')), findsOneWidget);
+      expect(find.text(loc.tr('referral_invite')), findsOneWidget);
+      expect(find.text('0 ${loc.tr("points_suffix")}'), findsNothing);
+      api.failure = null;
+      await tester.tap(find.text(loc.tr('reward_each')));
+      await tester.pumpAndSettle();
+      expect(find.text(loc.tr('reward_completed')), findsOneWidget);
+      expect(api.posts, isEmpty);
+    });
+  }
+
   testWidgets('A failed balance never shows sample points, referral is opt-in',
       (tester) async {
     final api = _Api()..failure = ApiEndpoints.rewards;

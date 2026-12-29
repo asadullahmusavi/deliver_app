@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/api_client.dart';
-import '../../../core/theme/portal_style.dart';
 import '../../../core/utils/load_state.dart';
 import '../data/engagement_repository.dart';
 import 'rewards_dialog.dart';
@@ -40,6 +39,14 @@ class _AccountRewardsState extends State<AccountRewards> {
 
   Future<void> refresh() => balance.run(repository.rewards);
 
+  Future<void> openRewards(bool requestCode) async {
+    if (balance.data == null) await refresh();
+    final data = balance.data;
+    if (!mounted || data == null) return;
+    await showRewards(context, widget.loc, data,
+        invite: invite, existing: _code, requestCode: requestCode);
+  }
+
   @override
   void dispose() {
     balance.dispose();
@@ -48,41 +55,17 @@ class _AccountRewardsState extends State<AccountRewards> {
 
   @override
   Widget build(BuildContext context) {
-    final tr = widget.loc.tr;
     return ListenableBuilder(
       listenable: balance,
       builder: (context, _) {
         final data = balance.data;
-        if (balance.busy) return const LinearProgressIndicator();
-        if (data == null || balance.failed) {
-          return Row(
-            children: [
-              Expanded(
-                child: Text(
-                  tr('request_failed'),
-                  style: const TextStyle(color: PortalStyle.ink),
-                ),
-              ),
-              IconButton(
-                onPressed: refresh,
-                tooltip: tr('retry'),
-                icon: const Icon(Icons.refresh),
-              ),
-            ],
-          );
-        }
         return RewardsSummary(
           widget.loc,
           data,
           preview: false,
+          loading: balance.busy,
           refresh: refresh,
-          open: (requestCode) => showRewards(
-            context,
-            widget.loc,
-            data,
-            invite: invite,
-            requestCode: requestCode,
-          ),
+          open: balance.busy ? null : openRewards,
         );
       },
     );

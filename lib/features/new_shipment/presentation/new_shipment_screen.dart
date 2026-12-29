@@ -874,7 +874,9 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 edit(false);
               },
             ),
-            if (homePanel) ...[rewards, plannerHeading(wide, touring)],
+            // Keep rewards below the order selector when the sheet expands.
+            if (overview) rewards,
+            if (homePanel) plannerHeading(wide, touring),
             if (inlineFooter) footer,
             if (hasPickup && point != null) ...[
               SizedBox(key: offers, height: 12),
@@ -957,7 +959,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 children: [
                   const Divider(height: 28),
                   if (!homePanel) tracking,
-                  if (!homePanel) rewards,
+                  if (!overview) rewards,
                   OutlinedButton.icon(
                     key: const ValueKey('planner-merchant'),
                     icon: const Icon(Icons.storefront_outlined),

@@ -375,7 +375,7 @@ void main() {
       addTearDown(tester.view.reset);
       final loc = AppLocaleController();
       addTearDown(() => rootBundle.evict('assets/translations/$language.json'));
-      await loc.load(Locale(language));
+      await tester.runAsync(() => loc.load(Locale(language)));
       await tester.pumpWidget(MaterialApp(
           home: Directionality(
               textDirection: loc.textDirection,

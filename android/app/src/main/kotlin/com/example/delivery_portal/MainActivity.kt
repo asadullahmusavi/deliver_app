@@ -1,5 +1,7 @@
 package com.example.delivery_portal
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.media.AudioManager
 import android.media.ToneGenerator
 import com.google.android.gms.common.ConnectionResult
@@ -25,6 +27,22 @@ class MainActivity : FlutterActivity() {
                 result.success(configured && runCatching {
                     MapsInitializer.initialize(applicationContext) == ConnectionResult.SUCCESS
                 }.getOrDefault(false))
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "masar/share")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "invite") return@setMethodCallHandler result.notImplemented()
+                val message = call.arguments as? String
+                if (message.isNullOrBlank()) return@setMethodCallHandler result.success(false)
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_TEXT, message)
+                }
+                try {
+                    startActivity(Intent.createChooser(share, null))
+                    result.success(true)
+                } catch (_: ActivityNotFoundException) {
+                    result.success(false)
+                }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "masar/location")
             .setMethodCallHandler(location)

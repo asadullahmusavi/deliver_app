@@ -138,7 +138,7 @@
   "rewards_threshold": "تحتاج إلى {n} نقطة للحصول على شحنة مجانية",
   "rewards_earning": "+{n} نقطة لكل شحنة",
   "referral_invite": "ادعُ صديقاً",
-  "referral_bonus": "ادعُ صديقاً · +{n}",
+  "referral_bonus": "ادعُ صديقاً +{n}",
   "referral_code": "رمز دعوتك",
   "copy_referral_code": "نسخ الرمز",
   "copy_referral_link": "نسخ رابط الدعوة",
@@ -709,5 +709,12 @@
   "reward_share": "مشاركة",
   "reward_copied": "تم النسخ",
   "reward_ok": "حسنًا",
+  "reward_each": "كل شحنة",
+  "reward_invites_off": "الدعوات غير متاحة حاليًا.",
+  "reward_no_rate": "نقاط الشحن غير متاحة حاليًا.",
+  "reward_progress": "باقي {shipments} وشحنتك القادمة على تريندز",
+  "reward_count": "{n} شحنات",
+  "reward_one": "شحنة واحدة",
+  "reward_terms": "تحصل على {n} نقطة عند إتمام صديقك أول شحنة.",
   "reward_get_code": "احصل على رمزي"
 }

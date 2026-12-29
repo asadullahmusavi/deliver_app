@@ -138,7 +138,7 @@
   "rewards_threshold": "A free shipment takes {n} points",
   "rewards_earning": "+{n} points per shipment",
   "referral_invite": "Invite a friend",
-  "referral_bonus": "Invite a friend · +{n}",
+  "referral_bonus": "Invite a friend +{n}",
   "referral_code": "Your invitation code",
   "copy_referral_code": "Copy code",
   "copy_referral_link": "Copy invite link",
@@ -709,5 +709,12 @@
   "reward_share": "Share",
   "reward_copied": "Copied",
   "reward_ok": "OK",
+  "reward_each": "Each shipment",
+  "reward_invites_off": "Invitations are currently unavailable.",
+  "reward_no_rate": "Shipment points are currently unavailable.",
+  "reward_progress": "Only {shipments} and your next shipment is on Treends",
+  "reward_count": "{n} shipments",
+  "reward_one": "1 shipment",
+  "reward_terms": "Earn {n} points when your friend completes their first shipment.",
   "reward_get_code": "Get my code"
 }
