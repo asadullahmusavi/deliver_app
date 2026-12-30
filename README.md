@@ -41,6 +41,18 @@ Full coordinate links work locally. Signed-in sessions expand `maps.app.goo.gl` 
 
 A Windows Git pull only updates the PC. The hosted app sends bookings to the remote Laravel installation. After deploying backend `main`, run `node tool/check-hosted-api.cjs --require-checkout` or check that [capabilities](https://api.mshwaar.cloud/api/v1/masar/capabilities) includes `"cash_booking":"pending_review"`. This read-only check never creates an order. An older server can still return `booking_disabled` even if the current Flutter application has the latest code.
 
+### Run Chrome and the Android emulator with local Laravel
+
+Start MySQL for `delivery_system` and free ports 8000 and 8080. From the Flutter checkout in Windows PowerShell, run
+
+```powershell
+& { git switch main; if ($LASTEXITCODE) { return }; git pull --ff-only origin main; if (!$LASTEXITCODE) { powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\tool\run-local-both.ps1 } }
+```
+
+The launcher checks for a running emulator before starting an Android virtual device. It updates Laravel from `Mosavi87/Delivery_system_backend_fork` on `main`, waits for Android to boot and forwards port 8000 with ADB. Set `MASAR_BACKEND_DIR` if the checkout is outside `D:\Delivery_system_backend_fork`. Set `ANDROID_HOME` if your SDK is outside the usual locations.
+
+Both Flutter clients use `tool/masar-local.json` and the same API at `http://127.0.0.1:8000/api/v1/masar`. Chrome opens at `http://127.0.0.1:8080`. Missing rates produce a warning and prevent quoting until rates exist. The launcher leaves `.env` and the schema unchanged. Press `q` in each Flutter window and Ctrl+C in the Laravel window to stop.
+
 ### Test the local delivery_system rates on Windows
 
 Start local MySQL, stop previous servers on ports 8000 and 8080, and use a local test account. Run this command from the Flutter project in PowerShell.

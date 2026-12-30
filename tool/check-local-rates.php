@@ -100,6 +100,10 @@ try {
     echo "Local delivery_system has $home home and $branch branch rates.", PHP_EOL;
     if (!$home && !$branch) {
         $error = 'No eligible rates. Check active OM carriers, active rates, service, ETA, prices and duplicate options.';
+        if (in_array('--allow-empty', $argv, true)) {
+            echo "Warning: $error", PHP_EOL;
+            exit(0);
+        }
         throw new RuntimeException();
     }
     if (!$home) {

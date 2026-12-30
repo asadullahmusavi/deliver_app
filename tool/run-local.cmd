@@ -4,7 +4,10 @@ set "MASAR_HOST=%~1"
 if not defined MASAR_HOST set "MASAR_HOST=127.0.0.1"
 if not defined MASAR_BACKEND_DIR set "MASAR_BACKEND_DIR=D:\Delivery_system_backend_fork"
 set "APP_DEBUG=false"
-rem Usage: run-local.cmd [private-ip] [api-port] [web-port]. Keep the old defaults.
+rem Usage: run-local.cmd [private-ip] [api-port] [web-port] [api-only].
+rem In api-only mode the PowerShell launcher manages both Flutter clients.
+set "MASAR_RATE_OPTION="
+if /i "%~4"=="api-only" set "MASAR_RATE_OPTION=--allow-empty"
 set "MASAR_API_PORT=%~2"
 if not defined MASAR_API_PORT set "MASAR_API_PORT=8000"
 set "MASAR_WEB_PORT=%~3"
@@ -43,7 +46,7 @@ if exist "%APP_CONFIG_CACHE%" (
   popd
   exit /b 1
 )
-php.exe "%~dp0check-local-rates.php" --check-cache
+php.exe "%~dp0check-local-rates.php" --check-cache %MASAR_RATE_OPTION%
 if errorlevel 1 (
   popd
   exit /b 1
@@ -64,6 +67,7 @@ powershell.exe -NoProfile -NonInteractive -Command ^
   "if ($r.Headers['Access-Control-Allow-Origin'] -notin '*',$env:MASAR_WEB) { throw 'Laravel CORS must allow the local app origin.' }; exit 0 }; throw 'Local API did not start. Check the Laravel window.'"
 if errorlevel 1 exit /b 1
 
+if /i "%~4"=="api-only" exit /b 0
 pushd "%~dp0.." || exit /b 1
 echo Open %MASAR_WEB% when Flutter is ready. Press Ctrl+C in each window to stop.
 call flutter.bat run -d web-server --web-hostname=%MASAR_HOST% --web-port=%MASAR_WEB_PORT% --no-web-resources-cdn "--dart-define=GOOGLE_MAPS_WEB_KEY=%GOOGLE_MAPS_WEB_KEY%" "--dart-define=API_BASE_URL=%MASAR_API%" --dart-define=REGISTRATION_PATH=/register --dart-define=MASAR_AI_URL=https://masar-shipping-ai.devpro0313.workers.dev
