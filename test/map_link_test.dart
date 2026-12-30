@@ -36,6 +36,40 @@ void main() {
     expect(MapLink.shortUrl('https://maps.app.goo.gl/abc/another'), isNull);
   });
 
+  test('Named places never use the camera as a delivery point', () {
+    const base = 'https://www.google.com/maps';
+    const camera = '@23.584,58.408,12z';
+    for (final link in [
+      '$base/place/Salalah/$camera',
+      '$base/search/Salalah/$camera',
+      '$base/place/Salalah/@25.2048,55.2708,12z',
+    ]) {
+      expect(Place.coordinates(link), isEmpty);
+      expect(Place.outsideRegion(link), isFalse);
+      final result = MapLink.results(link, arabic: true).single;
+      expect(result.name, 'صلالة');
+      expect(result.point, const LatLng(17.019, 54.089));
+    }
+    expect(MapLink.results('$base/place/Unknown+store/$camera', arabic: false),
+        isEmpty);
+  });
+
+  test('Explicit pins and coordinate targets take priority over the camera',
+      () {
+    const base = 'https://www.google.com/maps/place';
+    const camera = '@23.584,58.408,12z';
+    for (final link in [
+      '$base/Salalah/$camera/data=!3d17.026!4d54.091',
+      '$base/17.026%2C+54.091/$camera',
+    ]) {
+      expect(MapLink.results(link, arabic: false).single.point,
+          const LatLng(17.026, 54.091));
+    }
+    const outside = '$base/Salalah/$camera/data=!3d25.2048!4d55.2708';
+    expect(MapLink.results(outside, arabic: false), isEmpty);
+    expect(Place.outsideRegion(outside), isTrue);
+  });
+
   test('All offline suggestions carry administrative labels in both languages',
       () {
     for (final arabic in [false, true]) {
@@ -113,7 +147,9 @@ void main() {
         await tester.enterText(find.byType(TextField), '23.61,58.41');
         await tester.pump();
       }
-      api.pending.complete({'url': muscat});
+      api.pending.complete({
+        'url': 'https://www.google.com/maps/place/Madinat+Al+Ilam/@17,54,12z',
+      });
       await tester.pumpAndSettle();
       if (code == 'en') {
         expect(find.text('Madinat Al Ilam'), findsOneWidget);

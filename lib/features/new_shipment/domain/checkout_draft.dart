@@ -3,6 +3,8 @@ class PickupDraft {
   String contactName = '', contactPhone = '';
   String details = '';
   String? donationOmr;
+  // Null until the customer chooses a method for this shipment.
+  bool? preferredCredit;
 }
 
 class RecipientDraft {

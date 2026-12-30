@@ -18,6 +18,7 @@ class Place {
   static final _pair = RegExp(r'(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)');
   static final _selectedPin =
       RegExp(r'!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)');
+  static final _placePath = RegExp(r'/(?:place|search)/([^/?#]*)');
 
   /// A route contains more than one point. Never silently use an origin,
   /// a waypoint or a viewport instead of an explicitly selected destination.
@@ -72,6 +73,12 @@ class Place {
       return _points(_selectedPin.allMatches(raw));
     }
     if (directions) return const [];
+    // In /place/Salalah/@lat,lng,zoom the @ pair is only the camera.
+    // Accept an explicit coordinate target or let MapLink resolve the name.
+    final target = _placePath.firstMatch(raw)?[1]?.replaceAll('+', ' ').trim();
+    if (target != null) {
+      return _points(_pair.allMatches(target).where((m) => m[0] == target));
+    }
     return _points(_pair.allMatches(raw));
   }
 

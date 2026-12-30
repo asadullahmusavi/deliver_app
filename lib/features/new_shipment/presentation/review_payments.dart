@@ -171,8 +171,7 @@ Future<void> explainCod(BuildContext context, AppLocaleController loc,
                             ])))));
       });
   if (apply == true && context.mounted) {
-    await showMerchantSignup(context, loc,
-        previewOnly: preview && MerchantScope.maybeOf(context)?.access == null);
+    await showMerchantSignup(context, loc, previewOnly: preview);
   }
 }
 

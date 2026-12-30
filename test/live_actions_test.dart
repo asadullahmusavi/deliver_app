@@ -3,8 +3,11 @@ import 'package:delivery_portal/core/network/api_client.dart';
 import 'package:delivery_portal/core/network/api_endpoints.dart';
 import 'package:delivery_portal/core/network/live_scope.dart';
 import 'package:delivery_portal/core/theme/app_theme.dart';
+import 'package:delivery_portal/features/engagement/presentation/merchant_access.dart';
 import 'package:delivery_portal/features/engagement/presentation/merchant_signup.dart';
 import 'package:delivery_portal/features/engagement/presentation/shipment_actions.dart';
+import 'package:delivery_portal/features/new_shipment/domain/order_draft.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/order_review.dart';
 import 'package:delivery_portal/shared/widgets/portal_brand.dart';
 import 'package:delivery_portal/shared/widgets/preview_badge.dart';
 import 'package:flutter/material.dart';
@@ -295,6 +298,42 @@ void main() {
       'callback': 'afternoon',
     });
     expect(find.text(loc.tr('merchant_pending')), findsOneWidget);
+  });
+
+  testWidgets('COD preview cannot edit a signed-in merchant application',
+      (tester) async {
+    final api = _Api();
+    final loc = AppLocaleController();
+    addTearDown(loc.dispose);
+    await tester.runAsync(() => loc.load(const Locale('en')));
+    await tester.pumpWidget(LiveScope(
+      client: api,
+      child: MerchantScope(
+        access: MerchantAccess.pending,
+        refresh: () => fail('Unexpected merchant refresh'),
+        submitted: (_) => fail('Preview changed the merchant account'),
+        child: MaterialApp(home: OrderReview(loc, DemoBasket(), 'Muscat')),
+      ),
+    ));
+    final cod = find.text(loc.tr('cod'));
+    await tester.ensureVisible(cod);
+    await tester.tap(cod);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.tr('merchant_edit')));
+    await tester.pumpAndSettle();
+    expect(find.text(loc.tr('local_preview')), findsOneWidget);
+    final fields = find.descendant(
+        of: find.byType(MerchantSignup), matching: find.byType(TextFormField));
+    await tester.enterText(fields.first, 'Preview');
+    await tester.enterText(fields.last, '90000000');
+    final submit = find.text(loc.tr('submit'));
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(find.text(loc.tr('merchant_done')), findsOneWidget);
+    expect(api.gets, isEmpty);
+    expect(api.posts, isEmpty);
   });
 
   testWidgets('A preview signup inside the live session stays local',

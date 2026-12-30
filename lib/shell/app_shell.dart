@@ -129,6 +129,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
         ));
     final pages = [
       NewShipmentScreen(
+          active: index == 0,
           secureCheckout: !AppEnv.demo,
           openBranches: openBranches,
           openAi: () => select(1),

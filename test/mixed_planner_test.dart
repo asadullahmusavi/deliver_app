@@ -23,6 +23,7 @@ import 'package:delivery_portal/shared/widgets/oman_route_map.dart';
 import 'package:delivery_portal/shared/widgets/portal_brand.dart';
 import 'package:delivery_portal/features/new_shipment/presentation/pickup_page.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 
@@ -37,10 +38,27 @@ class _Api extends Fake implements ApiClient {
   bool fail = false;
   bool timeout = false;
   List<dynamic> rows = [];
+  Completer<void>? accountGate;
+  Map<String, dynamic> recovery = {};
+  int checks = 0;
+  String? historyBatch;
 
   @override
   Future<Map<String, dynamic>> getJson(String path,
       {Map<String, dynamic>? queryParameters}) async {
+    if (path == ApiEndpoints.me) {
+      await accountGate?.future;
+      return {'id': 42, 'has_pickup_phone': true};
+    }
+    if (path == ApiEndpoints.bookingRequests) {
+      historyBatch = queryParameters?['batch_id'] as String?;
+      return {'items': [], 'has_more': false};
+    }
+    if (path == '${ApiEndpoints.bookingRequests}/recover') {
+      expect(queryParameters, {'client_request_id': 'booking-$_quoteId'});
+      checks++;
+      return recovery;
+    }
     if (path == ApiEndpoints.announcements) return {'items': []};
     if (path == ApiEndpoints.rewards) {
       return {
@@ -93,13 +111,26 @@ class _Api extends Fake implements ApiClient {
 }
 
 Future<AppLocaleController> _openPlanner(WidgetTester tester, _Api api,
-    {Size size = const Size(1280, 840)}) async {
+    {Size size = const Size(1280, 840),
+    bool secureCheckout = false,
+    ValueNotifier<bool>? active}) async {
+  if (secureCheckout) FlutterSecureStorage.setMockInitialValues({});
   final loc = AppLocaleController();
   addTearDown(loc.dispose);
   await tester.runAsync(() => loc.load(const Locale('en')));
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
   addTearDown(tester.view.reset);
+  Widget planner(bool visible) => NewShipmentScreen(
+        active: visible,
+        secureCheckout: secureCheckout,
+        loc: loc,
+        client: api,
+        branches: BranchesRepositoryImpl(api, demo: false),
+        shipments: _History(),
+        openBranches: () {},
+        openAi: () {},
+      );
   await tester.pumpWidget(LiveScope(
     client: api,
     child: MaterialApp(
@@ -110,14 +141,13 @@ Future<AppLocaleController> _openPlanner(WidgetTester tester, _Api api,
       ),
       theme: AppTheme.light(),
       home: Scaffold(
-        body: NewShipmentScreen(
-          loc: loc,
-          client: api,
-          branches: BranchesRepositoryImpl(api, demo: false),
-          shipments: _History(),
-          openBranches: () {},
-          openAi: () {},
-        ),
+        body: active == null
+            ? planner(true)
+            : ValueListenableBuilder<bool>(
+                valueListenable: active,
+                builder: (_, visible, __) => IndexedStack(
+                    index: visible ? 0 : 1,
+                    children: [planner(visible), const Text('Masar AI')])),
       ),
     ),
   ));
@@ -126,7 +156,135 @@ Future<AppLocaleController> _openPlanner(WidgetTester tester, _Api api,
   return loc;
 }
 
+Future<AppLocaleController> _selectRate(WidgetTester tester, _Api api,
+    {ValueNotifier<bool>? active}) async {
+  api.rows = [
+    {
+      'carrier': 'Courier',
+      'carrier_id': 8,
+      'service': 'standard',
+      'price_omr': '3.600',
+      'pickup_fee_omr': '0.500',
+      'eta_hours': 8,
+    }
+  ];
+  final loc =
+      await _openPlanner(tester, api, secureCheckout: true, active: active);
+  OmanRouteMap map() => tester.widget(find.byType(OmanRouteMap));
+  map().onFromChanged!(const LatLng(23.613, 58.484));
+  await tester.pumpAndSettle();
+  map().onToChanged!(const LatLng(22.933, 57.533));
+  await tester.pumpAndSettle();
+  await tester.pump(const Duration(milliseconds: 350));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Courier'));
+  await tester.pumpAndSettle();
+  return loc;
+}
+
 void main() {
+  testWidgets('Delayed review never opens over another tab or on return',
+      (tester) async {
+    final api = _Api();
+    final active = ValueNotifier(true);
+    addTearDown(active.dispose);
+    final loc = await _selectRate(tester, api, active: active);
+    final review = find.text(loc.tr('review_confirm'));
+    for (final returnEarly in [false, true]) {
+      final gate = api.accountGate = Completer<void>();
+      await tester.tap(review);
+      await tester.pump();
+      active.value = false;
+      await tester.pumpAndSettle();
+      expect(find.text('Masar AI'), findsOneWidget);
+      if (returnEarly) {
+        active.value = true;
+        await tester.pumpAndSettle();
+      }
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(RecipientFields), findsNothing);
+      expect(api.posts, [ApiEndpoints.quotes]);
+      active.value = true;
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(review);
+    await tester.pumpAndSettle();
+    expect(find.byType(RecipientFields), findsOneWidget);
+  });
+
+  for (final found in [true, false]) {
+    testWidgets(
+        'History reconciles a timed-out order without replay (found=$found)',
+        (tester) async {
+      final api = _Api()..timeout = true;
+      final loc = await _selectRate(tester, api);
+      Future<void> press(String key) async {
+        final target = find.text(loc.tr(key));
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> back() async {
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+
+      await press('review_confirm');
+      for (final entry in {
+        'detail_recipient': 'Salim',
+        'checkout_recipient_phone': '91234567',
+        'detail_contents': 'Books'
+      }.entries) {
+        final field = find.byKey(ValueKey(entry.key));
+        await tester.ensureVisible(field);
+        await tester.enterText(field, entry.value);
+        await tester.pump();
+      }
+      await press('checkout_submit');
+      await back();
+      final resume = find.text(loc.tr('resume_checkout'));
+      expect(resume, findsOneWidget);
+      const storage = FlutterSecureStorage();
+      // Neither empty history nor an invalid recovery reply proves absence.
+      await press('booking_history');
+      await back();
+      expect(api.checks, 1);
+      expect(resume, findsOneWidget);
+      expect((await storage.readAll()).values, ['booking-$_quoteId']);
+      api.recovery = {'found': found, if (found) 'batch_id': _batchId};
+      await press('booking_history');
+      await back();
+      expect(find.text(loc.tr('recover_heading')), findsOneWidget);
+      await press('close');
+      expect(resume, findsOneWidget);
+      expect((await storage.readAll()).values, ['booking-$_quoteId']);
+      await press('booking_history');
+      await back();
+      await tester.tap(find.widgetWithText(FilledButton,
+          loc.tr(found ? 'booking_history' : 'recover_continue')));
+      await tester.pumpAndSettle();
+      if (found) {
+        expect(api.historyBatch, _batchId);
+        await back();
+      } else {
+        expect(find.text(loc.tr('review_confirm')), findsOneWidget);
+        await press('review_confirm');
+        expect(find.text('Salim'), findsOneWidget);
+        await back();
+      }
+      expect(api.checks, 3);
+      expect(resume, findsNothing);
+      expect(await storage.readAll(), isEmpty);
+      expect(api.posts.where((p) => p == ApiEndpoints.shipments), hasLength(1));
+      expect(
+          tester.widget<OmanRouteMap>(find.byType(OmanRouteMap)).hasDestination,
+          !found);
+    });
+  }
+
   test('A branch quote uses only its live branch, stop pair and parcel count',
       () async {
     final api = _Api()
@@ -180,6 +338,14 @@ void main() {
     final pickup =
         tester.widget<OmanRouteMap>(find.byType(OmanRouteMap)).fromPoint;
     await select('pickup_to', 'Nizwa');
+    final branch = find.byKey(const ValueKey('method-branch'));
+    await tester.ensureVisible(branch);
+    await tester.pumpAndSettle();
+    await tester.tap(branch);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(api.requests.last['branch_pickup'], isTrue);
     await select('search_by_name', 'Salalah');
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
@@ -194,6 +360,10 @@ void main() {
             .address,
         'Salalah');
     expect(api.requests.last['to'], '17.01900, 54.08900');
+    expect(api.requests.last['branch_pickup'], isFalse);
+    expect(api.requests.last['branch'], isNull);
+    expect(api.requests.last.containsKey('branch_id'), isFalse);
+    expect(map.routeToBranch, isFalse);
   });
 
   testWidgets(

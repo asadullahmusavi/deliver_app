@@ -38,7 +38,7 @@ class MapLink {
     try {
       final params = uri.queryParameters;
       final segments = uri.pathSegments;
-      final index = segments.indexOf('place');
+      final index = segments.indexWhere((s) => s == 'place' || s == 'search');
       final name = params['destination'] ??
           params['q'] ??
           params['query'] ??

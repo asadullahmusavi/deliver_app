@@ -188,6 +188,47 @@ void main() {
     expect(funded.canCollect, isFalse);
   });
 
+  testWidgets('Back to edit preserves explicit cash on a fresh funded quote',
+      (tester) async {
+    final loc = AppLocaleController();
+    addTearDown(loc.dispose);
+    await tester.runAsync(() => loc.load(const Locale('en')));
+    final client = _Client()..credit = '50.000';
+    final draft = PickupDraft();
+    late CashCheckout checkout;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () {
+              checkout = _mapped(client);
+              Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => CashCheckoutScreen(loc, checkout,
+                          pickupDraft: draft)));
+            },
+            child: const Text('Review'),
+          ),
+        ),
+      ),
+    ));
+    await _tap(tester, find.text('Review'));
+    expect(checkout.useCredit, isTrue);
+    await _tap(tester, find.text(loc.tr('cash')));
+    await _tap(tester, find.text(loc.tr('back_edit')));
+    await _tap(tester, find.text('Review'));
+    expect(client.calls, List.filled(2, ApiEndpoints.checkoutQuotes));
+    expect(checkout.creditCoversTotal, isTrue);
+    expect(checkout.useCredit, isFalse);
+    await _enter(tester, 'detail_recipient', 'Recipient');
+    await _enter(tester, 'checkout_recipient_phone', '90000001');
+    await _enter(tester, 'detail_contents', 'Books');
+    await _tap(tester, find.text(loc.tr('checkout_submit')));
+    expect(client.calls.last, ApiEndpoints.shipments);
+    expect(client.bodies.last['payment_method'], 'cash');
+  });
+
   testWidgets('COD explanation leads to signup without submitting the order',
       (tester) async {
     final client = _Client();

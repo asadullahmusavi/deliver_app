@@ -212,6 +212,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
           )
       ],
       donate: _donate,
+      preferredCredit: _pickup.preferredCredit,
     );
     _editing = false;
   }
@@ -227,11 +228,18 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     await _request(_quote);
   }
 
+  void _selectCredit(bool value) {
+    setState(() {
+      checkout.selectCredit(value);
+      _pickup.preferredCredit = checkout.useCredit;
+    });
+  }
+
   Future<void> _checkCredit() async {
     await _refreshPrice();
     if (!mounted || checkout.price == null || _error != null) return;
     if (checkout.creditCoversTotal) {
-      setState(() => checkout.selectCredit(true));
+      _selectCredit(true);
     } else {
       final message =
           checkout.credit == null ? 'credit_missing' : 'credit_short';
@@ -791,8 +799,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                     onRefresh: _checkCredit,
                     covered: checkout.creditCoversTotal,
                     selectedCredit: checkout.useCredit,
-                    onCredit: (value) =>
-                        setState(() => checkout.selectCredit(value)))),
+                    onCredit: _selectCredit)),
           // Preview only. The API checks funds again under a lock on submission.
           if (!checkout.submitted &&
               checkout.useCredit &&

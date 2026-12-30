@@ -45,11 +45,13 @@ class NewShipmentScreen extends StatefulWidget {
       required this.shipments,
       required this.openAi,
       required this.openBranches,
+      this.active = true,
       this.secureCheckout = false,
       super.key});
   final VoidCallback openAi, openBranches;
   final ShipmentsRepository shipments;
   final ApiClient client;
+  final bool active;
   final bool secureCheckout;
   final AppLocaleController loc;
   final BranchesRepositoryImpl branches;
@@ -69,6 +71,28 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   CashCheckout? pendingBooking;
   bool reviewing = false;
   bool recoveryPending = false;
+  int _visit = 0;
+
+  @override
+  void didUpdateWidget(NewShipmentScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The shell keeps this tab mounted. Leaving it cancels pending navigation,
+    // even if the customer returns before the account check completes.
+    if (oldWidget.active && !widget.active) _visit++;
+  }
+
+  bool _canNavigate(int visit) =>
+      mounted &&
+      widget.active &&
+      visit == _visit &&
+      ModalRoute.isCurrentOf(context) == true;
+
+  void _showRecoveryError(int visit) {
+    if (!_canNavigate(visit)) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(widget.loc.tr('recovery_failed'))));
+  }
+
   int get _parcelCount =>
       draft.orders.fold(0, (sum, order) => sum + order.parcelCount);
   final removed =
@@ -102,9 +126,10 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     }
   }
 
-  Future<void> _resolvePrevious(BookingRecovery account, String id) async {
+  Future<void> _resolvePrevious(
+      BookingRecovery account, String id, int visit) async {
     final batch = await account.receipt(id);
-    if (!mounted) return;
+    if (!mounted || !_canNavigate(visit)) return;
     final tr = widget.loc.tr;
     final confirmed = await showDialog<bool>(
         context: context,
@@ -132,16 +157,52 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                         : 'booking_history'))),
               ],
             ));
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !_canNavigate(visit)) return;
     await account.clear(id);
     if (!mounted) return;
-    setState(() => recoveryPending = false);
-    if (batch != null) {
+    setState(() {
+      recoveryPending = false;
+      if (pendingBooking?.submissionReference == id) {
+        pendingBooking = null;
+        if (batch != null) _resetBookedDraft();
+      }
+    });
+    if (batch != null && _canNavigate(visit)) {
       await Navigator.push<void>(
           context,
           MaterialPageRoute<void>(
               builder: (_) => BookingHistoryScreen(
                   client: widget.client, loc: widget.loc, batchId: batch)));
+    }
+  }
+
+  Future<void> _pendingHistory(ApiClient client) async {
+    final checkout = pendingBooking;
+    if (reviewing || checkout == null) return;
+    final visit = _visit;
+    setState(() => reviewing = true);
+    try {
+      await Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+              builder: (_) =>
+                  BookingHistoryScreen(client: client, loc: widget.loc)));
+      // A paginated history list cannot establish whether this request landed.
+      // Check the frozen reference without replaying the booking.
+      final id = checkout.submissionReference;
+      final owner = checkout.recovery?.accountId;
+      if (!_canNavigate(visit) || id == null || owner == null) return;
+      final account = await BookingRecovery.open(client);
+      if (!_canNavigate(visit)) return;
+      if (account.accountId != owner) {
+        _showRecoveryError(visit);
+        return;
+      }
+      await _resolvePrevious(account, id, visit);
+    } on Exception {
+      _showRecoveryError(visit);
+    } finally {
+      if (mounted) setState(() => reviewing = false);
     }
   }
 
@@ -297,6 +358,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
       } else {
         if (order.destination != point) {
           resetRoute();
+          order.liveBranch = null;
           order.liveRecipient.details = '';
         }
         if (order.destination != point || order.address != label) {
@@ -402,8 +464,20 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     });
   }
 
+  void _resetBookedDraft() {
+    selections.clear();
+    removed.clear();
+    draft = DemoBasket();
+    pickup = null;
+    pickupDraft = PickupDraft();
+    resetRoute();
+    expanded = false;
+    movingOrigin = false;
+  }
+
   Future<void> reviewBooking(ApiClient client) async {
     if (reviewing) return;
+    final visit = _visit;
     setState(() => reviewing = true);
     late final CashCheckout checkout;
     int? editPoint;
@@ -413,11 +487,12 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
       if (pendingBooking == null && widget.secureCheckout) {
         try {
           account = await BookingRecovery.open(client);
+          if (!_canNavigate(visit)) return;
           final previous = await account.pending();
-          if (!mounted) return;
+          if (!_canNavigate(visit)) return;
           if (previous != null) {
             setState(() => recoveryPending = true);
-            await _resolvePrevious(account, previous);
+            await _resolvePrevious(account, previous, visit);
             return;
           }
           if (recoveryPending) {
@@ -425,15 +500,13 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
             return;
           }
         } on Exception {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(widget.loc.tr('recovery_failed'))));
-          }
+          _showRecoveryError(visit);
           return;
         }
       }
       // Account recovery may finish after the customer changed the route.
       if (!mounted ||
+          !_canNavigate(visit) ||
           (pendingBooking == null &&
               (pickup == null ||
                   incompleteOrder >= 0 ||
@@ -469,22 +542,13 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     setState(() {
       pendingBooking =
           checkout.submitted && checkout.batchId == null ? checkout : null;
-      if (checkout.batchId != null) {
-        selections.clear();
-        removed.clear();
-        draft = DemoBasket();
-        pickup = null;
-        pickupDraft = PickupDraft();
-        resetRoute();
-        expanded = false;
-        movingOrigin = false;
-      }
+      if (checkout.batchId != null) _resetBookedDraft();
     });
     // Return to the first pickup row after the order is accepted.
     if (checkout.batchId != null && panel.hasClients) panel.jumpTo(0);
     if (editBranch case final index?) {
       await showRates(index);
-      if (mounted && draft.active == index) {
+      if (_canNavigate(visit) && draft.active == index) {
         await ratesKey.currentState?.chooseBranch();
       }
       return;
@@ -554,7 +618,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
         count: pendingBooking!.count,
         hint: tr('checkout_unconfirmed'),
         actionLabel: tr('resume_checkout'),
-        onReview: () => reviewBooking(client),
+        onReview: reviewing ? null : () => reviewBooking(client),
       );
     }
     final missingRate =
@@ -839,11 +903,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
             for (final stop in pendingBooking!.stops)
               Text('${stop.address} · ${stop.rate.carrier} × ${stop.count}'),
             OutlinedButton.icon(
-              onPressed: () => Navigator.push<void>(
-                  context,
-                  MaterialPageRoute(
-                      builder: (_) => BookingHistoryScreen(
-                          client: client, loc: widget.loc))),
+              onPressed: reviewing ? null : () => _pendingHistory(client),
               icon: const Icon(Icons.receipt_long_outlined),
               label: Text(tr('booking_history')),
             ),

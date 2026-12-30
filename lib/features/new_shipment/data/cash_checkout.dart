@@ -171,6 +171,8 @@ class CashCheckout {
   late List<_Json> _orders;
   _Json? _submission;
   bool get submitted => _submission != null;
+  String? get submissionReference =>
+      _submission?['client_request_id'] as String?;
   String? _batchId, _paymentId, _bookingStatus;
   String? get bookingStatus => _bookingStatus;
   bool _cashAllowed = false;
@@ -214,7 +216,7 @@ class CashCheckout {
           donate: donate);
 
   Future<void> quoteStops(String origin, List<DeliveryOptions> options,
-      {bool donate = false}) async {
+      {bool donate = false, bool? preferredCredit}) async {
     if (submitted ||
         count < 1 ||
         count > 100 ||
@@ -270,8 +272,8 @@ class CashCheckout {
     _credit =
         response['credit_omr'] == null ? null : _amount(response['credit_omr']);
     _price = CheckoutPrice._parse(response, stops, started, donation, goods);
-    // Set the initial default once. Repricing must not change a user's choice.
-    _useCredit ??= creditCoversTotal;
+    // Restore the draft's choice before applying the first-quote default.
+    _useCredit ??= preferredCredit ?? creditCoversTotal;
   }
 
   Future<void> bookStops(List<DeliveryContact> contacts,
