@@ -11,6 +11,7 @@ class ApiEndpoints {
   static const String login = '/login';
   static const register = String.fromEnvironment('REGISTRATION_PATH',
       defaultValue: AppEnv.hosted ? '/register' : '');
+  static const wallet = '/wallet';
   static const me = '/me';
   static const logout = '/logout';
   static const requestOtp = '/otp/request';

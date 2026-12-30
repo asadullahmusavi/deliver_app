@@ -157,8 +157,8 @@ class CashCheckout {
   bool get creditCoversTotal =>
       _credit != null &&
       price != null &&
-      int.parse(_credit!.replaceAll('.', '')) >=
-          int.parse(price!.total.replaceAll('.', '')) &&
+      BigInt.parse(_credit!.replaceAll('.', '')) >=
+          BigInt.parse(price!.total.replaceAll('.', '')) &&
       price!.total != '0.000';
 
   void selectCredit(bool value) {

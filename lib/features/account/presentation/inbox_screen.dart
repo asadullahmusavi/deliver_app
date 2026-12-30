@@ -19,6 +19,7 @@ import '../../shipments/presentation/tracking_field.dart';
 import '../data/account_repository.dart';
 import 'inbox_controller.dart';
 import 'push_control.dart';
+import 'wallet_screen.dart';
 
 class InboxScreen extends StatefulWidget {
   const InboxScreen(
@@ -184,6 +185,9 @@ class _InboxScreenState extends State<InboxScreen> {
         );
     return Column(children: [
       _profile(),
+      if (account.codEnabled)
+        action(Icons.account_balance_wallet_outlined, 'wallet_title',
+            (_) => WalletScreen(client, widget.loc)),
       PushControl(widget.loc, client, enabled: account.pushEnabled),
       if (AppEnv.phoneLogin) PhoneEnrollment(widget.loc, client, profile: account),
       if (account.canReview)

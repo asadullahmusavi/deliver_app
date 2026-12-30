@@ -8,6 +8,8 @@ import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/live_scope.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../shipments/presentation/booking_history_screen.dart';
+import '../../account/data/wallet_statement.dart';
+import '../../account/presentation/wallet_screen.dart';
 import '../data/cash_checkout.dart';
 import '../domain/booking_estimate.dart';
 import '../domain/checkout_draft.dart';
@@ -781,6 +783,20 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                     selectedCredit: checkout.useCredit,
                     onCredit: (value) =>
                         setState(() => checkout.selectCredit(value)))),
+          // Preview only. The API checks funds again under a lock on submission.
+          if (!checkout.submitted && checkout.useCredit && checkout.creditCoversTotal)
+            _line(tr('wallet_after'), balanceAfterPayment(checkout.credit!, price.total)),
+          if (!checkout.submitted)
+            if (LiveScope.maybeOf(context) case final client?)
+              TextButton.icon(
+                icon: const Icon(Icons.account_balance_wallet_outlined),
+                label: Text(tr('wallet_view')),
+                onPressed: _busy ? null : () async {
+                  await Navigator.push(context, MaterialPageRoute<void>(
+                      builder: (_) => WalletScreen(client, widget.loc)));
+                  if (mounted && !checkout.submitted) await _refreshPrice();
+                },
+              ),
         ],
       ];
 
