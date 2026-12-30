@@ -1,5 +1,6 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import '../../engagement/presentation/merchant_access.dart';
 import 'review_style.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
@@ -12,116 +13,166 @@ Future<void> explainCod(BuildContext context, AppLocaleController loc,
   final apply = await showDialog<bool>(
       context: context,
       barrierColor: const Color(0x880c1e43),
-      builder: (context) => BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
-          child: Dialog(
-              backgroundColor: Colors.white,
-              insetPadding: const EdgeInsets.all(12),
-              child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(18),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                    gradient: PortalStyle.navy,
-                                    borderRadius: BorderRadius.circular(20)),
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Container(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 12, vertical: 3),
-                                          decoration: BoxDecoration(
-                                              color: PortalStyle.gold,
-                                              borderRadius:
-                                                  BorderRadius.circular(16)),
-                                          child: Text(tr('cod_merchants'),
-                                              style: const TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight:
-                                                      FontWeight.bold))),
-                                      const SizedBox(height: 8),
-                                      Text(tr('cod'),
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 18,
-                                              color: Colors.white)),
-                                      Text(tr('cod_intro'),
-                                          style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 13))
-                                    ])),
-                            const SizedBox(height: 12),
-                            LayoutBuilder(
-                                builder: (context, box) =>
-                                    Wrap(spacing: 8, runSpacing: 8, children: [
-                                      for (final (icon, key) in const [
-                                        (Icons.bolt, 'cod_free'),
-                                        (Icons.person_outline, 'cod_cr'),
-                                        (Icons.wallet_outlined, 'cod_wallet'),
-                                        (Icons.schedule, 'cod_activate')
-                                      ])
+      builder: (context) {
+        final access = MerchantScope.maybeOf(context)?.access;
+        if (access != null) {
+          return AlertDialog(
+            scrollable: true,
+            title: Text(tr('cod')),
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(tr(access == MerchantAccess.approved
+                    ? 'merchant_rate_unavailable'
+                    : 'cod_intro')),
+                const SizedBox(height: 12),
+                MerchantBadge(loc, access),
+              ],
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: Text(tr('close'))),
+              if (access.editable)
+                FilledButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: Text(tr(access == MerchantAccess.pending
+                        ? 'merchant_edit'
+                        : access == MerchantAccess.rejected
+                            ? 'merchant_reapply'
+                            : 'merchant_create'))),
+              if (access == MerchantAccess.unavailable)
+                TextButton(
+                    onPressed: MerchantScope.maybeOf(context)?.refresh,
+                    child: Text(tr('wallet_retry'))),
+            ],
+          );
+        }
+        return BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+            child: Dialog(
+                backgroundColor: Colors.white,
+                insetPadding: const EdgeInsets.all(12),
+                child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(18),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                      gradient: PortalStyle.navy,
+                                      borderRadius: BorderRadius.circular(20)),
+                                  child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
                                         Container(
-                                            width: box.maxWidth < 290
-                                                ? box.maxWidth
-                                                : (box.maxWidth - 8) / 2,
-                                            padding: const EdgeInsets.all(10),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 12, vertical: 3),
                                             decoration: BoxDecoration(
-                                                color: PortalStyle.mist,
+                                                color: PortalStyle.gold,
                                                 borderRadius:
                                                     BorderRadius.circular(16)),
-                                            child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  CircleAvatar(
-                                                      radius: 15,
-                                                      backgroundColor:
-                                                          Colors.white,
-                                                      child: Icon(icon,
-                                                          size: 16,
-                                                          color: PortalStyle
-                                                              .blue)),
-                                                  const SizedBox(height: 5),
-                                                  Text(tr(key),
-                                                      style: const TextStyle(
-                                                          fontSize: 13,
-                                                          fontWeight:
-                                                              FontWeight.w800)),
-                                                  Text(tr('${key}_info'),
-                                                      style: const TextStyle(
-                                                          fontSize: 12,
-                                                          color: PortalStyle
-                                                              .muted))
-                                                ]))
-                                    ])),
-                            const SizedBox(height: 12),
-                            Row(children: [
-                              Expanded(
-                                  child: OutlinedButton(
-                                      onPressed: () =>
-                                          Navigator.pop(context, false),
-                                      child: Text(tr('cod_skip'),
-                                          textAlign: TextAlign.center))),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                  child: FilledButton(
-                                      style: FilledButton.styleFrom(
-                                          backgroundColor: PortalStyle.ink),
-                                      onPressed: () =>
-                                          Navigator.pop(context, true),
-                                      child: Text(tr('cod_apply'),
-                                          textAlign: TextAlign.center)))
-                            ])
-                          ]))))));
+                                            child: Text(tr('cod_merchants'),
+                                                style: const TextStyle(
+                                                    fontSize: 11,
+                                                    fontWeight:
+                                                        FontWeight.bold))),
+                                        const SizedBox(height: 8),
+                                        Text(tr('cod'),
+                                            style: const TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 18,
+                                                color: Colors.white)),
+                                        Text(tr('cod_intro'),
+                                            style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 13))
+                                      ])),
+                              const SizedBox(height: 12),
+                              LayoutBuilder(
+                                  builder: (context, box) => Wrap(
+                                          spacing: 8,
+                                          runSpacing: 8,
+                                          children: [
+                                            for (final (icon, key) in const [
+                                              (Icons.bolt, 'cod_free'),
+                                              (Icons.person_outline, 'cod_cr'),
+                                              (
+                                                Icons.wallet_outlined,
+                                                'cod_wallet'
+                                              ),
+                                              (Icons.schedule, 'cod_activate')
+                                            ])
+                                              Container(
+                                                  width: box.maxWidth < 290
+                                                      ? box.maxWidth
+                                                      : (box.maxWidth - 8) / 2,
+                                                  padding:
+                                                      const EdgeInsets.all(10),
+                                                  decoration: BoxDecoration(
+                                                      color: PortalStyle.mist,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              16)),
+                                                  child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        CircleAvatar(
+                                                            radius: 15,
+                                                            backgroundColor:
+                                                                Colors.white,
+                                                            child: Icon(icon,
+                                                                size: 16,
+                                                                color:
+                                                                    PortalStyle
+                                                                        .blue)),
+                                                        const SizedBox(
+                                                            height: 5),
+                                                        Text(tr(key),
+                                                            style: const TextStyle(
+                                                                fontSize: 13,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w800)),
+                                                        Text(tr('${key}_info'),
+                                                            style: const TextStyle(
+                                                                fontSize: 12,
+                                                                color:
+                                                                    PortalStyle
+                                                                        .muted))
+                                                      ]))
+                                          ])),
+                              const SizedBox(height: 12),
+                              Row(children: [
+                                Expanded(
+                                    child: OutlinedButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, false),
+                                        child: Text(tr('cod_skip'),
+                                            textAlign: TextAlign.center))),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                    child: FilledButton(
+                                        style: FilledButton.styleFrom(
+                                            backgroundColor: PortalStyle.ink),
+                                        onPressed: () =>
+                                            Navigator.pop(context, true),
+                                        child: Text(tr('cod_apply'),
+                                            textAlign: TextAlign.center)))
+                              ])
+                            ])))));
+      });
   if (apply == true && context.mounted) {
-    await showMerchantSignup(context, loc, previewOnly: preview);
+    await showMerchantSignup(context, loc,
+        previewOnly: preview && MerchantScope.maybeOf(context)?.access == null);
   }
 }
 
@@ -166,6 +217,7 @@ class _ReviewPaymentsState extends State<ReviewPayments> {
   @override
   Widget build(BuildContext context) {
     final tr = widget.loc.tr;
+    final access = MerchantScope.maybeOf(context)?.access;
     Widget method(IconData icon, String title, String detail, List<String> tags,
             {bool selected = false, VoidCallback? action}) =>
         Semantics(
@@ -242,6 +294,7 @@ class _ReviewPaymentsState extends State<ReviewPayments> {
                                                         FontWeight.w700))),
                                       if (title == 'credit' &&
                                           !widget.preview &&
+                                          (access == null || access.canApply) &&
                                           widget.credit == null)
                                         InkWell(
                                             onTap: () => showMerchantSignup(
@@ -257,8 +310,7 @@ class _ReviewPaymentsState extends State<ReviewPayments> {
                                                     borderRadius:
                                                         BorderRadius.circular(
                                                             6)),
-                                                child: Text(
-                                                    tr('merchant_title'),
+                                                child: Text(tr(access == MerchantAccess.rejected ? 'merchant_reapply' : 'merchant_title'),
                                                     style: const TextStyle(
                                                         fontSize: 11,
                                                         fontWeight:

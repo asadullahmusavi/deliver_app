@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../engagement/presentation/merchant_access.dart';
 import 'review_style.dart';
 
 import '../../../core/error/app_exception.dart';
@@ -418,7 +419,16 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                   ? 'checkout_goods_help'
                   : _cod(i)
                       ? 'checkout_cod_forbidden'
-                      : 'cod_hint'),
+                      : switch (MerchantScope.maybeOf(context)?.access) {
+                          MerchantAccess.approved =>
+                            'merchant_rate_unavailable',
+                          MerchantAccess.pending => 'merchant_state_pending',
+                          MerchantAccess.rejected => 'merchant_state_rejected',
+                          MerchantAccess.loading => 'merchant_state_loading',
+                          MerchantAccess.unavailable =>
+                            'merchant_state_unavailable',
+                          _ => 'cod_hint',
+                        }),
               style: const TextStyle(fontSize: 12)),
           onChanged: _busy || checkout.submitted
               ? null
@@ -784,18 +794,28 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                     onCredit: (value) =>
                         setState(() => checkout.selectCredit(value)))),
           // Preview only. The API checks funds again under a lock on submission.
-          if (!checkout.submitted && checkout.useCredit && checkout.creditCoversTotal)
-            _line(tr('wallet_after'), balanceAfterPayment(checkout.credit!, price.total)),
+          if (!checkout.submitted &&
+              checkout.useCredit &&
+              checkout.creditCoversTotal)
+            _line(tr('wallet_after'),
+                balanceAfterPayment(checkout.credit!, price.total)),
           if (!checkout.submitted)
             if (LiveScope.maybeOf(context) case final client?)
               TextButton.icon(
                 icon: const Icon(Icons.account_balance_wallet_outlined),
                 label: Text(tr('wallet_view')),
-                onPressed: _busy ? null : () async {
-                  await Navigator.push(context, MaterialPageRoute<void>(
-                      builder: (_) => WalletScreen(client, widget.loc)));
-                  if (mounted && !checkout.submitted) await _refreshPrice();
-                },
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        await Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    WalletScreen(client, widget.loc)));
+                        if (mounted && !checkout.submitted) {
+                          await _refreshPrice();
+                        }
+                      },
               ),
         ],
       ];

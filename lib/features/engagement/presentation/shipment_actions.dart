@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'merchant_access.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/live_scope.dart';
@@ -92,14 +93,20 @@ class _ShipmentActionsState extends State<ShipmentActions> {
       detail: rated ? tr(preview ? 'rating_done' : 'rating_saved') : null,
       onTap: rate,
     );
-    final merchant = _ActionCard(
-      loc: widget.loc,
-      preview: preview,
-      icon: Icons.storefront_outlined,
-      title: tr(preview ? 'cod_banner_title' : 'merchant_title'),
-      action: tr('sign_up'),
-      onTap: () => showMerchantSignup(context, widget.loc),
-    );
+    final access = MerchantScope.maybeOf(context)?.access;
+    final merchant = access != null
+        ? Card(
+            child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: MerchantAction(widget.loc, access)))
+        : _ActionCard(
+            loc: widget.loc,
+            preview: preview,
+            icon: Icons.storefront_outlined,
+            title: tr(preview ? 'cod_banner_title' : 'merchant_title'),
+            action: tr('sign_up'),
+            onTap: () => showMerchantSignup(context, widget.loc),
+          );
     return LayoutBuilder(builder: (context, c) {
       final wide =
           c.maxWidth >= MediaQuery.textScalerOf(context).scale(14) * 45;

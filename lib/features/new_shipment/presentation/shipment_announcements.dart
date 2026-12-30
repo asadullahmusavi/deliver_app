@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../engagement/presentation/merchant_signup.dart';
+import '../../engagement/presentation/merchant_access.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/api_client.dart';
@@ -256,56 +258,105 @@ class _ShipmentAnnouncementsState extends State<ShipmentAnnouncements>
                                     child: const CustomPaint(
                                         size: Size(150, 40),
                                         painter: _TreendsSmile())),
-                              if (!enabled) _message(item,ink,accent,dark) else AnimatedSwitcher(
-                                  duration: const Duration(milliseconds:550),
-                                  transitionBuilder: (child, animation) =>
-                                      FadeTransition(
-                                          opacity: animation,
-                                          child: SlideTransition(
-                                              position: Tween(
-                                                      begin: Offset(
-                                                          rtl ? .09 : -.09, 0),
-                                                      end: Offset.zero)
-                                                  .animate(CurvedAnimation(
-                                                      parent: animation,
-                                                      curve:
-                                                          Curves.easeOutCubic)),
-                                              child: child)),
-                                  layoutBuilder: (current, previous) => Stack(
-                                          alignment: Alignment.center,
-                                          children: [
-                                            for (final old in previous)
-                                              IgnorePointer(
-                                                  child: ExcludeSemantics(
-                                                      child: old)),
-                                            if (current != null) current,
-                                          ]),
-                                  child: KeyedSubtree(
-                                      key: ValueKey(index),
-                                      child:
-                                          _message(item, ink, accent, dark))),
+                              if (!enabled)
+                                _message(item, ink, accent, dark)
+                              else
+                                AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 550),
+                                    transitionBuilder: (child, animation) =>
+                                        FadeTransition(
+                                            opacity: animation,
+                                            child: SlideTransition(
+                                                position: Tween(
+                                                        begin: Offset(
+                                                            rtl ? .09 : -.09,
+                                                            0),
+                                                        end: Offset.zero)
+                                                    .animate(CurvedAnimation(
+                                                        parent: animation,
+                                                        curve: Curves
+                                                            .easeOutCubic)),
+                                                child: child)),
+                                    layoutBuilder: (current, previous) => Stack(
+                                            alignment: Alignment.center,
+                                            children: [
+                                              for (final old in previous)
+                                                IgnorePointer(
+                                                    child: ExcludeSemantics(
+                                                        child: old)),
+                                              if (current != null) current,
+                                            ]),
+                                    child: KeyedSubtree(
+                                        key: ValueKey(index),
+                                        child:
+                                            _message(item, ink, accent, dark))),
                               if (count > 1)
                                 Positioned(
                                     left: 0,
                                     right: 0,
                                     bottom: 0,
                                     child: RepaintBoundary(
-                                      child: AnimatedBuilder(
-                                        animation: clock,
-                                        builder: (_, child) =>
-                                            LinearProgressIndicator(
-                                                value: clock.value,
-                                                minHeight: 3,
-                                                backgroundColor: dark
-                                                    ? Colors.white12
-                                                    : Colors.black12,
-                                                color:
-                                                    const Color(0xfff7931e))))),
+                                        child: AnimatedBuilder(
+                                            animation: clock,
+                                            builder: (_, child) =>
+                                                LinearProgressIndicator(
+                                                    value: clock.value,
+                                                    minHeight: 3,
+                                                    backgroundColor: dark
+                                                        ? Colors.white12
+                                                        : Colors.black12,
+                                                    color: const Color(
+                                                        0xfff7931e))))),
                             ])))))));
   }
 
   Widget _message(Announcement item, Color ink, Color accent, bool dark) {
     final tr = widget.loc.tr;
+    // The live feed may include generic acquisition copy. Replace the whole
+    // merchant slide so both its text and tap target reflect the current user.
+    if (item == Announcement.merchant) {
+      final access = MerchantScope.maybeOf(context)?.access;
+      if (access != null) {
+        final retry = access == MerchantAccess.unavailable;
+        final action = switch (access) {
+          MerchantAccess.none => 'merchant_create',
+          MerchantAccess.pending => 'merchant_edit',
+          MerchantAccess.rejected => 'merchant_reapply',
+          MerchantAccess.unavailable => 'wallet_retry',
+          _ => null,
+        };
+        // Keep the whole slide tappable without stacking two full-height controls
+        // over the map hint on narrow screens.
+        return InkWell(
+          onTap: retry
+              ? MerchantScope.maybeOf(context)?.refresh
+              : access.editable
+                  ? () => showMerchantSignup(context, widget.loc)
+                  : null,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 74),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            alignment: AlignmentDirectional.centerStart,
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  MerchantBadge(widget.loc, access),
+                  if (action != null)
+                    Padding(
+                      padding:
+                          const EdgeInsetsDirectional.only(start: 8, top: 3),
+                      child: Text(tr(action),
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13)),
+                    ),
+                ]),
+          ),
+        );
+      }
+    }
     final logo = item == Announcement.start;
     final orange = [
       Announcement.charity,

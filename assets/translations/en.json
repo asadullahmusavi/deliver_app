@@ -668,7 +668,7 @@
   "home_platform_detail": "All couriers and senders in one place",
   "home_ai_badge": "New ✦",
   "home_ai_title": "Masar AI — Send orders by talking",
-  "home_open_ai": "Open AI",
+  "home_open_ai": "Masar AI",
   "home_vip_action": "Compare",
   "pickup_where": "Pickup from where?",
   "pickup_hint": "Type a wilayat or area, e.g. Sohar",
@@ -811,5 +811,15 @@
   "wallet_failed": "Failed",
   "wallet_reversed": "Reversed",
   "wallet_pending": "Pending",
-  "wallet_cancelled": "Cancelled"
+  "wallet_cancelled": "Cancelled",
+  "merchant_state_approved": "Active merchant account",
+  "merchant_state_pending": "Merchant account under review",
+  "merchant_state_none": "No merchant account yet",
+  "merchant_state_loading": "Checking merchant status…",
+  "merchant_state_unavailable": "Couldn’t check merchant status",
+  "merchant_state_rejected": "Merchant application declined",
+  "merchant_create": "Create merchant account",
+  "merchant_edit": "Edit application",
+  "merchant_reapply": "Apply again",
+  "merchant_rate_unavailable": "This rate doesn’t support cash on delivery. Choose a different rate to use it."
 }

@@ -11,6 +11,7 @@ import '../features/auth/data/demo_auth_repository.dart';
 import '../features/auth/presentation/auth_controller.dart';
 import '../features/auth/presentation/login_screen.dart';
 import '../shell/app_shell.dart';
+import '../features/engagement/presentation/merchant_access.dart';
 
 class DeliveryPortalApp extends StatefulWidget {
   const DeliveryPortalApp({required this.localeController, super.key});
@@ -59,7 +60,7 @@ class _DeliveryPortalAppState extends State<DeliveryPortalApp> {
         navigatorKey: navigator,
         builder: (context, child) => LiveScope(
           client: !AppEnv.demo && auth.isAuthenticated ? client : null,
-          child: child!,
+          child: MerchantSession(child: child!),
         ),
         debugShowCheckedModeBanner: false,
         title: loc.tr('sub_brand'),

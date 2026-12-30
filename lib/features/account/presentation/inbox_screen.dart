@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../engagement/presentation/merchant_signup.dart';
+import '../../engagement/presentation/merchant_access.dart';
 
 import '../../../core/config/env.dart';
 import '../../auth/presentation/phone_enrollment.dart';
@@ -86,9 +88,14 @@ class _InboxScreenState extends State<InboxScreen> {
               context,
               MaterialPageRoute<void>(
                 builder: (_) => BookingHistoryScreen(
-                    client: client, loc: widget.loc, onChanged: changed,
-                    batchId: RegExp(r'^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$')
-                        .hasMatch(alert.body.trim()) ? alert.body.trim() : null),
+                    client: client,
+                    loc: widget.loc,
+                    onChanged: changed,
+                    batchId:
+                        RegExp(r'^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$')
+                                .hasMatch(alert.body.trim())
+                            ? alert.body.trim()
+                            : null),
               ));
         }
         return;
@@ -137,8 +144,12 @@ class _InboxScreenState extends State<InboxScreen> {
               child: ListView.builder(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.all(16),
-                itemCount: 1 + (alerts.isEmpty ? 1 : alerts.length) +
-                    (alerts.isNotEmpty && (model.hasMore || model.failed || model.busy) ? 1 : 0),
+                itemCount: 1 +
+                    (alerts.isEmpty ? 1 : alerts.length) +
+                    (alerts.isNotEmpty &&
+                            (model.hasMore || model.failed || model.busy)
+                        ? 1
+                        : 0),
                 itemBuilder: (context, index) {
                   if (index == 0) return _accountSection();
                   if (index <= alerts.length) return _alert(alerts[index - 1]);
@@ -189,7 +200,8 @@ class _InboxScreenState extends State<InboxScreen> {
         action(Icons.account_balance_wallet_outlined, 'wallet_title',
             (_) => WalletScreen(client, widget.loc)),
       PushControl(widget.loc, client, enabled: account.pushEnabled),
-      if (AppEnv.phoneLogin) PhoneEnrollment(widget.loc, client, profile: account),
+      if (AppEnv.phoneLogin)
+        PhoneEnrollment(widget.loc, client, profile: account),
       if (account.canReview)
         action(Icons.fact_check_outlined, 'ops_queue',
             (_) => OperationsScreen(client: client, loc: widget.loc)),
@@ -234,7 +246,10 @@ class _InboxScreenState extends State<InboxScreen> {
             Text(account.phone!,
                 textDirection: TextDirection.ltr,
                 style: const TextStyle(color: Colors.white70)),
-          if (account.codEnabled)
+          if (MerchantScope.maybeOf(context)?.access case final access?) ...[
+            const SizedBox(height: 8),
+            MerchantAction(widget.loc, access, onDark: true),
+          ] else if (account.codEnabled)
             Text(widget.loc.tr('account_cod_enabled'),
                 style: const TextStyle(color: PortalStyle.gold)),
         ])),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'merchant_access.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/live_scope.dart';
@@ -13,12 +14,21 @@ import 'merchant_fields.dart';
 Future<void> showMerchantSignup(BuildContext context, AppLocaleController loc,
     {bool previewOnly = false}) async {
   final client = previewOnly ? null : LiveScope.maybeOf(context);
+  final scope = MerchantScope.maybeOf(context);
+  final access = scope?.access;
+  if (!previewOnly && access != null && !access.editable) return;
   final message = await showDialog<String>(
     context: context,
     builder: (_) => MerchantSignup(loc,
         repository: client == null ? null : EngagementRepository(client)),
   );
   if (context.mounted && message != null) {
+    if (client != null) {
+      // The application response is authoritative even before the next refresh.
+      scope?.submitted(message == 'merchant_approved'
+          ? MerchantAccess.approved
+          : MerchantAccess.pending);
+    }
     final overlay =
         Scaffold.maybeOf(context)?.widget.bottomNavigationBar == null &&
             MediaQuery.sizeOf(context).height >= 300 &&
@@ -60,7 +70,8 @@ class _MerchantSignupState extends State<MerchantSignup> {
         if (!mounted) return <int, String>{};
         status = saved['status'] as String?;
         if (status == 'approved') return <int, String>{};
-        final regions = await repository.governorates(arabic: widget.loc.isArabic);
+        final regions =
+            await repository.governorates(arabic: widget.loc.isArabic);
         if (!mounted) return regions;
         name.text = saved['name'] as String? ?? '';
         phone.text = OmanPhone.local(saved['phone'] as String? ?? '') ?? '';
@@ -126,7 +137,7 @@ class _MerchantSignupState extends State<MerchantSignup> {
       builder: (context, _) {
         if (status == 'approved' && !locations.busy) {
           return AlertDialog(
-            title: Text(widget.loc.tr('merchant_title')),
+            title: Text(widget.loc.tr('merchant_state_approved')),
             content: Text(widget.loc.tr('merchant_approved')),
             actions: [
               TextButton(
@@ -137,7 +148,11 @@ class _MerchantSignupState extends State<MerchantSignup> {
         }
         return ActionDialog(
           widget.loc,
-          title: 'merchant_title',
+          title: status == 'pending'
+              ? 'merchant_edit'
+              : status == 'rejected'
+                  ? 'merchant_reapply'
+                  : 'merchant_title',
           wideForm: true,
           action: status == 'pending' ? 'merchant_update' : 'submit',
           preview: preview,
@@ -172,4 +187,36 @@ class _MerchantSignupState extends State<MerchantSignup> {
       },
     );
   }
+}
+
+/// Used on the home banner, shipment list and account page. Pending merchants
+/// can correct their existing application without creating another one.
+class MerchantAction extends StatelessWidget {
+  const MerchantAction(this.loc, this.access, {this.onDark = false, super.key});
+  final AppLocaleController loc;
+  final MerchantAccess access;
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            MerchantBadge(loc, access),
+            if (access.editable || access == MerchantAccess.unavailable)
+              TextButton(
+                  style: onDark
+                      ? TextButton.styleFrom(foregroundColor: Colors.white)
+                      : null,
+                  onPressed: access == MerchantAccess.unavailable
+                      ? MerchantScope.maybeOf(context)?.refresh
+                      : () => showMerchantSignup(context, loc),
+                  child: Text(loc.tr(switch (access) {
+                    MerchantAccess.pending => 'merchant_edit',
+                    MerchantAccess.rejected => 'merchant_reapply',
+                    MerchantAccess.unavailable => 'wallet_retry',
+                    _ => 'merchant_create',
+                  }))),
+          ]);
 }

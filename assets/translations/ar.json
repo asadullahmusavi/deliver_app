@@ -668,7 +668,7 @@
   "home_platform_detail": "كل شركات الشحن والمرسلين في مكان واحد",
   "home_ai_badge": "جديد ✦",
   "home_ai_title": "مسار AI — أرسل طلباتك بالكلام",
-  "home_open_ai": "افتح المساعد",
+  "home_open_ai": "Masar AI",
   "home_vip_action": "قارن",
   "pickup_where": "من وين؟",
   "pickup_hint": "اكتب الولاية أو المنطقة، مثل صحار",
@@ -811,5 +811,15 @@
   "wallet_failed": "فشلت",
   "wallet_reversed": "معكوسة",
   "wallet_pending": "قيد الانتظار",
-  "wallet_cancelled": "ملغاة"
+  "wallet_cancelled": "ملغاة",
+  "merchant_state_approved": "حساب تاجر نشط",
+  "merchant_state_pending": "حساب التاجر قيد المراجعة",
+  "merchant_state_none": "ليس لديك حساب تاجر بعد",
+  "merchant_state_loading": "جارٍ التحقق من حالة حساب التاجر…",
+  "merchant_state_unavailable": "تعذّر التحقق من حالة حساب التاجر",
+  "merchant_state_rejected": "رُفض طلب التاجر",
+  "merchant_create": "إنشاء حساب تاجر",
+  "merchant_edit": "تعديل الطلب",
+  "merchant_reapply": "إعادة تقديم الطلب",
+  "merchant_rate_unavailable": "لا يدعم هذا السعر الدفع عند الاستلام. اختر سعراً آخر لاستخدام هذه الخدمة."
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../engagement/presentation/merchant_access.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
 import 'review_breakdown.dart';
@@ -202,7 +203,9 @@ class _Recipient extends StatelessWidget {
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             title: Text(tr('cod'), style: reviewTitle),
-            subtitle: Text(tr('cod_hint'), style: reviewNote),
+            subtitle: Text(
+                tr(MerchantScope.maybeOf(context)?.access?.label ?? 'cod_hint'),
+                style: reviewNote),
             value: order.cod,
             onChanged: (value) {
               if (value) {
