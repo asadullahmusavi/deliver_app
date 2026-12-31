@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -8,15 +7,41 @@ import 'package:flutter_test/flutter_test.dart';
 const _sheet = 'xl/worksheets/sheet1.xml';
 
 Uint8List _workbook(String rows, {bool arabic = false, String? shared}) {
-  final template = ZipDecoder().decodeBytes(bulkExcelTemplate(arabic: arabic));
+  const en = [
+    'name',
+    'phone',
+    'address',
+    'contents',
+    'latitude',
+    'longitude',
+    'cod_omr',
+    'service',
+    'carrier_id',
+    'branch_id'
+  ];
+  const ar = [
+    'اسم المستلم',
+    'رقم الهاتف',
+    'عنوان التوصيل',
+    'محتويات الشحنة',
+    'خط العرض',
+    'خط الطول',
+    'مبلغ التحصيل بالريال العماني',
+    'نوع الخدمة',
+    'رقم شركة التوصيل',
+    'رقم الفرع'
+  ];
+  final header = (arabic ? ar : en)
+      .indexed
+      .map((e) =>
+          '<c r="${String.fromCharCode(65 + e.$1)}1" t="str"><v>${e.$2}</v></c>')
+      .join();
   final workbook = Archive();
-  for (final part in template) {
-    var xml = utf8.decode(part.content);
-    if (part.name == _sheet) {
-      xml = xml.replaceFirst('</sheetData>', '$rows</sheetData>');
-    }
-    workbook.addFile(ArchiveFile.string(part.name, xml));
-  }
+  workbook.addFile(ArchiveFile.string('[Content_Types].xml', '<Types/>'));
+  workbook.addFile(ArchiveFile.string('xl/workbook.xml',
+      '<workbook><sheets><sheet name="Orders" sheetId="1"/></sheets></workbook>'));
+  workbook.addFile(ArchiveFile.string(_sheet,
+      '<worksheet><sheetData><row r="1">$header</row>$rows</sheetData></worksheet>'));
   if (shared != null) {
     workbook.addFile(ArchiveFile.string('xl/sharedStrings.xml', shared));
   }
@@ -30,8 +55,8 @@ String _row(int index, {String phone = '91234567', String more = ''}) =>
     '<c r="D$index" t="inlineStr"><is><t>Books</t></is></c>$more</row>';
 
 void main() {
-  test('the template contains no sample order that could be booked', () {
-    expect(() => parseBulkExcel(bulkExcelTemplate()), throwsFormatException);
+  test('headings alone cannot be booked', () {
+    expect(() => parseBulkExcel(_workbook('')), throwsFormatException);
   });
 
   for (final count in [1, 100, 200]) {

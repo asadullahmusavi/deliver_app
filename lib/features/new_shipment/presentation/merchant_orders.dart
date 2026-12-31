@@ -21,6 +21,7 @@ import '../data/pickup_book.dart';
 import '../domain/checkout_draft.dart';
 import '../domain/oman_place.dart';
 import 'cash_checkout_screen.dart';
+import 'excel_import_screen.dart';
 import 'pickup_page.dart';
 import 'review_style.dart';
 
@@ -147,15 +148,6 @@ class _OrderSetupState extends State<_OrderSetup> {
     }
   }
 
-  Future<void> _template() async {
-    await FilePicker.saveFile(
-      fileName: 'Masar-orders.xlsx',
-      bytes: bulkExcelTemplate(arabic: widget.loc.isArabic),
-      mimeType:
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    );
-  }
-
   Future<void> _pickFile() async {
     final files = await FilePicker.pickFiles(
         type: FileType.custom, allowedExtensions: ['xlsx']);
@@ -173,7 +165,14 @@ class _OrderSetupState extends State<_OrderSetup> {
       }
       bytes.add(chunk);
     }
-    final rows = parseBulkExcel(bytes.takeBytes(), arabic: widget.loc.isArabic);
+    if (!mounted) return;
+    final arabic = widget.loc.isArabic;
+    final workbook = ExcelWorkbook.open(bytes.takeBytes(), arabic: arabic);
+    final rows = await Navigator.push<List<BulkOrder>>(
+        context,
+        MaterialPageRoute(
+            builder: (_) => ExcelImportScreen(workbook, arabic: arabic)));
+    if (rows == null || !mounted) return;
     final branches = <int, Branch>{};
     if (rows.any((row) => row.branchId != null)) {
       for (final b in await BranchesRepositoryImpl(widget.client).directory()) {
@@ -343,36 +342,24 @@ class _OrderSetupState extends State<_OrderSetup> {
                                                         style: reviewTitle),
                                                     const SizedBox(height: 6),
                                                     Text(t(
-                                                        'Add a name, Oman phone, address and contents for every order. Use coordinates or start the address with a city and a comma. Files stay on this device.',
-                                                        'أدخل الاسم ورقم الهاتف العُماني والعنوان والمحتويات لكل طلب. أضف الإحداثيات أو ابدأ العنوان بالمدينة وفاصلة. يبقى الملف على جهازك.')),
+                                                        'Choose your own Excel file. Masar AI matches columns on your device. Check the names, Oman phone numbers, addresses and parcel contents before confirming.',
+                                                        'اختر ملف Excel الخاص بك. يطابق مسار الذكي الأعمدة على جهازك. راجع الأسماء وأرقام الهواتف العُمانية والعناوين ومحتويات الشحنات قبل التأكيد.')),
                                                     const SizedBox(height: 8),
                                                     Text(
                                                         t('The lowest available price is selected for each service unless a carrier ID is specified. Standard home delivery is the default.',
                                                             'نختار أقل سعر متاح لكل خدمة ما لم تحدد رقم الشركة. الخيار الافتراضي توصيل عادي للمنزل.'),
                                                         style: reviewNote),
                                                     const SizedBox(height: 12),
-                                                    Wrap(spacing: 8, children: [
-                                                      FilledButton.icon(
-                                                          onPressed: locked
-                                                              ? null
-                                                              : () => _run(
-                                                                  _pickFile),
-                                                          icon: const Icon(Icons
-                                                              .attach_file),
-                                                          label: Text(t(
-                                                              'Choose .xlsx',
-                                                              'اختر ملف ‎.xlsx'))),
-                                                      TextButton.icon(
-                                                          onPressed: locked
-                                                              ? null
-                                                              : () => _run(
-                                                                  _template),
-                                                          icon: const Icon(Icons
-                                                              .download_outlined),
-                                                          label: Text(t(
-                                                              'Template',
-                                                              'تحميل القالب'))),
-                                                    ]),
+                                                    FilledButton.icon(
+                                                        onPressed: locked
+                                                            ? null
+                                                            : () =>
+                                                                _run(_pickFile),
+                                                        icon: const Icon(
+                                                            Icons.attach_file),
+                                                        label: Text(t(
+                                                            'Choose .xlsx',
+                                                            'اختر ملف ‎.xlsx'))),
                                                     if (_file != null)
                                                       Text(_file!,
                                                           maxLines: 2,

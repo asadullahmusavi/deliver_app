@@ -100,7 +100,8 @@ void main() {
       expect(find.byIcon(Icons.attach_file_rounded), findsOneWidget);
       await tester.tap(find.byIcon(Icons.attach_file_rounded));
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.download_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.download_outlined), findsNothing);
+      expect(find.byIcon(Icons.attach_file), findsOneWidget);
       expect(client.calls, 0);
       await tester.pumpWidget(const SizedBox());
     });
