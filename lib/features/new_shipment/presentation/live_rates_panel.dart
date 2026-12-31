@@ -259,9 +259,7 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
                   style: const TextStyle(fontSize: 13, color: PortalStyle.ink)),
             const SizedBox(height: 6),
             Row(children: [
-              Expanded(
-                  child: Text(tr('quote_parcels'),
-                      style: const TextStyle(fontWeight: FontWeight.w600))),
+              const Spacer(),
               Material(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(14),

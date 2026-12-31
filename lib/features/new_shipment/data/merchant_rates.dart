@@ -6,29 +6,17 @@ import '../domain/carrier_quote.dart';
 import '../domain/oman_place.dart';
 import 'bulk_excel.dart';
 
-// Reuse the offline place directory, including its cross-script aliases.
-// The first label in e.g. "Al Qurum, Bawshar" is a neighborhood in its own right.
-String _words(String text) => text
-    .toLowerCase()
-    .replaceAll(RegExp('[أإآٱ]'), 'ا')
-    .replaceAll(RegExp('[ىی]'), 'ي')
-    .replaceAll('ة', 'ه')
-    .replaceAll(RegExp(r'[ـ\u064B-\u065F\u0670]'), '')
-    .replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ')
-    .trim();
-
+// Build one index of whole names in both languages for the entire worksheet.
 final _labels = _areaLabels();
+final _longestName = _labels.keys
+    .map((name) => name.split(' ').length)
+    .reduce((a, b) => a > b ? a : b);
 
 Map<String, Set<Place>> _areaLabels() {
   final labels = <String, Set<Place>>{};
-  for (final place in Place.search('', arabic: false)) {
-    // aliasesFor also returns substring matches. Keep only this place's names.
-    for (final label in Place.aliasesFor(place.name)) {
-      if (!Place.namedArea(label, arabic: false)
-          .any((p) => p.point == place.point)) {
-        continue;
-      }
-      final name = _words(label.split(RegExp('[,،]')).first);
+  for (final (label, place) in Place.localityLabels()) {
+    final name = Place.addressWords(label);
+    if (name.isNotEmpty && !_details.hasMatch(name)) {
       (labels[name] ??= {}).add(place);
     }
   }
@@ -36,7 +24,7 @@ Map<String, Set<Place>> _areaLabels() {
 }
 
 final _details = RegExp(
-    r'^(?:(?:house|building|villa|street|road|way|block|apt|flat|apartment|floor|shop|unit|بيت|منزل|فيلا|بنايه|عماره|مبني|شارع|طريق|سكه|شقه|طابق|محل) |[0-9٠-٩۰-۹]+$)');
+    r'^(?:(?:house|building|villa|street|road|way|block|apt|flat|apartment|floor|shop|unit|بيت|منزل|فيلا|بنايه|عماره|مبني|شارع|طريق|سكه|شقه|طابق|محل)(?: |$)|[0-9٠-٩۰-۹]+$)');
 final _separators = RegExp(r'[,،;؛|/\n\r–—]+|\s+-|-\s+');
 
 /// Infer an approximate pin only from whole place names. Preserve the
@@ -48,18 +36,37 @@ LatLng? importPoint(BulkOrder order) {
     final point = LatLng(lat, lng);
     return Place.inRegion(point) ? point : null;
   }
-  final matches = <Place>{};
-  var unknown = false;
-  for (final part in order.address.split(_separators)) {
-    final text = _words(part);
+  return importAddressPoint(order.address);
+}
+
+LatLng? importAddressPoint(String address, {String? governorate}) {
+  if (address.length > 512) return null;
+  final matches = <Set<Place>>[];
+  String? region =
+      governorate == null ? null : Place.governorateFor(governorate);
+  if (governorate != null && region == null) return null;
+  for (final part in address.split(_separators)) {
+    final text = Place.addressWords(part);
     if (text.isEmpty || const {'oman', 'عمان', 'سلطنه عمان'}.contains(text)) {
       continue;
+    }
+    // A governorate can narrow the results but cannot provide a pin.
+    // Muscat also names a city, so keep it in the list of candidates.
+    if (!_labels.containsKey(text)) {
+      final key = Place.governorateFor(
+          text.replaceFirst(RegExp('^(governorate|محافظه) '), ''));
+      if (key != null) {
+        if (region != null && region != key) return null;
+        region = key;
+        continue;
+      }
     }
     final words = text.split(' ');
     var recognized = false;
     for (var start = 0; start < words.length; start++) {
-      // The longest place name in the local catalog has four words.
-      for (var end = (start + 4).clamp(0, words.length); end > start; end--) {
+      for (var end = (start + _longestName).clamp(0, words.length);
+          end > start;
+          end--) {
         final found = _labels[words.sublist(start, end).join(' ')];
         if (found == null) continue;
         final other = [...words.take(start), ...words.skip(end)].join(' ');
@@ -69,30 +76,39 @@ LatLng? importPoint(BulkOrder order) {
           // A shop or an unknown district may include a familiar place name.
           return null;
         }
-        matches.addAll(found);
+        matches.add(found);
         recognized = true;
         // Match a multiword alias such as Al Seeb just once.
         start = end - 1;
         break;
       }
     }
-    if (!recognized && !_details.hasMatch(text)) unknown = true;
+    if (!recognized && !_details.hasMatch(text)) return null;
   }
   // A named neighborhood can include its wilayat and governorate.
   // Two distinct cities (Seeb and Muscat) still need a manual pin.
-  bool governorate(Place p) {
+  bool isGovernorate(Place p) {
     final name = p.name.toLowerCase().replaceFirst(RegExp('^al '), '');
     return p.governorateKey == 'pickup_$name';
   }
 
-  final neighborhoods = matches.where((p) => p.wilayat != p.name);
+  // Resolve repeated names only if all supplied place labels agree with
+  // one pin. A matching wilayat or governorate can disambiguate a village.
+  bool agrees(Place candidate, Place label) =>
+      candidate == label ||
+      (candidate.name != candidate.wilayat &&
+          candidate.governorateKey == label.governorateKey &&
+          (candidate.wilayat == label.name || isGovernorate(label)));
+
   final area = matches
-      .where((p) => !neighborhoods.any((n) =>
-          n.wilayat == p.name ||
-          (governorate(p) && p.governorateKey == n.governorateKey)))
+      .expand((group) => group)
+      .toSet()
+      .where((candidate) =>
+          (region == null || candidate.governorateKey == region) &&
+          matches
+              .every((group) => group.any((label) => agrees(candidate, label))))
       .singleOrNull;
-  if (area == null || (unknown && governorate(area))) return null;
-  return area.point;
+  return area?.point;
 }
 
 /// Masar's flat tariffs vary by branch and service. The checkout endpoint

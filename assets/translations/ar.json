@@ -188,7 +188,7 @@
   "view_demo_branches": "عرض تجريبي",
   "sample_shipments": "استعرض شحنات تجريبية",
   "live_rates": "أسعار مباشرة",
-  "quote_parcels": "الطرود على هذا المسار",
+  "quote_parcels": "الطرود",
   "rate_query_title": "تفاصيل طلب الأسعار",
   "rate_query_view": "عرض طلب الأسعار",
   "rate_query_totals": "الأسعار المستلمة: {all} · المتاحة للاختيار: {usable}",

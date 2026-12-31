@@ -16,6 +16,7 @@ import '../../shipments/presentation/booking_history_screen.dart';
 import '../data/booking_recovery.dart';
 import '../data/bulk_excel.dart';
 import '../data/cash_checkout.dart';
+import '../data/excel_review.dart';
 import '../data/merchant_rates.dart';
 import '../data/pickup_book.dart';
 import '../domain/checkout_draft.dart';
@@ -66,12 +67,11 @@ class _OrderSetupState extends State<_OrderSetup> {
   final _pickupDraft = PickupDraft();
   late Place? _pickup = widget.initialPickup;
   final _pins = <int, LatLng>{};
-  final _approximate = <int>{};
   final _drafts = <RecipientDraft>[];
   List<BulkOrder> _rows = [];
   Map<int, Branch> _branches = {};
   String? _error;
-  String? _file;
+  ExcelReview? _excel;
   bool _busy = false, _vip = false;
   CashCheckout? _pending;
   String t(String en, String ar) => widget.loc.isArabic ? ar : en;
@@ -97,18 +97,12 @@ class _OrderSetupState extends State<_OrderSetup> {
   void _load(List<BulkOrder> rows) {
     _rows = rows;
     _pins.clear();
-    _approximate.clear();
     _drafts.clear();
-    _pickupDraft.donationOmr = null;
-    _pickupDraft.preferredCredit = null;
     for (final row in rows) {
       final branchPoint = _branches[row.branchId]?.point;
-      final pin = branchPoint ?? importPoint(row);
+      final pin = branchPoint ?? _excel?.pins[row.row] ?? importPoint(row);
       if (pin != null) {
         _pins[row.row] = pin;
-        if (row.latitude == null && branchPoint == null) {
-          _approximate.add(row.row);
-        }
       }
       _drafts.add(RecipientDraft()
         ..phone = row.phone.substring(4)
@@ -168,30 +162,57 @@ class _OrderSetupState extends State<_OrderSetup> {
     if (!mounted) return;
     final arabic = widget.loc.isArabic;
     final workbook = ExcelWorkbook.open(bytes.takeBytes(), arabic: arabic);
-    final rows = await Navigator.push<List<BulkOrder>>(
-        context,
-        MaterialPageRoute(
-            builder: (_) => ExcelImportScreen(workbook, arabic: arabic)));
-    if (rows == null || !mounted) return;
+    final names = workbook.sheetNames;
+    final index = names.length == 1
+        ? 0
+        : await showDialog<int>(
+            context: context,
+            builder: (ctx) => SimpleDialog(
+                    title:
+                        Text(t('Choose the orders sheet', 'اختر ورقة الطلبات')),
+                    children: [
+                      for (final (i, name) in names.indexed)
+                        SimpleDialogOption(
+                            onPressed: () => Navigator.pop(ctx, i),
+                            child: Text(name)),
+                    ]));
+    if (index == null || !mounted) return;
+    final review = ExcelReview(OrderSheet(workbook.read(index), arabic: arabic),
+        initialPickup: widget.initialPickup);
+    _excel = review;
+    _pickupDraft
+      ..details = ''
+      ..donationOmr = null
+      ..preferredCredit = null
+      ..contactName = review.common('pickup_name')
+      ..contactPhone = review.contactPhone;
+  }
+
+  Future<void> _reviewExcel() async {
+    if (_pending != null) return _review();
+    final review = _excel!;
+    final rows = review.orders();
+    if (review.pickup == null || review.rows.any(review.needsPin)) return;
     final branches = <int, Branch>{};
     if (rows.any((row) => row.branchId != null)) {
       for (final b in await BranchesRepositoryImpl(widget.client).directory()) {
         if (b.numericId case final id?) branches[id] = b;
       }
-      for (final row in rows) {
-        if (row.branchId != null && !branches.containsKey(row.branchId)) {
-          throw FormatException(t('Row ${row.row} has an unknown branch ID.',
-              'رقم الفرع غير معروف في الصف ${row.row}.'));
+      for (final (index, row) in rows.indexed) {
+        if (row.branchId != null && branches[row.branchId]?.point == null) {
+          throw FormatException(t('Check the branch ID for order ${index + 1}.',
+              'تحقق من رقم الفرع للطلب ${index + 1}.'));
         }
       }
     }
     if (!mounted) return;
-    _file = file.name;
+    _pickup = review.pickup;
     _branches = branches;
     _load(rows);
+    await _review();
   }
 
-  Future<void> _choose([BulkOrder? row]) async {
+  Future<void> _choose([ExcelOrderDraft? row]) async {
     if (row == null) {
       final account = await BookingRecovery.open(widget.client);
       await _book.load(account.accountId);
@@ -204,15 +225,23 @@ class _OrderSetupState extends State<_OrderSetup> {
                 loc: widget.loc,
                 book: _book,
                 destination: row != null,
-                center: _pins[row?.row] ??
+                initialLink: row?.shortLink,
+                method: row?.shortLink == null
+                    ? PickupMethod.search
+                    : PickupMethod.link,
+                center: _excel?.pins[row?.row] ??
+                    _excel?.pickup?.point ??
                     _pickup?.point ??
                     const LatLng(23.588, 58.383))));
     if (place == null || !mounted) return;
     if (row == null) {
-      _pickup = place;
+      if (_excel == null) {
+        _pickup = place;
+      } else {
+        _excel!.selectPickup(place);
+      }
     } else {
-      _pins[row.row] = place.point;
-      _approximate.remove(row.row);
+      _excel!.selectPin(row, place);
     }
   }
 
@@ -259,15 +288,15 @@ class _OrderSetupState extends State<_OrderSetup> {
       }
       final rates = MerchantRates(widget.client, pickup.point);
       final stops = <CheckoutStop>[];
-      for (final row in _rows) {
+      for (final (index, row) in _rows.indexed) {
         if (!mounted) return;
         final pin = _pins[row.row]!;
         final rate =
             await rates.select(row, pin, preferVip: customer != null && _vip);
         if (rate == null) {
           throw FormatException(t(
-              'Row ${row.row} has no matching rate. Check service, carrier, branch and COD.',
-              'لا يوجد سعر مطابق للصف ${row.row}. تحقّق من الخدمة والشركة والفرع والتحصيل.'));
+              'Order ${index + 1} has no matching rate. Check service, carrier, branch and COD.',
+              'لا يوجد سعر مطابق للطلب ${index + 1}. تحقّق من الخدمة والشركة والفرع والتحصيل.'));
         }
         stops.add(CheckoutStop(
             rate: rate,
@@ -299,15 +328,39 @@ class _OrderSetupState extends State<_OrderSetup> {
       _pending = active;
     } else {
       _pending = null;
+      // Returning from payment keeps recipient edits and the original GPS pin.
+      if (_excel case final review?) {
+        for (final (i, draft) in _drafts.indexed) {
+          final row = review.rows[i];
+          final order = _rows[i];
+          if (draft.contents != order.contents) {
+            row.edit({'contents': draft.contents, 'quantity': ''});
+          }
+          if (draft.name != order.name) row.edit({'name': draft.name});
+          if (draft.phone != order.phone.substring(4)) {
+            row.edit({'phone': draft.phone});
+          }
+        }
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    if (_excel case final review?) {
+      return ExcelImportScreen(review,
+          key: ObjectKey(review),
+          busy: _busy,
+          error: _error,
+          pending: _pending != null,
+          replaceFile: () => _run(_pickFile),
+          choosePlace: (row) => _run(() => _choose(row)),
+          onContinue: () => _run(_reviewExcel));
+    }
     final excel = widget.customer == null;
     final locked = _busy || _pending != null;
-    final missing = _rows.length - _pins.length;
-    final ready = _rows.isNotEmpty && missing == 0 && _pickup != null;
+    final ready =
+        _rows.isNotEmpty && _rows.length == _pins.length && _pickup != null;
     return Theme(
         data: reviewTheme(context),
         child: Scaffold(
@@ -319,121 +372,68 @@ class _OrderSetupState extends State<_OrderSetup> {
               child: Center(
                   child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 700),
-                      child: ListView.builder(
-                          padding: reviewInset,
-                          itemCount: _rows.length + 1,
-                          itemBuilder: (context, i) {
-                            if (i == 0) {
-                              return Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    if (excel)
-                                      Card(
-                                          child: Padding(
-                                              padding: const EdgeInsets.all(16),
-                                              child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                    Text(
-                                                        t('1–200 orders · One pickup',
-                                                            '١–٢٠٠ طلب · استلام واحد'),
-                                                        style: reviewTitle),
-                                                    const SizedBox(height: 6),
-                                                    Text(t(
-                                                        'Choose your own Excel file. Masar AI matches columns on your device. Check the names, Oman phone numbers, addresses and parcel contents before confirming.',
-                                                        'اختر ملف Excel الخاص بك. يطابق مسار الذكي الأعمدة على جهازك. راجع الأسماء وأرقام الهواتف العُمانية والعناوين ومحتويات الشحنات قبل التأكيد.')),
-                                                    const SizedBox(height: 8),
-                                                    Text(
-                                                        t('The lowest available price is selected for each service unless a carrier ID is specified. Standard home delivery is the default.',
-                                                            'نختار أقل سعر متاح لكل خدمة ما لم تحدد رقم الشركة. الخيار الافتراضي توصيل عادي للمنزل.'),
-                                                        style: reviewNote),
-                                                    const SizedBox(height: 12),
-                                                    FilledButton.icon(
-                                                        onPressed: locked
-                                                            ? null
-                                                            : () =>
-                                                                _run(_pickFile),
-                                                        icon: const Icon(
-                                                            Icons.attach_file),
-                                                        label: Text(t(
-                                                            'Choose .xlsx',
-                                                            'اختر ملف ‎.xlsx'))),
-                                                    if (_file != null)
-                                                      Text(_file!,
-                                                          maxLines: 2,
-                                                          overflow: TextOverflow
-                                                              .ellipsis),
-                                                  ]))),
-                                    Card(
-                                        child: ListTile(
-                                            leading: const Icon(
-                                                Icons.my_location,
-                                                color: PortalStyle.blue),
-                                            title: Text(widget.loc
-                                                .tr('pickup_address')),
-                                            subtitle: Text(_pickup?.name ??
-                                                widget.loc.tr('set_pickup')),
-                                            trailing:
-                                                const Icon(Icons.chevron_right),
-                                            onTap: locked
+                      child: ListView(padding: reviewInset, children: [
+                        if (excel)
+                          Card(
+                              child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                            t('1–200 orders · One pickup',
+                                                '١–٢٠٠ طلب · استلام واحد'),
+                                            style: reviewTitle),
+                                        const SizedBox(height: 6),
+                                        Text(t(
+                                            'Choose your Excel file. Review the orders and add any missing details before payment.',
+                                            'اختر ملف Excel الخاص بك. راجع الطلبات وأكمل البيانات الناقصة قبل الدفع.')),
+                                        const SizedBox(height: 8),
+                                        Text(
+                                            t('Standard home delivery and the lowest available rate apply unless you specify a service, branch or carrier.',
+                                                'نختار أقل سعر متاح للتوصيل العادي إلى المنزل ما لم تحدد الخدمة أو الفرع أو الشركة.'),
+                                            style: reviewNote),
+                                        const SizedBox(height: 12),
+                                        FilledButton.icon(
+                                            onPressed: locked
                                                 ? null
-                                                : () => _run(_choose))),
-                                    if (!excel)
-                                      SwitchListTile(
-                                          title:
-                                              Text(widget.loc.tr('quote_vip')),
-                                          value: _vip,
-                                          onChanged: locked
-                                              ? null
-                                              : (v) =>
-                                                  setState(() => _vip = v)),
-                                    if (excel && _rows.isNotEmpty) ...[
-                                      Text(
-                                          t('${_rows.length} orders · ${_approximate.length} area pins · $missing missing pins',
-                                              '${_rows.length} طلب · ${_approximate.length} موقع تقريبي · $missing موقع ناقص'),
-                                          style: reviewTitle),
-                                      Text(
-                                          t('Tap a row to set or correct its map pin. Check approximate locations before review.',
-                                              'اضغط على الصف لتحديد موقعه أو تصحيحه. راجع المواقع التقريبية قبل المتابعة.'),
-                                          style: reviewNote),
-                                    ],
-                                  ]);
-                            }
-                            final row = _rows[i - 1];
-                            final point = _pins[row.row];
-                            final branch = _branches[row.branchId];
-                            final pinLabel = point == null
-                                ? t('Choose a map pin',
-                                    'اختر موقعاً على الخريطة')
-                                : '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
-                            return Card(
-                                child: ListTile(
-                              title: Text(
-                                  '${excel ? '${row.row} · ' : ''}${_drafts[i - 1].name}'),
-                              subtitle: Text([
-                                '+968${_drafts[i - 1].phone}',
-                                row.address,
-                                if (branch != null) branch.label,
-                                pinLabel
-                              ].join('\n')),
-                              trailing: Icon(
-                                  point == null
-                                      ? Icons.add_location_alt_outlined
-                                      : _approximate.contains(row.row)
-                                          ? Icons.location_searching
-                                          : Icons.check_circle_outline,
-                                  color: point == null
-                                      ? Colors.red
-                                      : _approximate.contains(row.row)
-                                          ? Colors.orange
-                                          : Colors.teal),
-                              onTap: locked || !excel || branch?.point != null
+                                                : () => _run(_pickFile),
+                                            icon: const Icon(Icons.attach_file),
+                                            label: Text(t('Choose .xlsx',
+                                                'اختر ملف ‎.xlsx'))),
+                                      ]))),
+                        if (!excel) ...[
+                          Card(
+                              child: ListTile(
+                                  leading: const Icon(Icons.my_location,
+                                      color: PortalStyle.blue),
+                                  title: Text(widget.loc.tr('pickup_address')),
+                                  subtitle: Text(_pickup?.name ??
+                                      widget.loc.tr('set_pickup')),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: locked ? null : () => _run(_choose))),
+                          SwitchListTile(
+                              title: Text(widget.loc.tr('quote_vip')),
+                              value: _vip,
+                              onChanged: locked
                                   ? null
-                                  : () => _run(() => _choose(row)),
-                            ));
-                          })))),
+                                  : (v) => setState(() => _vip = v)),
+                          for (final (i, row) in _rows.indexed)
+                            Card(
+                                child: ListTile(
+                                    title: Text(_drafts[i].name),
+                                    subtitle: Text([
+                                      '+968${_drafts[i].phone}',
+                                      row.address,
+                                      if (_pins[row.row] case final point?)
+                                        '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}',
+                                    ].join('\n')),
+                                    trailing: const Icon(
+                                        Icons.check_circle_outline,
+                                        color: Colors.teal))),
+                        ],
+                      ])))),
           bottomNavigationBar: SafeArea(
               child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -445,12 +445,13 @@ class _OrderSetupState extends State<_OrderSetup> {
                           Text(_error!,
                               style: const TextStyle(color: Colors.red)),
                         if (_busy) const LinearProgressIndicator(),
-                        FilledButton(
-                            onPressed:
-                                _busy || !ready ? null : () => _run(_review),
-                            child: Text(widget.loc.tr(_pending == null
-                                ? 'review_confirm'
-                                : 'retry'))),
+                        if (!excel)
+                          FilledButton(
+                              onPressed:
+                                  _busy || !ready ? null : () => _run(_review),
+                              child: Text(widget.loc.tr(_pending == null
+                                  ? 'review_confirm'
+                                  : 'retry'))),
                       ]))),
         ));
   }

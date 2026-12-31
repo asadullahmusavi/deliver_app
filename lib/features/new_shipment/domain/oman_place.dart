@@ -2,6 +2,9 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../core/location/location_fix.dart';
 import '../../../core/utils/local_digits.dart';
+import 'oman_localities.dart';
+
+part 'oman_search.dart';
 
 /// A chosen location has a localized label and the same coordinates in both
 /// languages. The optional subtitle lets users recognize a cross-script match.
@@ -15,6 +18,7 @@ class Place {
 
   static bool inRegion(LatLng point) => inPlannerRegion(point);
 
+  static final _comma = RegExp('[,،]');
   static final _pair = RegExp(r'(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)');
   static final _selectedPin =
       RegExp(r'!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)');
@@ -112,7 +116,7 @@ class Place {
   // rather than selecting the first partial match (e.g. a shop in Sohar).
   static List<Place> namedArea(String label, {required bool arabic}) {
     final full = _normalize(label);
-    final first = _normalize(label.split(RegExp('[,،]')).first);
+    final first = _normalize(label.split(_comma).first);
     if (first.isEmpty) return const [];
     return [
       for (final area in _areas)
@@ -136,16 +140,34 @@ class Place {
     return best.localized(arabic).name;
   }
 
+  // Keep empty searches small for popular places and map hints. A typed name
+  // can match a locality itself, its wilayat or its governorate.
   static List<Place> search(String query, {required bool arabic}) {
-    final term = _normalize(query);
-    final crossScript = arabic
-        ? RegExp('[a-z]').hasMatch(term)
-        : RegExp('[ء-ي]').hasMatch(term);
-    return [
-      for (final area in _areas)
-        if (term.isEmpty || area.searchNames.any((name) => name.contains(term)))
-          area.localized(arabic, crossScript: crossScript),
-    ];
+    if (query.trim().isEmpty) {
+      return [for (final area in _areas) area.localized(arabic)];
+    }
+    return suggestions(query, arabic: arabic).matches;
+  }
+
+  static ({List<Place> matches, List<Place> nearby}) suggestions(String query,
+          {required bool arabic}) =>
+      _searchOman(query, arabic);
+
+  // Preserve word boundaries for exact matches in free-form addresses.
+  static String addressWords(String text) => _searchText(text);
+
+  static String? governorateFor(String label) =>
+      _governorateKeys[_withoutArticle(_searchText(label)).replaceAll(' ', '')];
+
+  // Excel needs complete, exact names, not the picker's partial matches.
+  // Every spelling of one locality shares one Place for deduplication.
+  static Iterable<(String, Place)> localityLabels() sync* {
+    for (final area in _allAreas) {
+      final place = area.localized(false);
+      for (final label in area.labels) {
+        yield (label.split(_comma).first, place);
+      }
+    }
   }
 }
 
@@ -162,8 +184,7 @@ class _Area {
       : wilayatEn = wilayat?.$1 ?? en,
         wilayatAr = wilayat?.$2 ?? ar,
         point = LatLng(lat, lng),
-        labels = [en, ar, ...aliases],
-        searchNames = [en, ar, ...aliases].map(_normalize).toList();
+        labels = [en, ar, ...aliases];
 
   Place localized(bool arabic, {bool crossScript = false}) =>
       Place(arabic ? ar : en, point,
@@ -173,7 +194,8 @@ class _Area {
 
   final String en, ar, region, wilayatEn, wilayatAr;
   final LatLng point;
-  final List<String> labels, searchNames;
+  final List<String> labels;
+  late final searchNames = labels.map(_normalize).toList();
 }
 
 // Offline area suggestions only. The map allows a precise doorstep pin.
@@ -185,28 +207,34 @@ final _areas = [
   // https://mapcarta.com/27609010
   _Area('Madinat Al Ilam', 'مدينة الإعلام', 23.60703, 58.48419, 'muscat',
       ['Madinat Al Alam'], ('Bawshar', 'بوشر')),
-  _Area('Al Qurum, Bawshar', 'القرم، بوشر', 23.613, 58.484, 'muscat', ['Qurm'],
-      ('Bawshar', 'بوشر')),
-  _Area('Bawshar', 'بوشر', 23.556, 58.405, 'muscat', ['Bousher', 'Bosher']),
-  _Area('Al Amerat', 'العامرات', 23.515, 58.498, 'muscat', ['Al Amrat']),
-  _Area('Al Khuwair', 'الخوير', 23.588, 58.383, 'muscat', ['Al Khwair'],
-      ('Bawshar', 'بوشر')),
+  _Area('Al Qurum, Bawshar', 'القرم، بوشر', 23.613, 58.484, 'muscat',
+      ['Qurm', 'Qurum', 'Al Qurm', 'القرم'], ('Bawshar', 'بوشر')),
+  _Area('Bawshar', 'بوشر', 23.556, 58.405, 'muscat',
+      ['Bousher', 'Bosher', 'Bowshar', 'Bausher']),
+  _Area('Al Amerat', 'العامرات', 23.515, 58.498, 'muscat',
+      ['Al Amrat', 'Al Amirat', 'Al Amarat']),
+  // © OpenStreetMap contributors (ODbL), https://mapcarta.com/N218115218
+  _Area('Al Khuwair', 'الخوير', 23.58630, 58.42974, 'muscat',
+      ['Al Khwair', 'Al Khuwayr'], ('Bawshar', 'بوشر')),
   _Area('Ruwi', 'روي', 23.597, 58.55, 'muscat', [], ('Muttrah', 'مطرح')),
   _Area('Sohar', 'صحار', 24.347, 56.708, 'batinah', ['Suhar']),
   _Area('Nizwa', 'نزوى', 22.933, 57.533, 'dakhiliyah'),
-  _Area('Salalah', 'صلالة', 17.019, 54.089, 'dhofar'),
+  _Area('Salalah', 'صلالة', 17.019, 54.089, 'dhofar', ['Salala']),
   _Area('Sur', 'صور', 22.567, 59.529, 'sharqiyah'),
   _Area('Muscat', 'مسقط', 23.584, 58.408, 'muscat', ['Masqat']),
-  _Area('Seeb', 'السيب', 23.670, 58.189, 'muscat', ['Al Seeb', 'As Seeb']),
+  _Area('Seeb', 'السيب', 23.670, 58.189, 'muscat',
+      ['Al Seeb', 'As Seeb', 'As Sib', 'Al Sib']),
   _Area('Qurayyat', 'قريات', 23.263, 58.920, 'muscat', ['Quriyat', 'Qurayat']),
-  _Area('Al Suwaiq', 'السويق', 23.849, 57.439, 'batinah', ['As Suwayq']),
+  _Area('Al Suwaiq', 'السويق', 23.849, 57.439, 'batinah',
+      ['As Suwayq', 'Al Suwayq', 'As Suwaiq']),
   _Area('Shinas', 'شناص', 24.742, 56.467, 'batinah'),
   _Area('Barka', 'بركاء', 23.679, 57.886, 'south_batinah'),
   _Area('Al Rustaq', 'الرستاق', 23.391, 57.424, 'south_batinah', ['Ar Rustaq']),
   _Area('Adam', 'أدم', 22.379, 57.527, 'dakhiliyah'),
   _Area('Samail', 'سمائل', 23.298, 57.953, 'dakhiliyah', ['Sumail', 'سمايل']),
   _Area('Al Hamra', 'الحمراء', 23.115, 57.291, 'dakhiliyah'),
-  _Area('Thumrait', 'ثمريت', 17.670, 54.033, 'dhofar'),
+  _Area(
+      'Thumrait', 'ثمريت', 17.670, 54.033, 'dhofar', ['Thumrayt', 'Thamarit']),
   _Area('Sadah', 'سدح', 17.050, 55.067, 'dhofar'),
   _Area('Masirah', 'مصيرة', 20.651, 58.873, 'sharqiyah'),
   _Area('Ibra', 'إبراء', 22.691, 58.533, 'north_sharqiyah'),
@@ -216,12 +244,12 @@ final _areas = [
   _Area('Bidiyah', 'بدية', 22.440, 58.799, 'north_sharqiyah', ['Bidiya']),
   _Area('Ibri', 'عبري', 23.226, 56.516, 'dhahirah'),
   _Area('Yanqul', 'ينقل', 23.586, 56.539, 'dhahirah', ['Yankul']),
-  _Area('Dhank', 'ضنك', 23.550, 56.257, 'dhahirah'),
+  _Area('Dhank', 'ضنك', 23.550, 56.257, 'dhahirah', ['Dank']),
   _Area('Al Buraimi', 'البريمي', 24.251, 55.793, 'buraimi', ['Al Buraymi']),
   _Area('Mahdah', 'محضة', 24.400, 55.967, 'buraimi'),
-  _Area('Haima', 'هيماء', 19.959, 56.276, 'wusta'),
+  _Area('Haima', 'هيماء', 19.959, 56.276, 'wusta', ['Hayma', 'هيما']),
   _Area('Duqm', 'الدقم', 19.662, 57.704, 'wusta', ['Ad Duqm']),
-  _Area('Mahout', 'محوت', 20.700, 57.922, 'wusta'),
+  _Area('Mahout', 'محوت', 20.700, 57.922, 'wusta', ['Mahawt', 'Mahut']),
   _Area('Dibba', 'دبا', 25.636, 56.266, 'musandam'),
   _Area('Madha', 'مدحاء', 25.281, 56.316, 'musandam'),
   _Area('Khasab', 'خصب', 26.180, 56.248, 'musandam'),

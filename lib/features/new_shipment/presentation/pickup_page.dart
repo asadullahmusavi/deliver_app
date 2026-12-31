@@ -17,6 +17,7 @@ class PickupPage extends StatefulWidget {
     required this.book,
     required this.center,
     this.method = PickupMethod.search,
+    this.initialLink,
     this.destination = false,
     super.key,
   });
@@ -24,6 +25,7 @@ class PickupPage extends StatefulWidget {
   final PickupBook book;
   final LatLng center;
   final PickupMethod method;
+  final String? initialLink;
   final bool destination;
   @override
   State<PickupPage> createState() => _PickupPageState();
@@ -41,7 +43,7 @@ class _PickupPageState extends State<PickupPage> {
     'Ibri'
   ];
   late PickupMethod method = widget.method;
-  final input = TextEditingController();
+  late final input = TextEditingController(text: widget.initialLink);
   final searchFocus = FocusNode();
   final linkFocus = FocusNode();
   FocusNode get focus => method == PickupMethod.link ? linkFocus : searchFocus;
@@ -143,10 +145,11 @@ class _PickupPageState extends State<PickupPage> {
     );
   }
 
-  Widget heading(String key) => Padding(
+  Widget heading(String key, {Map<String, String> params = const {}}) =>
+      Padding(
         padding: const EdgeInsets.fromLTRB(2, 14, 2, 6),
         child: Text(
-          tr(key),
+          loc.tr(key, params: params),
           style: const TextStyle(
             fontSize: 12,
             color: PortalStyle.muted,
@@ -216,13 +219,16 @@ class _PickupPageState extends State<PickupPage> {
         ],
       );
 
-  List<Widget> results() {
+  Widget results() {
     final q = input.text.trim();
-    final coords = Place.coordinates(q);
+    final key = ValueKey((method, input.text, savingAs));
     if (q.isNotEmpty) {
-      final matches =
-          coords.isNotEmpty ? coords : Place.search(q, arabic: loc.isArabic);
-      return [
+      final coords = Place.coordinates(q);
+      final suggestions = coords.isNotEmpty
+          ? (matches: coords, nearby: const <Place>[])
+          : Place.suggestions(q, arabic: loc.isArabic);
+      final matches = [...suggestions.matches, ...suggestions.nearby];
+      final headers = [
         if (coords.length > 1) heading('choose_map_point'),
         if (matches.isEmpty)
           heading(Place.outsideRegion(q)
@@ -230,27 +236,64 @@ class _PickupPageState extends State<PickupPage> {
               : 'place_no_matches')
         else
           heading('pickup_results'),
-        for (final place in matches)
-          row(place.name, areaDescription(loc, place), () => select(place)),
       ];
+      // Some villages share a name even within one wilayat. In those cases
+      // include the pin so the merchant can tell them apart.
+      (String, String?, String?) label(Place p) =>
+          (p.name, p.wilayat, p.governorateKey);
+      final seen = <(String, String?, String?)>{};
+      final repeated = {
+        for (final p in matches)
+          if (!seen.add(label(p))) label(p),
+      };
+      return ListView.builder(
+        key: key,
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        itemCount: headers.length + matches.length,
+        itemBuilder: (_, index) {
+          if (index < headers.length) return headers[index];
+          final place = matches[index - headers.length];
+          final detail = [
+            if (place.alternative != null && place.alternative != place.name)
+              place.alternative,
+            if (place.governorateKey != null) areaDescription(loc, place),
+            if (repeated.contains(label(place)))
+              '${place.point.latitude.toStringAsFixed(5)}, ${place.point.longitude.toStringAsFixed(5)}',
+          ];
+          final result = row(place.name,
+              detail.isEmpty ? null : detail.join(' · '), () => select(place));
+          if (place != suggestions.nearby.firstOrNull) return result;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              heading('area_near', params: {'area': matches.first.name}),
+              result,
+            ],
+          );
+        },
+      );
     }
     // A destination can reuse a saved address, but cannot overwrite a pickup slot.
     final slots = PickupSlot.values.where(
       (slot) => !widget.destination || widget.book.get(slot, loc) != null,
     );
-    return [
-      if (savingAs == null && slots.isNotEmpty) ...[
-        heading('pickup_saved'),
-        if (widget.book.temporary)
-          Text(
-            tr('pickup_temporary'),
-            style: const TextStyle(fontSize: 11, color: PortalStyle.muted),
-          ),
-        for (final slot in slots) savedRow(slot),
+    return ListView(
+      key: key,
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      children: [
+        if (savingAs == null && slots.isNotEmpty) ...[
+          heading('pickup_saved'),
+          if (widget.book.temporary)
+            Text(
+              tr('pickup_temporary'),
+              style: const TextStyle(fontSize: 11, color: PortalStyle.muted),
+            ),
+          for (final slot in slots) savedRow(slot),
+        ],
+        heading('pickup_popular'),
+        for (final area in popular) popularRow(area),
       ],
-      heading('pickup_popular'),
-      for (final area in popular) popularRow(area),
-    ];
+    );
   }
 
   Widget savedRow(PickupSlot slot) {
@@ -422,11 +465,7 @@ class _PickupPageState extends State<PickupPage> {
         Expanded(
           child: ListenableBuilder(
             listenable: widget.book,
-            builder: (_, __) => ListView(
-              key: ValueKey((method, input.text, savingAs)),
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              children: results(),
-            ),
+            builder: (_, __) => results(),
           ),
         ),
     ];

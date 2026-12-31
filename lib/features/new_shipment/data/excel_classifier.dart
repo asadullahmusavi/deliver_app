@@ -7,7 +7,7 @@ String? predictExcelField(String label) {
 
   // Bilingual exports often put "اسم المستلم / Recipient name" on one line.
   // Never select just one half of a conflicting or unknown pair.
-  final parts = label.split(RegExp(r'[/|\n]'));
+  final parts = label.split(_separator);
   if (parts.length != 2) return null;
   final left = _classifier.predict(_normalize(parts.first));
   return left != null && left == _classifier.predict(_normalize(parts.last))
@@ -16,9 +16,12 @@ String? predictExcelField(String label) {
 }
 
 final _unsafeUnits = RegExp(r'[\p{Sc}%٪]', unicode: true);
+final _separator = RegExp(
+    r'\s*(?:[/|\n(\[–—]|\s-\s)\s*|(?<=[a-zA-Z])\s+(?=[ء-ي])|(?<=[ء-ي])\s+(?=[a-zA-Z])');
 final _classifier = _HeaderClassifier();
 
 String _normalize(String value) => value
+    .replaceAllMapped(RegExp(r'([A-Z])([A-Z][a-z])'), (m) => '${m[1]} ${m[2]}')
     .replaceAllMapped(RegExp(r'([a-z])([A-Z])'), (m) => '${m[1]} ${m[2]}')
     .toLowerCase()
     .replaceAll(RegExp(r"['’]s\b"), '')
@@ -38,43 +41,86 @@ const _examples = {
       'receiver|receiver name|receiver full name|consignee|consignee name|'
       'customer|customer name|customer full name|buyer name|client name|'
       'contact name|ship to name|shipping name|shipping full name|delivery name|'
+      'recipient contact name|receiver contact name|consignee full name|'
+      'delivery contact name|client full name|customer contact name|'
+      'shipping address name|ship to full name|fullname|customername|'
       'اسم|الاسم|الاسم الكامل|المستلم|اسم المستلم|اسم المستلم بالكامل|'
+      'اسم المستلم الكامل|اسم المستفيد|اسم المستلم الثلاثي|اسم المستلم للشحنة|المرسل إليه|'
+      'اسم العميل بالكامل|اسم الزبون الكامل|اسم الشخص المستلم|الزبون|'
       'العميل|اسم العميل|اسم العميل الكامل|اسم الزبون|اسم المشتري|اسم المرسل إليه',
   'first_name': 'first name|given name|customer first name|shipping first name|'
-      'recipient first name|الاسم الأول|اسم العميل الأول',
+      'recipient first name|receiver first name|shipping address first name|'
+      'firstname|الاسم الأول|اسم العميل الأول|الاسم الأول للمستلم',
   'last_name': 'last name|surname|family name|customer last name|'
-      'shipping last name|recipient last name|اسم العائلة|اللقب|الاسم الأخير',
+      'shipping last name|recipient last name|receiver last name|'
+      'shipping address last name|lastname|اسم العائلة|اللقب|الاسم الأخير|'
+      'اسم عائلة المستلم|اسم العائلة للمستلم|اسم عائلة العميل',
   'phone': 'phone|mobile|gsm|tel|telephone|cell|phone number|mobile number|'
       'mobile no|phone no|contact number|contact no|contact phone|gsm no|gsm number|'
       'recipient mobile|recipient phone|recipient phone number|'
       'receiver mobile|receiver phone|receiver phone number|'
       'customer mobile|customer phone|customer phone number|customer mobile number|'
       'client phone|consignee phone|buyer phone|shipping phone|ship to phone|'
+      'customer telephone|client mobile|consignee mobile|buyer mobile|'
+      'shipping mobile|shipping address phone|phone no 968|mobile no 968|'
+      'contact mobile|primary phone|primary mobile|cell phone|cellphone|'
+      'recipient contact number|recipient mobile number|recipient phone no|'
+      'receiver mobile number|receiver phone no|consignee phone number|'
+      'customer contact number|customer phone no|customer mobile no|'
+      'delivery phone number|delivery mobile|customer whatsapp|'
+      'mobile number 968|phone number 968|phonenumber|mobilenumber|'
       'shipping phone number|delivery phone|whatsapp|whats app|whatsapp number|'
       'phone whatsapp|mobile whatsapp|phone number whatsapp|whatsapp no|'
       'phone 968|mobile 968|رقم الهاتف 968|الهاتف|هاتف|رقم الهاتف|رقم التواصل|'
       'رقم الجوال|الجوال|جوال|الموبايل|رقم الموبايل|الهاتف النقال|رقم النقال|'
       'هاتف المستلم|رقم هاتف المستلم|جوال المستلم|رقم جوال المستلم|'
       'هاتف العميل|رقم هاتف العميل|جوال العميل|رقم جوال العميل|رقم الواتساب|'
+      'الهاتف المحمول|رقم الهاتف النقال|رقم الهاتف المحمول|رقم الجوال 968|'
+      'رقم تواصل المستلم|رقم تواصل العميل|رقم التواصل مع المستلم|'
+      'هاتف المرسل إليه|رقم هاتف المرسل إليه|رقم جوال المرسل إليه|'
+      'رقم الهاتف للمستلم|رقم الهاتف للعميل|رقم موبايل المستلم|'
+      'رقم موبايل العميل|رقم جوال الزبون|هاتف الزبون|رقم الواتس اب|واتس اب|'
       'واتساب|الواتساب|موبايل|رقم المحمول|رقم هاتف الزبون|رقم هاتف',
-  'city': 'city|town|wilayat|wilayah|shipping city|delivery city|destination city|'
+  'governorate': 'governorate|region|province|shipping province|shipping region|'
+      'shipping governorate|shipping address province|shipping address governorate|'
+      'shipping state|delivery governorate|destination governorate|customer governorate|'
+      'المحافظة|محافظة|اسم المحافظة|محافظة التوصيل|محافظة المستلم|محافظة العميل',
+  'city': 'city|town|wilayat|wilayah|wilaya|shipping city|delivery city|destination city|'
+      'delivery wilayat|shipping wilayat|shipping address city|recipient city|'
+      'consignee city|receiver city|ولاية المستلم|مدينة المستلم|ولاية العميل|'
       'customer city|ship to city|مدينة|المدينة|الولاية|ولاية|مدينة التوصيل|ولاية التوصيل|'
       'اسم المدينة|اسم الولاية',
-  'area': 'area|district|neighborhood|neighbourhood|suburb|locality|'
+  'area': 'area|district|neighborhood|neighbourhood|suburb|locality|village|'
+      'shipping neighborhood|delivery district|destination area|recipient area|'
+      'customer area|اسم الحي|حي|اسم القرية|قرية|منطقة المستلم|منطقة العميل|'
       'delivery area|shipping area|shipping district|المنطقة|منطقة|الحي|منطقة التوصيل|القرية|اسم المنطقة',
   'address': 'address|address 1|address line 1|street|street address|full address|'
       'delivery address|delivery address 1|delivery location|drop off address|'
       'dropoff address|destination address|recipient address|receiver address|'
       'consignee address|customer address|customer location|shipping street|'
+      'address line|address details|delivery address line 1|delivery street|'
+      'recipient full address|full delivery address|customer full address|'
+      'street name|way number|road number|shipping address line|location|'
+      'recipient location|drop off location|destination location|الموقع|الموقع التفصيلي|موقع المستلم|'
+      'عنوان المرسل إليه|عنوان المستلم الكامل|عنوان العميل بالتفصيل|عنوان التوصيل بالتفصيل|'
+      'عنوان التوصيل الكامل|العنوان الأول|الشارع|اسم الشارع|رقم الشارع|رقم الطريق|'
       'shipping address|shipping address 1|shipping address line 1|ship to address|'
       'عنوان|العنوان|العنوان الكامل|العنوان بالتفصيل|العنوان التفصيلي|عنوان التوصيل|العنوان 1|'
       'عنوان التسليم|عنوان الشحن|عنوان المستلم|عنوان العميل|تفاصيل العنوان|موقع التوصيل',
   'address2': 'address 2|address line 2|shipping address 2|shipping address line 2|'
       'delivery address 2|apartment|building|building number|house number|'
+      'delivery address line 2|building no|house no|villa number|flat number|'
+      'apartment number|floor|landmark|nearest landmark|additional address|'
+      'الطابق|رقم الشقة|رقم الفيلا|اسم المبنى|أقرب معلم|علامة مميزة|'
       'العنوان 2|العنوان الثاني|العنوان الإضافي|رقم المنزل|رقم المبنى|رقم البناية',
   'contents': 'contents|parcel contents|shipment contents|description|shipment description|'
       'package description|product|products|product name|product description|item|'
       'items|item name|item description|lineitem name|line item name|order items|'
+      'parcel description|parcel details|package contents|goods|goods description|'
+      'order contents|products ordered|product title|product details|package name|'
+      'product names|lineitem title|order description|shipping contents|'
+      'محتويات|محتوى الطلب|محتوى الطرد|محتويات الطرد|وصف الطرد|'
+      'تفاصيل المنتج|اسم البضاعة|وصف البضاعة|أسماء المنتجات|المنتج المطلوب|'
       'محتويات الشحنة|محتوى الشحنة|محتويات الطلب|الوصف|وصف الشحنة|وصف المنتج|'
       'الصنف|اسم الصنف|المنتج|اسم المنتج|المنتجات|اسم السلعة|السلعة|وصف',
 };
@@ -82,8 +128,34 @@ const _examples = {
 // Never infer a collection amount, carrier, route, service or map pin from
 // spelling similarity. In particular "Order total" is not necessarily COD.
 const _literalOnly = {
-  'latitude': 'latitude|lat|gps latitude|خط العرض',
-  'longitude': 'longitude|lng|lon|long|gps longitude|خط الطول',
+  'pickup_name': 'pickup name|pickup contact name|pick up contact name|'
+      'sender name|sender full name|sender contact name|origin contact name|'
+      'اسم المرسل|اسم المرسل بالكامل|اسم المرسل الكامل|اسم مرسل الشحنة',
+  'pickup_phone': 'pickup phone|pickup mobile|pickup phone number|pickup contact number|'
+      'pick up phone|pick up contact number|pickup contact phone|sender phone|sender mobile|sender telephone|'
+      'sender phone number|sender mobile number|sender contact number|origin contact phone|'
+      'هاتف المرسل|جوال المرسل|رقم هاتف المرسل|رقم جوال المرسل|رقم تواصل المرسل|رقم موبايل المرسل',
+  'pickup_address': 'pickup address|pick up address|pickup location|pick up location|'
+      'sender address|sender location|origin address|collection address|pickup point address|'
+      'عنوان المرسل|موقع المرسل|عنوان الاستلام من المرسل|عنوان استلام الشحنة من المرسل|'
+      'موقع استلام الشحنة من المرسل|عنوان استلام الشحنة|موقع استلام الشحنة',
+  'quantity': 'quantity|qty|item qty|item quantity|product qty|product quantity|'
+      'lineitem quantity|line item quantity|quantity ordered|units ordered|'
+      'الكمية|كمية|كمية المنتج|كمية الصنف|عدد القطع|عدد الوحدات|الكمية المطلوبة',
+  'delivery_notes': 'delivery instructions|delivery notes|delivery note|'
+      'drop off instructions|shipping instructions|driver notes|instructions for driver|'
+      'تعليمات التوصيل|ملاحظات التوصيل|ملاحظات للتوصيل|ملاحظات للسائق|'
+      'تعليمات للمندوب|ملاحظات للمندوب|تعليمات التسليم',
+  'coordinates': 'coordinates|gps|gps coordinates|lat lng|lat lon|lat long|'
+      'latitude longitude|delivery coordinates|location coordinates|destination coordinates|'
+      'map link|maps link|map url|gps link|location link|google maps|google map|'
+      'google maps link|google map link|google maps url|delivery location link|'
+      'الإحداثيات|إحداثيات|إحداثيات الموقع|إحداثيات التوصيل|خط العرض وخط الطول|'
+      'رابط الخريطة|رابط الموقع|رابط موقع التوصيل|موقع خرائط جوجل|رابط خرائط جوجل',
+  'latitude':
+      'latitude|lat|gps latitude|delivery latitude|destination latitude|خط العرض',
+  'longitude':
+      'longitude|lng|lon|long|gps longitude|delivery longitude|destination longitude|خط الطول',
   'cod_omr': 'cod|c o d|cod omr|c o d omr|cod amount|cod amount omr|cod value omr|'
       'cash on delivery|cash on delivery cod|cash on delivery omr|cash on delivery amount|'
       'cash on delivery amount omr|amount to collect omr|'
@@ -114,9 +186,9 @@ class _HeaderClassifier {
     }
   }
 
-  // Some unrelated Arabic terms differ by only one transposition, e.g.
-  // الناقل (carrier) and النقال (mobile phone). Keep such roles unassigned.
-  static const _otherRoles = {
+  // Keep sender, role and payment terms out of fuzzy comparisons. For example,
+  // الناقل (carrier) and النقال (mobile phone) differ by a transposition.
+  static const _exactOnlyTokens = {
     'الناقل',
     'العامل',
     'المستودع',
@@ -131,6 +203,10 @@ class _HeaderClassifier {
     'السائق',
     'البائع',
     'الموصل',
+    'الشاحن',
+    'للمرسل',
+    'التحصيل',
+    'الفاتوره',
     'sender',
     'billing',
     'supplier',
@@ -138,6 +214,20 @@ class _HeaderClassifier {
     'vendor',
     'merchant',
     'shipper',
+    'origin',
+    'pickup',
+    'courier',
+    'carrier',
+    'seller',
+    'driver',
+    'warehouse',
+    'collection',
+    'invoice',
+    'payment',
+    'cod',
+    'price',
+    'cost',
+    'amount',
   };
 
   String? predict(String label) {
@@ -145,7 +235,7 @@ class _HeaderClassifier {
     if (label.length < 4) return null;
     final words = label.split(' ');
     final samples = _groups[words.length];
-    if (samples == null || words.any(_otherRoles.contains)) return null;
+    if (samples == null || words.any(_exactOnlyTokens.contains)) return null;
     final scores = <String, double>{};
     for (final (field, sample) in samples) {
       var sum = 0.0;

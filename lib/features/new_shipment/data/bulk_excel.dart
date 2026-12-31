@@ -1,9 +1,11 @@
 import 'dart:typed_data';
 
 import '../domain/checkout_input.dart';
+import '../domain/oman_place.dart';
 import 'cash_checkout.dart';
 import 'excel_classifier.dart';
 import 'excel_workbook.dart';
+import 'map_link.dart';
 
 export 'excel_workbook.dart' show ExcelWorkbook, ExcelRow, bulkExcelMaxBytes;
 
@@ -41,6 +43,13 @@ const excelFields = <String, (String, String)>{
   'area': ('Area', 'المنطقة'),
   'city': ('City / wilayat', 'المدينة أو الولاية'),
   'contents': ('Parcel contents', 'محتويات الشحنة'),
+  'quantity': ('Item quantity', 'كمية المنتج'),
+  'delivery_notes': ('Delivery instructions', 'تعليمات التوصيل'),
+  'governorate': ('Governorate', 'المحافظة'),
+  'coordinates': ('Map location', 'الموقع على الخريطة'),
+  'pickup_address': ('Pickup address', 'عنوان الاستلام'),
+  'pickup_phone': ('Pickup phone', 'هاتف الاستلام'),
+  'pickup_name': ('Pickup contact', 'اسم المرسل'),
   'latitude': ('Latitude', 'خط العرض'),
   'longitude': ('Longitude', 'خط الطول'),
   'cod_omr': ('Cash to collect (OMR)', 'مبلغ التحصيل بالريال العماني'),
@@ -91,10 +100,12 @@ class OrderSheet {
     // For an unlabelled column only, recognize an unambiguous Oman phone
     // pattern. Never infer payment amounts, IDs or coordinates from numbers.
     if (!mapping.containsValue('phone')) {
-      final phones = columns.where((col) =>
-          label(col).isEmpty &&
-          data.isNotEmpty &&
-          data.take(12).every((r) => _isPhone(r.cells[col] ?? '')));
+      final phones = columns.where((col) {
+        if (label(col).isNotEmpty) return false;
+        final sample =
+            data.map((r) => r.cells[col]).whereType<String>().take(12);
+        return sample.isNotEmpty && sample.every(_isPhone);
+      });
       final phone = phones.singleOrNull;
       if (phone != null) mapping[phone] = 'phone';
     }
@@ -106,7 +117,6 @@ class OrderSheet {
   late final List<String> columns;
   final mapping = <String, String>{};
   final _predictions = <String, String?>{};
-  final _edits = <int, Map<String, String>>{};
 
   Iterable<ExcelRow> get data => rows.skip(header + 1);
   String label(String column) =>
@@ -121,37 +131,36 @@ class OrderSheet {
     for (final (i, row) in rows.take(20).indexed) {
       final cells = row.cells.values;
       if (cells.any(_isPhone)) return -1;
-      if (cells.length < 2) continue;
       final keys = cells.map(_predict).whereType<String>().toSet();
+      if (cells.length == 1 && i + 1 < rows.length) {
+        final next = rows[i + 1].cells.values;
+        if (!next.any(_isPhone) &&
+            next.map(_predict).whereType<String>().toSet().length >= 2) {
+          continue;
+        }
+      }
       if (keys.length >= 2 || keys.contains('phone')) return i;
+      // Even a single-field list (e.g. Names) can be completed in review.
+      if (keys.isNotEmpty &&
+          i + 1 < rows.length &&
+          row.cells.entries.any((e) =>
+              _predict(e.value) != null &&
+              rows
+                  .skip(i + 1)
+                  .take(5)
+                  .any((r) => r.cells.containsKey(e.key)))) {
+        return i;
+      }
       // An unfamiliar first line might be an order with an invalid phone.
-      // Retain it until the merchant explicitly chooses a heading row.
+      // Keep that row for review.
       if (cells.length >= 3) return -1;
     }
     return -1;
   }
 
-  String sample(String col) {
-    for (final row in data) {
-      final text = value(row, col);
-      if (text.isNotEmpty) return text;
-    }
-    return '';
-  }
-
-  String value(ExcelRow row, String col) =>
-      _edits[row.number]?[col] ?? row.cells[col] ?? '';
-
-  void correct(int rowNumber, Map<String, String> changes) {
-    _edits[rowNumber] = {
-      ...?_edits[rowNumber],
-      for (final entry in changes.entries) entry.key: entry.value.trim()
-    };
-  }
-
   Never _fail(String en, String ar) => throw FormatException(arabic ? ar : en);
 
-  List<BulkOrder> orders({String defaultContents = ''}) {
+  List<ExcelOrderDraft> review() {
     if (data.isEmpty) {
       _fail('No orders below the headings.', 'لا توجد طلبات تحت العناوين.');
     }
@@ -159,149 +168,17 @@ class OrderSheet {
       _fail('Import up to $bulkExcelMaxOrders orders at once.',
           'يمكن استيراد $bulkExcelMaxOrders طلب بحد أقصى في كل مرة.');
     }
-    final selected = <String>{};
-    for (final entry in mapping.entries) {
-      final field = entry.value;
-      if (!excelFields.containsKey(field) || !columns.contains(entry.key)) {
-        _fail('Check the selected columns.', 'تحقق من اختيار الأعمدة.');
-      }
-      if (!selected.add(field)) {
-        final title = excelFieldLabel(field, arabic);
-        _fail('Choose one column for $title. Ignore any duplicates.',
-            'اختر عموداً واحداً لحقل «$title» وتجاهل الأعمدة المكررة.');
-      }
-    }
-    if (selected.contains('name') &&
-        (selected.contains('first_name') || selected.contains('last_name'))) {
-      _fail('Use the full name or the separate name columns.',
-          'استخدم الاسم الكامل أو أعمدة الاسم المنفصلة.');
-    }
-    if (!selected.contains('phone') ||
-        selected.intersection({'name', 'first_name'}).isEmpty ||
-        selected
-            .intersection({'address', 'address2', 'area', 'city'}).isEmpty) {
-      _fail('Match a recipient name, phone and delivery address.',
-          'حدد أعمدة اسم المستلم ورقم الهاتف وعنوان التوصيل.');
-    }
-    if (!selected.contains('contents') && defaultContents.trim().isEmpty) {
-      _fail('Match a contents column or enter a shared description.',
-          'حدد عمود المحتويات أو أدخل وصفاً مشتركاً للشحنات.');
-    }
-    if (selected.contains('latitude') != selected.contains('longitude')) {
-      _fail('Match both latitude and longitude, or ignore both.',
-          'حدد خطي العرض والطول معاً أو تجاهلهما معاً.');
-    }
-
-    final result = <BulkOrder>[];
-    for (final row in data) {
-      final fields = <String, String>{};
-      for (final entry in mapping.entries) {
-        final text = value(row, entry.key);
-        if (text.isNotEmpty) fields[entry.value] = text;
-      }
-      fields['name'] ??= [fields['first_name'], fields['last_name']]
-          .whereType<String>()
-          .join(' ');
-      fields['address'] = [
-        fields['area'],
-        fields['city'],
-        fields['address'],
-        fields['address2']
-      ].whereType<String>().toSet().join(arabic ? '، ' : ', ');
-      fields['contents'] ??= defaultContents.trim();
-      result.add(_order(row.number, fields));
-    }
-    return List.unmodifiable(result);
+    return [for (final row in data) ExcelOrderDraft._(this, row)];
   }
 
-  BulkOrder _order(int number, Map<String, String> fields) {
-    Never invalid(String en, String ar) => throw OrderRowProblem(
-        number, arabic ? 'الصف $number — $ar' : 'Row $number — $en');
-
-    String requiredText(String key, int max) {
-      final value = fields[key] ?? '';
-      if (value.isEmpty || value.runes.length > max) {
-        invalid('Enter $key (1–$max characters).',
-            'أدخل ${excelFieldLabel(key, true)} (من 1 إلى $max حرفاً).');
-      }
-      return value;
-    }
-
-    String digits(String key) => CheckoutInput.decimal(fields[key] ?? '');
-    int? id(String key) {
-      final text = digits(key);
-      if (text.isEmpty) return null;
-      if (!RegExp(r'^[1-9]\d{0,14}$').hasMatch(text)) {
-        invalid('Enter a positive whole number for $key.',
-            'أدخل عدداً صحيحاً موجباً في ${excelFieldLabel(key, true)}.');
-      }
-      return int.parse(text);
-    }
-
-    final phone = _cleanPhone(fields['phone'] ?? '');
-    if (!CheckoutInput.validPhone(phone)) {
-      invalid('Enter an 8-digit Oman phone number, optionally with +968.',
-          'أدخل رقم هاتف عمانياً من 8 أرقام مع أو بدون ‎+968.');
-    }
-    final lat = digits('latitude');
-    final lng = digits('longitude');
-    final latitude = double.tryParse(lat);
-    final longitude = double.tryParse(lng);
-    if ((lat.isNotEmpty || lng.isNotEmpty) &&
-        (latitude == null ||
-            longitude == null ||
-            !latitude.isFinite ||
-            !longitude.isFinite ||
-            latitude < 16 ||
-            latitude > 27 ||
-            longitude < 51 ||
-            longitude > 60)) {
-      invalid('Enter both coordinates in Oman or leave both blank.',
-          'أدخل الإحداثيين داخل سلطنة عمان أو اتركهما فارغين.');
-    }
-    final amount = digits('cod_omr')
-        .replaceFirst(
-            RegExp(r'^(?:OMR|ر\.?ع\.?)\s*|\s*(?:OMR|ر\.?ع\.?)$',
-                caseSensitive: false),
-            '')
-        .trim();
-    String? cod;
-    if (fields.containsKey('cod_omr') && amount.isEmpty) {
-      invalid(
-          'Enter a COD amount in OMR.', 'أدخل مبلغ التحصيل بالريال العماني.');
-    }
-    if (amount.isNotEmpty && !RegExp(r'^0+(?:\.0{1,3})?$').hasMatch(amount)) {
-      cod = CashCheckout.normalizeGoods(amount);
-      if (cod == null) {
-        invalid('Enter COD in OMR in steps of 0.010, or leave it blank.',
-            'أدخل مبلغ التحصيل بالريال بمضاعفات 0.010 أو اتركه فارغاً.');
+  List<BulkOrder> orders({String defaultContents = ''}) {
+    final drafts = review();
+    for (final d in drafts) {
+      if (d['contents'].isEmpty && defaultContents.trim().isNotEmpty) {
+        d.edit({'contents': defaultContents});
       }
     }
-    final service = switch (fields['service']?.toLowerCase()) {
-      null ||
-      'standard' ||
-      'normal' ||
-      'regular' ||
-      'عادي' ||
-      'عادية' ||
-      'قياسي' =>
-        'standard',
-      'vip' || 'مميز' || 'سريع' || 'سريعة' => 'vip',
-      _ => invalid('Choose standard or VIP.', 'اختر عادي أو VIP.'),
-    };
-    return BulkOrder(
-      row: number,
-      name: requiredText('name', 64),
-      phone: CheckoutInput.phone(phone),
-      address: requiredText('address', 255),
-      contents: requiredText('contents', 500),
-      service: service,
-      latitude: latitude,
-      longitude: longitude,
-      codAmount: cod,
-      carrierId: id('carrier_id'),
-      branchId: id('branch_id'),
-    );
+    return List.unmodifiable(drafts.map((draft) => draft.requireOrder()));
   }
 }
 
@@ -312,4 +189,322 @@ List<BulkOrder> parseBulkExcel(Uint8List bytes, {bool arabic = false}) {
         arabic ? 'اختر ورقة الطلبات.' : 'Choose an orders sheet.');
   }
   return OrderSheet(book.read(0), arabic: arabic).orders();
+}
+
+/// One Excel row, including the original values, until the merchant confirms.
+/// An incomplete row is editable, but cannot create a checkout order.
+class ExcelOrderDraft {
+  ExcelOrderDraft._(this.sheet, this.source) {
+    readValues();
+  }
+  final OrderSheet sheet;
+  final ExcelRow source;
+  int get row => source.number;
+  final _fields = <String, String>{};
+  final _edits = <String, String>{};
+  final _conflicts = <String, List<String>>{};
+  final extra = <String, String>{};
+  String operator [](String key) => _fields[key] ?? '';
+  List<String> choices(String key) => _conflicts[key] ?? const [];
+  String _t(String en, String ar) => sheet.arabic ? ar : en;
+  static const requiredKeys = ['name', 'phone', 'address', 'contents'];
+  static const optionalKeys = [
+    'service',
+    'cod_omr',
+    'branch_id',
+    'carrier_id',
+    'latitude',
+    'longitude'
+  ];
+
+  // A house or way number next to a comma is not a GPS position.
+  static final _pair = RegExp(r'^-?\d+(?:\.\d+)?\s*[,،]\s*-?\d+(?:\.\d+)?$');
+  static bool _mapUrl(String value) {
+    final uri = Uri.tryParse(value);
+    return uri != null &&
+        const {'http', 'https'}.contains(uri.scheme) &&
+        const {
+          'maps.google.com',
+          'google.com',
+          'www.google.com',
+          'www.google.com.om',
+          'maps.google.com.om',
+          'maps.apple.com'
+        }.contains(uri.host);
+  }
+
+  static Place? mapPoint(String value) {
+    final text = CheckoutInput.decimal(value.trim());
+    if (!_pair.hasMatch(text) && !_mapUrl(text)) return null;
+    return Place.parse(text);
+  }
+
+  // Keep reference numbers and amounts on the card. Never suggest them as
+  // contact details or copy them into other orders through a shortcut.
+  static final _privateOrReference = RegExp(
+      r'\b(?:id|order|invoice|tracking|reference|ref|sku|amount|price|cost|subtotal|total|cod|fee|payment|cash|balance|paid|sender|origin|pickup|billing|merchant|seller|email)\b|رقم الطلب|فاتور|معرف|تتبع|السعر|المبلغ|الإجمالي|اجمالي|تحصيل|قيمة|رسوم|الدفع|المرسل|البائع|التاجر|البريد',
+      caseSensitive: false);
+  bool canReuse(String key, String col) {
+    final value = extra[col];
+    if (value == null ||
+        _privateOrReference.hasMatch(sheet.label(col).replaceAll('_', ' '))) {
+      return false;
+    }
+    if (key == 'phone') return _isPhone(value);
+    if (!RegExp(r'\p{L}', unicode: true).hasMatch(value) || _isPhone(value)) {
+      return false;
+    }
+    return switch (key) {
+      'name' => value.runes.length <= 64 && !RegExp(r'[@:/\d]').hasMatch(value),
+      'address' => value.runes.length <= 255,
+      'contents' => value.runes.length <= 500,
+      _ => false,
+    };
+  }
+
+  String? shortLink;
+  bool checkPin = false;
+  String get locationText => _edits.containsKey('address')
+      ? this['address']
+      : _fields['location_text'] ?? this['address'];
+  String? get governorate =>
+      _edits.containsKey('address') ? null : _fields['governorate'];
+
+  /// Re-read only after a new heading is recognized. Keep manual corrections.
+  void readValues() {
+    _fields.clear();
+    _conflicts.clear();
+    extra.clear();
+    final groups = <String, Set<String>>{};
+    for (final col in sheet.columns) {
+      final value = source.cells[col];
+      if (value == null || value.isEmpty) continue;
+      final key = sheet.mapping[col];
+      if (key == null) {
+        extra[col] = value;
+      } else {
+        (groups[key] ??= {}).add(value);
+      }
+    }
+    String combine(List<String> keys, String separator) => keys
+        .expand((k) => groups[k] ?? const <String>{})
+        .toSet()
+        .join(separator);
+    final split = [
+      ...?groups['first_name'],
+      ...?groups['last_name'],
+    ].join(' ');
+    if (split.isNotEmpty) (groups['name'] ??= {}).add(split);
+    final separator = _t(', ', '، ');
+    _fields['address'] = combine(
+        ['area', 'city', 'governorate', 'address', 'address2'], separator);
+    _fields['contents'] = combine(['contents'], separator);
+    for (final key in ['name', 'phone', ...optionalKeys]) {
+      final all = groups[key];
+      if (all == null) continue;
+      if (all.length > 1) {
+        if (key == 'phone' &&
+            all.every(_isPhone) &&
+            all
+                    .map((p) => CheckoutInput.phone(_cleanPhone(p)))
+                    .toSet()
+                    .length ==
+                1) {
+          _fields[key] = all.first;
+        } else {
+          _conflicts[key] = all.toList();
+        }
+      } else {
+        _fields[key] = all.single;
+      }
+    }
+
+    // Only a unique explicit pin can supply coordinates. Keep unresolvable
+    // links visible so a merchant can place the pin without losing the link.
+    final locations = {
+      ...?groups['coordinates'],
+      for (final value in groups['address'] ?? const <String>{})
+        if (_mapUrl(value) ||
+            MapLink.shortUrl(value) != null ||
+            _pair.hasMatch(CheckoutInput.decimal(value)))
+          value,
+    };
+    final target = locations.singleOrNull;
+    shortLink = target == null ? null : MapLink.shortUrl(target);
+    final point = target == null ? null : mapPoint(target)?.point;
+    final hasPair =
+        groups.containsKey('latitude') || groups.containsKey('longitude');
+    checkPin = locations.isNotEmpty && point == null && !hasPair;
+    if (point != null && !hasPair) {
+      _fields['latitude'] = point.latitude.toString();
+      _fields['longitude'] = point.longitude.toString();
+    } else if (locations.isNotEmpty) {
+      for (final col in source.cells.keys) {
+        if (sheet.mapping[col] == 'coordinates') {
+          extra[col] = source.cells[col]!;
+        }
+      }
+    }
+    if (groups['governorate']?.singleOrNull case final region?) {
+      _fields['governorate'] = region;
+      _fields['location_text'] =
+          combine(['area', 'city', 'address', 'address2'], separator);
+    }
+    for (final key in [
+      'quantity',
+      'delivery_notes',
+      'pickup_address',
+      'pickup_name',
+      'pickup_phone'
+    ]) {
+      final values = groups[key];
+      if (values != null) _fields[key] = values.join(separator);
+    }
+    _fields.addAll(_edits);
+  }
+
+  void edit(Map<String, String> changes) {
+    for (final entry in changes.entries) {
+      final value = entry.value.trim();
+      _fields[entry.key] = value;
+      _edits[entry.key] = value;
+    }
+  }
+
+  String get deliveryAddress => [
+        this['address'],
+        if (this['delivery_notes'].isNotEmpty) this['delivery_notes'],
+      ].join(_t(', ', '، '));
+
+  String get description => [
+        this['contents'],
+        if (this['quantity'].isNotEmpty) '× ${this['quantity']}',
+      ].join(' ');
+
+  String get pickupPhone {
+    final phone = _cleanPhone(this['pickup_phone']);
+    return CheckoutInput.validPhone(phone)
+        ? CheckoutInput.phone(phone).substring(4)
+        : phone;
+  }
+
+  Map<String, String> get problems => _validate().$1;
+
+  BulkOrder requireOrder() {
+    final (errors, order) = _validate();
+    if (order != null) return order;
+    final message = errors.values.first;
+    throw OrderRowProblem(
+        row, _t('Row $row — $message', 'الصف $row — $message'));
+  }
+
+  (Map<String, String>, BulkOrder?) _validate() {
+    final errors = <String, String>{};
+    String digits(String key) => CheckoutInput.decimal(this[key]);
+    for (final key in requiredKeys) {
+      if (this[key].isEmpty) {
+        final title = excelFieldLabel(key, sheet.arabic);
+        errors[key] = _t('Add $title', 'أضف $title');
+      }
+    }
+    for (final (key, text, max) in [
+      ('name', this['name'], 64),
+      ('address', deliveryAddress, 255),
+      ('contents', description, 500)
+    ]) {
+      if (text.runes.length > max) {
+        errors[key] =
+            _t('Use up to $max characters.', 'الحد الأقصى $max حرفاً.');
+      }
+    }
+    final phone = _cleanPhone(this['phone']);
+    if (this['phone'].isNotEmpty && !CheckoutInput.validPhone(phone)) {
+      errors['phone'] = _t(
+          'Enter an 8-digit Oman phone number, optionally with +968.',
+          'أدخل رقم هاتف عمانياً من 8 أرقام مع أو بدون ‎+968.');
+    }
+    int? id(String key) {
+      final text = digits(key);
+      if (text.isEmpty) return null;
+      if (!RegExp(r'^[1-9]\d{0,14}$').hasMatch(text)) {
+        errors[key] =
+            _t('Enter a positive whole number.', 'أدخل عدداً صحيحاً موجباً.');
+        return null;
+      }
+      return int.parse(text);
+    }
+
+    final carrier = id('carrier_id'), branch = id('branch_id');
+    final lat = digits('latitude'), lng = digits('longitude');
+    final latitude = double.tryParse(lat), longitude = double.tryParse(lng);
+    if (lat.isNotEmpty || lng.isNotEmpty) {
+      if (latitude == null ||
+          !latitude.isFinite ||
+          latitude < 16.3 ||
+          latitude > 26.4) {
+        errors['latitude'] =
+            _t('Check latitude in Oman.', 'تحقق من خط العرض في عُمان.');
+      }
+      if (longitude == null ||
+          !longitude.isFinite ||
+          longitude < 51.8 ||
+          longitude > 59.9) {
+        errors['longitude'] =
+            _t('Check longitude in Oman.', 'تحقق من خط الطول في عُمان.');
+      }
+    }
+    final amount = digits('cod_omr')
+        .replaceFirst(
+            RegExp(r'^(?:OMR|ر\.?ع\.?)\s*|\s*(?:OMR|ر\.?ع\.?)$',
+                caseSensitive: false),
+            '')
+        .trim();
+    String? cod;
+    if (this['cod_omr'].isNotEmpty &&
+        !RegExp(r'^0+(?:\.0{1,3})?$').hasMatch(amount)) {
+      cod = CashCheckout.normalizeGoods(amount);
+      if (cod == null) {
+        errors['cod_omr'] = _t(
+            'Enter COD in OMR in steps of 0.010, or leave it blank.',
+            'أدخل مبلغ التحصيل بالريال بمضاعفات 0.010 أو اتركه فارغاً.');
+      }
+    }
+    final service = switch (this['service'].toLowerCase()) {
+      '' ||
+      'standard' ||
+      'normal' ||
+      'regular' ||
+      'عادي' ||
+      'عادية' ||
+      'قياسي' =>
+        'standard',
+      'vip' || 'مميز' || 'سريع' || 'سريعة' => 'vip',
+      _ => '',
+    };
+    if (service.isEmpty) {
+      errors['service'] = _t('Choose standard or VIP.', 'اختر عادي أو VIP.');
+    }
+    for (final key in _conflicts.keys) {
+      if (!_edits.containsKey(key)) {
+        errors[key] = _t('Choose the correct value.', 'اختر القيمة الصحيحة.');
+      }
+    }
+    if (errors.isNotEmpty) return (errors, null);
+    return (
+      errors,
+      BulkOrder(
+        row: row,
+        name: this['name'],
+        phone: CheckoutInput.phone(phone),
+        address: deliveryAddress,
+        contents: description,
+        service: service,
+        latitude: latitude,
+        longitude: longitude,
+        codAmount: cod,
+        carrierId: carrier,
+        branchId: branch,
+      )
+    );
+  }
 }

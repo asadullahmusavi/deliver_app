@@ -90,6 +90,79 @@ void main() {
     });
   });
 
+  test('merchant exports preserve destination details and product quantities',
+      () {
+    matches({
+      'shipping_address_first_name': 'first_name',
+      'shipping_address_last_name': 'last_name',
+      'Consignee Mobile': 'phone',
+      'Customer Contact Number': 'phone',
+      'رقم تواصل المستلم': 'phone',
+      'الاسم الأول للمستلم': 'first_name',
+      'shippingAddressCity': 'city',
+      'Shipping Province': 'governorate',
+      'Region': 'governorate',
+      'محافظة التوصيل': 'governorate',
+      'اسم الحي': 'area',
+      'Location': 'address',
+      'الموقع': 'address',
+      'اسم الشارع': 'address',
+      'أقرب معلم': 'address2',
+      'Parcel Details': 'contents',
+      'Lineitem quantity': 'quantity',
+      'Qty.': 'quantity',
+      'كمية المنتج': 'quantity',
+      'رقم الشقة': 'address2',
+      'إحداثيات الموقع': 'coordinates',
+      'GPSCoordinates': 'coordinates',
+      'Latitude / Longitude': 'coordinates',
+      'Lat, Lng': 'coordinates',
+      'Google Maps Link': 'coordinates',
+      'رابط الموقع': 'coordinates',
+      'تعليمات التوصيل': 'delivery_notes',
+      'Driver Notes': 'delivery_notes',
+    });
+  });
+
+  test('Arabic and English names on one heading must agree', () {
+    matches({
+      'الاسم (Customer Name)': 'name',
+      'اسم المنتج Product Name': 'contents',
+      'Shipping City - الولاية': 'city',
+      'Governorate [المحافظة]': 'governorate',
+      'Recipient phone — رقم الهاتف': 'phone',
+      'الكمية / Qty': 'quantity',
+    });
+    for (final label in [
+      'Phone (اسم المستلم)',
+      'الاسم Shipping City',
+      'Sender Name / اسم المستلم',
+      'COD (Price)',
+      'COD / المبلغ',
+      'Delivery Notes | Internal Note',
+    ]) {
+      expect(predictExcelField(label), isNull, reason: label);
+    }
+  });
+
+  test('explicit sender contacts stay separate from recipient details', () {
+    matches({
+      'Sender Mobile': 'pickup_phone',
+      'Sender Name': 'pickup_name',
+      'Sender address': 'pickup_address',
+      'pickup_contact_number': 'pickup_phone',
+      'Pick up address': 'pickup_address',
+      'اسم المرسل': 'pickup_name',
+      'اسم المرسل إليه': 'name',
+      'عنوان المرسل إليه': 'address',
+      'رقم هاتف المرسل إليه': 'phone',
+      'رقم هاتف المرسل': 'pickup_phone',
+      'رقم هاتف المستلم': 'phone',
+      'موقع المرسل': 'pickup_address',
+      'موقع المستلم': 'address',
+    });
+  });
+
   test('does not guess money, service, map pins or IDs', () {
     for (final label in [
       'Order Total',
@@ -110,6 +183,15 @@ void main() {
       'Brnch ID',
       'Latitdue',
       'Longitide',
+      'GPS Cooridnates',
+      'Sender Map Link',
+      'Pickup Latitude',
+      'Delivery charge',
+      'Shipping cost',
+      'Units Price',
+      'Parcel Quantity',
+      'عدد الشحنات',
+      'Shipment Count',
       'الإجمالي',
       'سعر التوصيل',
       'المبلغ',
@@ -133,10 +215,17 @@ void main() {
       'Billing Address',
       'Billing Name',
       'Billing Phone',
-      'Sender Mobile',
       'Shipper Name',
+      'Sender Number',
+      'Warehouse Name',
+      'Pickup Branch',
+      'Collection phone',
+      'Billing Region',
+      'Invoice Address',
+      'Customer Notes',
+      'Private Notes',
+      'ملاحظات',
       'اسم المتجر',
-      'اسم المرسل',
       'رقم هاتف المستودع',
       'هاتف العامل',
       'رقم الناقل',
