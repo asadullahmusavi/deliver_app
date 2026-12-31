@@ -30,6 +30,22 @@ String _id(Object? value) {
   throw const FormatException('Invalid checkout identifier');
 }
 
+// A checkout can have a payment row before cash is requested. Only
+// an issued cash reference enables the collection/status controls.
+String? _cashReference(_Json json) {
+  final reference = json['payment_id'];
+  if (reference == null) return null;
+  final number = json['shipping_payment_id'] ?? reference;
+  if (number is int || number is String) {
+    final digits = number.toString();
+    if (RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(digits)) return digits;
+  }
+  if (json['shipping_payment_id'] != null) {
+    throw const FormatException('Invalid shipping payment number');
+  }
+  return _id(reference);
+}
+
 typedef DeliveryOptions = ({String address, String? codAmount});
 typedef DeliveryContact = ({String name, String phone, String contents});
 typedef StopPrice = ({String shipping, String? goods, int? hours});
@@ -339,8 +355,7 @@ class CashCheckout {
         throw const FormatException('Unrecognized booking receipt');
       }
       final id = _id(result['batch_id']);
-      final payment = result['payment_id'];
-      _paymentId = payment == null ? null : _id(payment);
+      _paymentId = _cashReference(result);
       _batchId = id;
       _bookingStatus = stage as String;
       _status = paymentStatus;
@@ -409,7 +424,8 @@ Future<String> createCashReference(ApiClient client, String batch) async {
   if (result['status'] != 'awaiting_collection') {
     throw const FormatException('Unrecognized cash reference');
   }
-  return _id(result['payment_id']);
+  return _cashReference(result) ??
+      (throw const FormatException('Missing cash reference'));
 }
 
 typedef BookingParcel = ({String recipient, String destination});
@@ -440,7 +456,7 @@ class BookingRequest {
         date = json['date'] as String,
         status = json['status'] as String,
         paymentStatus = json['payment_status'] as String,
-        paymentId = json['payment_id'] == null ? null : _id(json['payment_id']),
+        paymentId = _cashReference(json),
         _cashEnabled = json['can_request_cash'] == true,
         _cancelEnabled = json['can_cancel'] == true,
         parcels = _bookingParcels(json['parcels']),

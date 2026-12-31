@@ -86,7 +86,7 @@ try {
         };
         throw $e;
     }
-    $error = 'Cannot read rates. Check masar_rates, delivery_companies and branches against backend main.';
+    $error = 'Cannot read rates. Check delivery_companies and branches against backend main.';
     $pdo->exec('START TRANSACTION READ ONLY');
     DB::swap(new MySqlConnection($pdo, 'delivery_system'));
     // Reuse the actual quote rules, including duplicate and branch exclusions.
@@ -99,7 +99,7 @@ try {
 
     echo "Local delivery_system has $home home and $branch branch rates.", PHP_EOL;
     if (!$home && !$branch) {
-        $error = 'No eligible rates. Check active OM carriers, active rates, service, ETA, prices and duplicate options.';
+        $error = 'No eligible rates. Check active OM carriers, pickup_type, standard/VIP prices, times and active branches.';
         if (in_array('--allow-empty', $argv, true)) {
             echo "Warning: $error", PHP_EOL;
             exit(0);
@@ -107,7 +107,7 @@ try {
         throw new RuntimeException();
     }
     if (!$home) {
-        echo 'For branch pickup, select a branch with active rates. Home delivery needs a rate with a NULL branch_id.', PHP_EOL;
+        echo 'For branch pickup, select a branch with active rates. Home delivery needs home_delivery in pickup_type and a configured price.', PHP_EOL;
     }
 } catch (Throwable) {
     fwrite(STDERR, $error.PHP_EOL);
