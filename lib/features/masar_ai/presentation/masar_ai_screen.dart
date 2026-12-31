@@ -8,6 +8,8 @@ import '../../../core/theme/portal_style.dart';
 import '../../../core/utils/load_state.dart';
 import '../../../shared/widgets/portal_brand.dart';
 import '../../../shared/widgets/request_feedback.dart';
+import '../../../core/network/live_scope.dart';
+import '../../new_shipment/presentation/merchant_orders.dart';
 import '../../new_shipment/presentation/place_picker.dart';
 import '../data/ai_composer_repository.dart';
 import '../data/cloud_chat.dart';
@@ -467,6 +469,15 @@ class _Composer extends StatelessWidget {
                             color: Color(0xffacccff))),
                     Expanded(child: VoiceMeter(mic))
                   ] else ...[
+                    if (LiveScope.maybeOf(context) case final client?)
+                      IconButton(
+                        tooltip: loc.isArabic ? 'إرفاق طلبات Excel' : 'Attach Excel orders',
+                        icon: const Icon(Icons.attach_file_rounded, color: Color(0xFFACCCFF)),
+                        onPressed: locked ? null : () {
+                          FocusScope.of(context).unfocus();
+                          openMerchantOrders(context, client, loc);
+                        },
+                      ),
                     IconButton(
                       tooltip: loc.tr('search_by_name'),
                       icon: const Icon(Icons.place_outlined,

@@ -26,6 +26,9 @@ import '../domain/order_draft.dart';
 import 'carrier_panel.dart';
 import 'cash_checkout_screen.dart';
 import 'live_rates_panel.dart';
+import 'merchant_orders.dart';
+import '../../customer_reference/customer_reference.dart';
+import '../../engagement/presentation/merchant_access.dart';
 import 'new_shipment_controller.dart';
 import 'order_review.dart';
 import 'pickup_page.dart';
@@ -918,6 +921,22 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                       demo: widget.branches.demo)),
               const SizedBox(height: 10),
               tracking,
+              if (client != null)
+                Wrap(alignment: WrapAlignment.spaceBetween, children: [
+                  TextButton.icon(
+                    onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
+                        builder: (_) => CustomerReferenceScreen(client: client, loc: widget.loc))),
+                    icon: const Icon(Icons.qr_code_rounded),
+                    label: Text(widget.loc.isArabic ? 'رمزي وطلباتي' : 'My QR & requests'),
+                  ),
+                  if (MerchantScope.maybeOf(context)?.access == MerchantAccess.approved)
+                    TextButton.icon(
+                      onPressed: reviewing ? null : () => openMerchantOrders(context, client, widget.loc,
+                          scan: true, pickup: pickup == null ? null : Place(pickup!, origin)),
+                      icon: const Icon(Icons.qr_code_scanner_rounded),
+                      label: Text(widget.loc.isArabic ? 'رمز العميل' : 'Customer ID'),
+                    ),
+                ]),
               const SizedBox(height: 12),
             ],
             if (touring) plannerHeading(wide, touring),

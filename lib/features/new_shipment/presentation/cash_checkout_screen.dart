@@ -15,6 +15,7 @@ import '../data/cash_checkout.dart';
 import '../domain/booking_estimate.dart';
 import '../domain/checkout_draft.dart';
 import 'booking_labels.dart';
+import 'bulk_review.dart';
 import 'checkout_action_bar.dart';
 import 'new_shipment_controller.dart';
 import 'recipient_fields.dart';
@@ -249,6 +250,21 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   }
 
   Future<void> _book() async {
+    if (checkout.merchantImport && !checkout.submitted) {
+      final amount = checkout.price!.total;
+      final count = checkout.count;
+      final method = tr(checkout.useCredit ? 'credit' : 'cash');
+      final accepted = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: Text(widget.loc.isArabic ? 'تأكيد جميع الطلبات ($count)' : 'Confirm all $count orders?'),
+        content: Text('$method · $amount OMR'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('close'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(tr('confirm'))),
+        ],
+      ));
+      if (accepted != true || !mounted) return;
+    }
     // Never interrupt a retry or ask for a number already saved on the account.
     if (_needsContact && !checkout.submitted) {
       final form = GlobalKey<FormState>();
@@ -524,7 +540,9 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             children: [
               if (checkout.batchId != null) ...[
                 _line(tr('pickup_address'), _pickupAddress),
-                for (final (i, _) in checkout.stops.indexed) ...[
+                if (checkout.merchantImport)
+                  BulkReview(widget.loc, checkout, _recipients, enabled: false)
+                else for (final (i, _) in checkout.stops.indexed) ...[
                   _stopHeader(i),
                   _line(tr('checkout_destination'), _destination(i)),
                   ..._charges(i, price),
@@ -725,10 +743,12 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
               _location()
             else ...[
               PickupSummary(widget.loc, checkout, _pickupAddress,
-                  edit: checkout.submitted ? null : _editOptions()),
+                  edit: checkout.submitted || checkout.merchantImport || checkout.stops.first.customerConsentId != null ? null : _editOptions()),
             ],
           ]),
-          for (final (i, stop) in checkout.stops.indexed)
+          if (checkout.merchantImport)
+            BulkReview(widget.loc, checkout, _recipients, enabled: !_busy && editable)
+          else for (final (i, stop) in checkout.stops.indexed)
             _panel([
               if (editing)
                 _location(i)
@@ -748,6 +768,7 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                         widget.loc,
                         _recipients[i],
                         key: ObjectKey(_recipients[i]),
+                        lockedContact: stop.customerConsentId != null,
                         index: i,
                         enabled: editable,
                         last: i == checkout.stops.length - 1,

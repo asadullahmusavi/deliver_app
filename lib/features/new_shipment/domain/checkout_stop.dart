@@ -12,6 +12,7 @@ class CheckoutStop {
       required this.branch,
       this.branchConfirmed = false,
       this.branchDistanceKm,
+      this.customerConsentId,
       this.address = ''});
   final CarrierQuote rate;
   final LatLng to;
@@ -20,4 +21,5 @@ class CheckoutStop {
   final bool branchConfirmed;
   final double? branchDistanceKm;
   final String address;
+  final String? customerConsentId;
 }

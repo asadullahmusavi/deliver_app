@@ -151,11 +151,13 @@ class CashCheckout {
       {required this.from,
       required List<CheckoutStop> stops,
       this.pickup = '',
+      this.merchantImport = false,
       this.recovery})
       : stops = List.unmodifiable(stops);
 
   final ApiClient _client;
   final BookingRecovery? recovery;
+  final bool merchantImport;
   final LatLng from;
   final String pickup;
   final List<CheckoutStop> stops;
@@ -235,7 +237,7 @@ class CashCheckout {
       {bool donate = false, bool? preferredCredit}) async {
     if (submitted ||
         count < 1 ||
-        count > 100 ||
+        count > (merchantImport ? 200 : 100) ||
         origin.trim().isEmpty ||
         options.length != stops.length) {
       throw const FormatException('Invalid route');
@@ -253,7 +255,8 @@ class CashCheckout {
       final option = options[i];
       if (stop.count < 1 ||
           stop.count > 100 ||
-          from == stop.to ||
+          (from == stop.to && !merchantImport && stop.customerConsentId == null) ||
+          (stop.customerConsentId != null && stop.count != 1) ||
           !rate.canCheckout(pickup: stop.branch != null) ||
           option.address.trim().isEmpty) {
         throw const FormatException('Invalid stop');
@@ -267,6 +270,8 @@ class CashCheckout {
       for (var j = 0; j < stop.count; j++) {
         _orders.add({
           'client_order_id': 'parcel-${_orders.length}',
+          if (stop.customerConsentId case final consent?)
+            'customer_consent_id': consent,
           'destination': _stop(stop.to, option.address),
           'delivery_method':
               stop.branch == null ? 'home_delivery' : 'branch_pickup',
@@ -433,7 +438,7 @@ typedef BookingParcel = ({String recipient, String destination});
 /// Older API versions send no parcel summary. Reject a partial summary rather
 /// than understating how many parcels a cancellation will affect.
 List<BookingParcel> _bookingParcels(Object? value) {
-  if (value is! List || value.length > 100) return const [];
+  if (value is! List || value.length > 200) return const [];
   final parcels = <BookingParcel>[];
   for (final row in value) {
     if (row

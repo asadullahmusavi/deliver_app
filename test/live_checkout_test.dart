@@ -162,6 +162,78 @@ Future<void> _settleQuote(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Excel review searches all 200 contacts and submits one confirmed payment',
+      (tester) async {
+    final api = _Client()
+      ..shipping = List.filled(200, '1.500')
+      ..total = '300.500'
+      ..credit = '400.000';
+    final rate = CarrierQuote.fromJson({
+      'carrier': 'Courier', 'carrier_id': 14, 'service': 'standard',
+      'price_omr': '2.000', 'pickup_fee_omr': '0.500', 'eta_hours': 24,
+    });
+    final model = CashCheckout.forStops(api,
+        merchantImport: true,
+        pickup: 'Muscat',
+        from: const LatLng(23.55, 58.41),
+        stops: List.generate(200, (i) => CheckoutStop(
+            rate: rate, to: const LatLng(22.55, 59.50), count: 1,
+            branch: null, address: 'Sur, House $i')));
+    final contacts = List.generate(200, (i) => RecipientDraft()
+      ..name = 'Customer $i'
+      ..phone = '${90000000 + i}'
+      ..contents = 'Parcel $i');
+    final loc = await _openReview(tester, model, recipients: contacts);
+    await tester.pumpAndSettle();
+    expect(api.calls, [ApiEndpoints.checkoutQuotes]);
+    expect(find.text('1. Customer 0'), findsOneWidget);
+    expect(find.text('200. Customer 199'), findsNothing);
+    await tester.enterText(find.byType(TextField).first, 'Customer 199');
+    await tester.pumpAndSettle();
+    expect(find.text('200. Customer 199'), findsOneWidget);
+    // The progress indicator stays active behind the confirmation.
+    await tester.tap(find.text(loc.tr('checkout_submit')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('Confirm all 200 orders?'), findsOneWidget);
+    expect(api.calls, [ApiEndpoints.checkoutQuotes]);
+    await tester.tap(find.widgetWithText(FilledButton, loc.tr('confirm')));
+    await tester.pumpAndSettle();
+    expect(api.calls, [ApiEndpoints.checkoutQuotes, ApiEndpoints.shipments]);
+    expect(api.bodies.last['payment_method'], 'credit');
+    final rows = api.bodies.last['orders'] as List;
+    expect(rows, hasLength(200));
+    expect(rows.last['recipient']['phone'], '+96890000199');
+    expect(rows.first['contents'], 'Parcel 0');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('customer consent binds quote and booking, with locked contact fields',
+      (tester) async {
+    final api = _Client()..shipping = ['1.500']..total = '2.000';
+    final model = CashCheckout.forStops(api,
+        pickup: 'Muscat', from: const LatLng(23.55,58.41),
+        stops: const [CheckoutStop(
+          rate: CarrierQuote('Courier', 2, 24, carrierId: 14, service: 'standard'),
+          to: LatLng(22.55,59.50), branch: null, count: 1, address: 'Sur',
+          customerConsentId: _payment)]);
+    final loc = await _openReview(tester, model, recipients: [
+      RecipientDraft()..name = 'Sara'..phone = '90000001'..contents = 'Books'
+    ]);
+    await tester.pumpAndSettle();
+    for (final key in ['detail_recipient', 'checkout_recipient_phone']) {
+      expect(tester.widget<TextFormField>(find.byKey(ValueKey(key))).enabled, false);
+    }
+    expect(api.bodies.single['orders'][0]['recipient'], isNull);
+    await _tap(tester, find.text(loc.tr('checkout_submit')));
+    expect(api.bodies, hasLength(2));
+    for (final body in api.bodies) {
+      expect(body['orders'][0]['customer_consent_id'], _payment);
+    }
+    expect(api.bodies.last['orders'][0]['recipient']['name'], 'Sara');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   test('Funded merchant defaults to credit and cash remains explicit',
       () async {
     final client = _Client()

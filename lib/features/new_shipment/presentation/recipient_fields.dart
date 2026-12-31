@@ -14,13 +14,14 @@ class RecipientFields extends StatelessWidget {
     this.index = 0,
     this.enabled = true,
     this.last = true,
+    this.lockedContact = false,
     super.key,
   });
 
   final AppLocaleController loc;
   final RecipientDraft draft;
   final int index;
-  final bool enabled, last;
+  final bool enabled, last, lockedContact;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -33,7 +34,7 @@ class RecipientFields extends StatelessWidget {
               draft.name,
               (v) => draft.name = v,
               index: index,
-              enabled: enabled,
+              enabled: enabled && !lockedContact,
             );
             final phone = CheckoutContactField(
               loc,
@@ -41,7 +42,7 @@ class RecipientFields extends StatelessWidget {
               draft.phone,
               (v) => draft.phone = v,
               index: index,
-              enabled: enabled,
+              enabled: enabled && !lockedContact,
               phone: true,
             );
             if (box.maxWidth < MediaQuery.textScalerOf(context).scale(290)) {

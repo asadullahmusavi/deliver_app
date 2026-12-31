@@ -16,7 +16,7 @@ class BookingEstimate {
       if (price == null ||
           !rate.canCheckout(pickup: stop.branch != null) ||
           stop.count < 1 ||
-          stop.count > 100 - parcels) {
+          stop.count > 200 - parcels) {
         return const BookingEstimate._();
       }
 
