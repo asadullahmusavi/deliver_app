@@ -9,20 +9,19 @@ import 'merchant_rates.dart';
 /// One selected worksheet. Review never changes the original workbook and
 /// never drops a row, including when the screen only shows incomplete orders.
 class ExcelReview {
-  ExcelReview(this.sheet, {Place? initialPickup}) : rows = sheet.review() {
+  ExcelReview(this.sheet, {Place? initialPickup, this.directory})
+      : rows = sheet.review() {
     if (sheet.header < 0) _readUnlabelled();
-    final address = common('pickup_address');
-    if (address.isEmpty) {
-      if (!multiplePickups) pickup = initialPickup;
-    } else if (address == initialPickup?.name) {
+    if (multiplePickups) {
       pickup = initialPickup;
-    } else {
-      final exact = ExcelOrderDraft.mapPoint(address)?.point;
-      final point = exact ?? importAddressPoint(address);
-      if (point != null && address.runes.length <= 255) {
-        pickup = Place(address, point);
-        pickupApproximate = exact == null;
+      for (final address in _shared('pickup_address')) {
+        final place = _resolvePickup(address, initialPickup);
+        if (place != null) _pickupPlaces[address] = place;
       }
+    } else {
+      final address = common('pickup_address');
+      pickup = _resolvePickup(address, initialPickup);
+      pickupApproximate = pickup?.approximate ?? false;
     }
     for (final row in rows) {
       _locate(row);
@@ -30,6 +29,7 @@ class ExcelReview {
   }
 
   final OrderSheet sheet;
+  final OmanDirectory? directory;
   final List<ExcelOrderDraft> rows;
   final pins = <int, LatLng>{};
   final selectedPlaces = <int, Place>{};
@@ -54,7 +54,9 @@ class ExcelReview {
             sample(c).every((v) =>
                 v.length <= 120 &&
                 (ExcelOrderDraft.mapPoint(v) != null ||
-                    importAddressPoint(v) != null)))
+                    (directory == null
+                        ? importAddressPoint(v) != null
+                        : directory!.matchImport(v) != null))))
         .singleOrNull;
     if (area == null) return;
     other.remove(area);
@@ -70,8 +72,40 @@ class ExcelReview {
     }
   }
 
-  // Pickup values are common to the worksheet and never modified by edits
-  // to one recipient. Cache them for scrolling through large imports.
+  // Only a blank pickup may inherit the batch default. Repeated pickup
+  // addresses share their location, even when a merchant corrects it.
+  final _pickupPlaces = <String, Place>{};
+
+  Place? _resolvePickup(String address, Place? initial) {
+    if (address.isEmpty || address == initial?.name) return initial;
+    if (address.runes.length > 255) return null;
+    final exact = ExcelOrderDraft.mapPoint(address)?.point;
+    if (exact == null && directory != null) {
+      final named = directory!.matchImport(address, arabic: sheet.arabic);
+      return named == null ? null : _placeForAddress(address, named, null);
+    }
+    final point = exact ?? importAddressPoint(address);
+    if (point == null) return null;
+    return Place(address, point,
+        approximate: exact == null, explicitPin: exact != null);
+  }
+
+  Place? pickupFor(ExcelOrderDraft row) {
+    final address = row['pickup_address'];
+    if (multiplePickups && address.isNotEmpty) return _pickupPlaces[address];
+    return pickup;
+  }
+
+  void selectRowPickup(ExcelOrderDraft row, Place place) {
+    final address = row['pickup_address'];
+    if (!multiplePickups || address.isEmpty) {
+      selectPickup(place);
+      return;
+    }
+    _pickupPlaces[address] =
+        _placeForAddress(address, place, _pickupPlaces[address]);
+  }
+
   final _sharedValues = <String, Set<String>>{};
   Set<String> _shared(String key) => _sharedValues.putIfAbsent(
       key, () => rows.map((r) => r[key]).where((s) => s.isNotEmpty).toSet());
@@ -84,16 +118,22 @@ class ExcelReview {
           .singleOrNull ??
       '';
 
-  void selectPickup(Place place) {
-    final address = common('pickup_address');
+  Place _placeForAddress(String address, Place place, Place? previous) {
     // When only the pin was missing, keep the merchant's full written address.
-    pickup = pickup == null && address.isNotEmpty && address.runes.length <= 255
+    return previous == null && address.isNotEmpty && address.runes.length <= 255
         ? Place(address, place.point,
-            cityId: place.cityId, areaId: place.areaId, cityName: place.cityName,
-            areaName: place.areaName, explicitPin: place.explicitPin,
+            cityId: place.cityId,
+            areaId: place.areaId,
+            cityName: place.cityName,
+            areaName: place.areaName,
+            explicitPin: place.explicitPin,
             approximate: place.approximate)
         : place;
-    pickupApproximate = false;
+  }
+
+  void selectPickup(Place place) {
+    pickup = _placeForAddress(common('pickup_address'), place, pickup);
+    pickupApproximate = place.approximate;
   }
 
   void _locate(ExcelOrderDraft row) {
@@ -120,8 +160,16 @@ class ExcelReview {
     } else if (!row.checkPin &&
         row.locationText.isNotEmpty &&
         row.locationText.length <= 512) {
-      location =
-          importAddressPoint(row.locationText, governorate: row.governorate);
+      if (directory != null) {
+        final place = directory!.matchImport(row.locationText,
+            governorate: row.governorate, arabic: sheet.arabic);
+        if (place == null) return;
+        selectedPlaces[row.row] = place;
+        location = place.point;
+      } else {
+        location =
+            importAddressPoint(row.locationText, governorate: row.governorate);
+      }
     }
     if (location != null) {
       pins[row.row] = location;

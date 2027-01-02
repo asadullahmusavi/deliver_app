@@ -72,7 +72,7 @@ void main() {
 
   for (final language in ['en', 'ar']) {
     testWidgets(
-        'Small phone opens Excel from Masar AI without sending chat ($language)',
+        'Small phone opens Excel and PDF choices from Masar AI without sending chat ($language)',
         (tester) async {
       tester.view.physicalSize = const Size(320, 680);
       tester.view.devicePixelRatio = 1;
@@ -101,7 +101,8 @@ void main() {
       await tester.tap(find.byIcon(Icons.attach_file_rounded));
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.download_outlined), findsNothing);
-      expect(find.byIcon(Icons.attach_file), findsOneWidget);
+      expect(find.byIcon(Icons.table_chart_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.picture_as_pdf_outlined), findsOneWidget);
       expect(client.calls, 0);
       await tester.pumpWidget(const SizedBox());
     });

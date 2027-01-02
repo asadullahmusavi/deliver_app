@@ -1,6 +1,7 @@
 # Windows PowerShell 5.1+. Run after updating the Flutter checkout on main.
 param(
     [switch]$UsbPhone,
+    [switch]$SetupOrderImport,
     [switch]$UpdateMasarData,
     [switch]$RemoveDeliveryArchive
 )
@@ -64,6 +65,9 @@ if (!(Test-Path -LiteralPath "$back\vendor\autoload.php")) {
     throw "Install the Laravel dependencies with composer install in $back."
 }
 
+if ($SetupOrderImport) {
+    & "$PSScriptRoot\setup-order-import.ps1" -Backend $back
+}
 Set-Location -LiteralPath $front
 flutter.bat pub get
 Assert-MasarSuccess 'Flutter dependencies'

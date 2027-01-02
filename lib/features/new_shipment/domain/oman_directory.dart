@@ -55,6 +55,79 @@ class OmanDirectory {
           {required bool arabic}) =>
       _searchOman(query, arabic, this);
 
+  // Bulk uploads can repeat the same district hundreds of times. Index the
+  // exact names and aliases once. Picker prefixes and nearby points are never
+  // evidence that two places are the same.
+  late final _importNames = _indexImportNames();
+  Map<String, List<_SearchEntry>> _indexImportNames() {
+    final index = <String, List<_SearchEntry>>{};
+    for (final entry in _entries) {
+      for (final key in entry.names) {
+        (index[key] ??= []).add(entry);
+      }
+    }
+    return index;
+  }
+
+  static final _parts = RegExp(r'[,،;؛|\n\r]+');
+  static final _detail = RegExp(
+      r'^(?:house|building|gate|villa|street|road|way|block|apt|flat|apartment|floor|shop|unit|near|behind|opposite|بيت|منزل|بنايه|عماره|مبني|بوابه|فيلا|شارع|طريق|سكه|شقه|طابق|محل|قرب|بجانب|خلف|مقابل|[0-9]+)(?: |$)');
+
+  /// An exact wilayat or parent neighborhood disambiguates a repeated label.
+  /// Keep address details in the original row and use the most specific ID.
+  Place? matchImport(String address,
+      {String? governorate, bool arabic = false}) {
+    if (address.isEmpty || address.length > 512) return null;
+    final region =
+        governorate == null ? null : Place.governorateFor(governorate);
+    if (governorate != null && region == null) return null;
+    final keys = <String>{};
+    for (final raw in address.split(_parts)) {
+      final words = _withoutArticle(_searchText(raw)).replaceFirst(
+          RegExp('^(wilayat|city|ولايه|مدينه|governorate|محافظه) '), '');
+      final key = words.replaceAll(' ', '');
+      if (const {'', 'oman', 'عمان', 'سلطنهعمان'}.contains(key)) continue;
+      if (_importNames.containsKey(key) || _governorateKeys.containsKey(key)) {
+        keys.add(key);
+        continue;
+      }
+      // For a combined cell like "Seeb Al Khoudh", require two complete
+      // labels, one of them a wilayat, and only one possible split.
+      final parts = words.split(' ');
+      final pairs = <(String, String)>[];
+      for (var i = 1; i < parts.length; i++) {
+        final left = parts.take(i).join();
+        final right = parts.skip(i).join();
+        if ((_centers.containsKey(left) && _importNames.containsKey(right)) ||
+            (_centers.containsKey(right) && _importNames.containsKey(left))) {
+          pairs.add((left, right));
+        }
+      }
+      if (pairs.length == 1) {
+        keys.addAll([pairs.single.$1, pairs.single.$2]);
+      } else if (!_detail.hasMatch(words)) {
+        return null;
+      }
+    }
+    final candidates = <_SearchEntry>{
+      for (final key in keys) ...?_importNames[key],
+    };
+    final result = candidates.where((entry) =>
+        (region == null || region == 'pickup_${entry.area.region}') &&
+        keys.every((key) =>
+            entry.names.contains(key) ||
+            entry.district.contains(key) ||
+            entry.inArea(key) ||
+            (entry.region.contains(key) && !_centers.containsKey(key))));
+    // An alias can point at several children and their parent. Prefer a
+    // single literal directory name, but never choose between duplicates.
+    final unique = result.singleOrNull;
+    if (unique != null) return unique.area.localized(arabic);
+    final exact = result.where(
+        (entry) => _keys([entry.area.en, entry.area.ar]).any(keys.contains));
+    return exact.singleOrNull?.area.localized(arabic);
+  }
+
   // Popular city buttons use the same point and IDs as a typed city name.
   late final _centers = {
     for (final row in _entries.where((row) => row.center))

@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/config/env.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/api_client.dart';
@@ -12,17 +13,22 @@ import '../../branches/data/branches_repository_impl.dart';
 import '../../branches/domain/branch.dart';
 import '../../customer_reference/customer_reference.dart';
 import '../../engagement/presentation/merchant_access.dart';
+import '../../masar_ai/data/cloud_chat.dart';
+import '../../masar_ai/data/portal_chat.dart';
 import '../../shipments/presentation/booking_history_screen.dart';
 import '../data/booking_recovery.dart';
 import '../data/bulk_excel.dart';
 import '../data/cash_checkout.dart';
 import '../data/excel_review.dart';
 import '../data/merchant_rates.dart';
+import '../data/oman_directory_repository.dart';
+import '../data/order_document.dart';
 import '../data/pickup_book.dart';
 import '../domain/checkout_draft.dart';
 import '../domain/oman_place.dart';
 import 'cash_checkout_screen.dart';
 import 'excel_import_screen.dart';
+import 'order_attachment.dart';
 import 'pickup_page.dart';
 import 'review_style.dart';
 
@@ -39,21 +45,28 @@ Future<void> openMerchantOrders(
     return;
   }
   ApprovedCustomer? customer;
+  PlatformFile? attachment;
   if (scan) {
     customer = await Navigator.push<ApprovedCustomer>(
         context,
         MaterialPageRoute(
             builder: (_) => MerchantReferenceScreen(client: client)));
     if (customer == null || !context.mounted) return;
+  } else {
+    attachment = await chooseOrderAttachment(context, loc.isArabic);
+    if (attachment == null || !context.mounted) return;
   }
   await Navigator.push<void>(
       context,
       MaterialPageRoute(
-          builder: (_) => _OrderSetup(client, loc, customer, pickup)));
+          builder: (_) =>
+              _OrderSetup(client, loc, customer, pickup, attachment)));
 }
 
 class _OrderSetup extends StatefulWidget {
-  const _OrderSetup(this.client, this.loc, this.customer, this.initialPickup);
+  const _OrderSetup(this.client, this.loc, this.customer, this.initialPickup,
+      this.attachment);
+  final PlatformFile? attachment;
   final ApiClient client;
   final AppLocaleController loc;
   final ApprovedCustomer? customer;
@@ -71,6 +84,7 @@ class _OrderSetupState extends State<_OrderSetup> {
   List<BulkOrder> _rows = [];
   Map<int, Branch> _branches = {};
   String? _error;
+  String? _importNotice;
   ExcelReview? _excel;
   bool _busy = false, _vip = false;
   CashCheckout? _pending;
@@ -79,7 +93,9 @@ class _OrderSetupState extends State<_OrderSetup> {
   @override
   void initState() {
     super.initState();
-    if (widget.customer case final c?) {
+    if (widget.attachment case final file?) {
+      _run(() => _readFile(file));
+    } else if (widget.customer case final c?) {
       _load([
         BulkOrder(
             row: 1,
@@ -143,42 +159,38 @@ class _OrderSetupState extends State<_OrderSetup> {
   }
 
   Future<void> _pickFile() async {
-    final files = await FilePicker.pickFiles(
-        type: FileType.custom, allowedExtensions: ['xlsx']);
-    if (files.isEmpty || !mounted) return;
-    final file = files.single;
+    final file = await chooseOrderAttachment(context, widget.loc.isArabic);
+    if (file != null && mounted) await _readFile(file);
+  }
+
+  Future<void> _readFile(PlatformFile file) async {
     final bytes = BytesBuilder(copy: false);
-    if (file.extension?.toLowerCase() != 'xlsx') {
-      throw FormatException(
-          t('Choose an Excel .xlsx file.', 'اختر ملف Excel بصيغة ‎.xlsx'));
-    }
     await for (final chunk in file.readAsByteStream()) {
-      if (bytes.length + chunk.length > bulkExcelMaxBytes) {
-        throw FormatException(t('Maximum file size is 4 MB.',
-            'الحد الأقصى لحجم الملف ٤ ميغابايت.'));
+      if (!mounted) return;
+      if (bytes.length + chunk.length > OrderDocument.maxBytes) {
+        throw FormatException(t('Maximum file size is 12 MB.',
+            'الحد الأقصى لحجم الملف ١٢ ميغابايت.'));
       }
       bytes.add(chunk);
     }
     if (!mounted) return;
-    final arabic = widget.loc.isArabic;
-    final workbook = ExcelWorkbook.open(bytes.takeBytes(), arabic: arabic);
-    final names = workbook.sheetNames;
-    final index = names.length == 1
-        ? 0
-        : await showDialog<int>(
-            context: context,
-            builder: (ctx) => SimpleDialog(
-                    title:
-                        Text(t('Choose the orders sheet', 'اختر ورقة الطلبات')),
-                    children: [
-                      for (final (i, name) in names.indexed)
-                        SimpleDialogOption(
-                            onPressed: () => Navigator.pop(ctx, i),
-                            child: Text(name)),
-                    ]));
-    if (index == null || !mounted) return;
-    final review = ExcelReview(OrderSheet(workbook.read(index), arabic: arabic),
-        initialPickup: widget.initialPickup);
+    final ChatApi chat =
+        AppEnv.apiChat ? PortalChat(widget.client) : CloudChat();
+    final ExcelReview review;
+    try {
+      final document =
+          OrderDocument(widget.client, chat, arabic: widget.loc.isArabic);
+      final result =
+          await document.read(file.extension ?? '', bytes.takeBytes());
+      if (!mounted) return;
+      final directory = await OmanDirectoryRepository.load(widget.client);
+      if (!mounted) return;
+      review = ExcelReview(result.sheet,
+          initialPickup: widget.initialPickup, directory: directory);
+      _importNotice = result.notice;
+    } finally {
+      chat.close();
+    }
     _excel = review;
     _pickupDraft
       ..details = ''
@@ -192,7 +204,16 @@ class _OrderSetupState extends State<_OrderSetup> {
     if (_pending != null) return _review();
     final review = _excel!;
     final rows = review.orders();
-    if (review.pickup == null || review.rows.any(review.needsPin)) return;
+    if (review.rows
+        .any((row) => review.pickupFor(row) == null || review.needsPin(row))) {
+      return;
+    }
+    // The QR order flow can still select a default. An imported order
+    // must always have a company explicitly chosen or matched from the file.
+    if (rows.any((row) => row.carrierId == null)) {
+      throw FormatException(t('Choose a delivery company for each order.',
+          'اختر شركة توصيل لكل طلب.'));
+    }
     final branches = <int, Branch>{};
     if (rows.any((row) => row.branchId != null)) {
       for (final b in await BranchesRepositoryImpl(widget.client).directory()) {
@@ -206,14 +227,15 @@ class _OrderSetupState extends State<_OrderSetup> {
       }
     }
     if (!mounted) return;
-    _pickup = review.pickup;
+    _pickup = review.pickupFor(review.rows.first);
     _branches = branches;
     _load(rows);
     await _review();
   }
 
-  Future<void> _choose([ExcelOrderDraft? row]) async {
-    if (row == null) {
+  Future<void> _choose([ExcelOrderDraft? row, bool pickup = false]) async {
+    final origin = row == null || pickup;
+    if (origin) {
       final account = await BookingRecovery.open(widget.client);
       await _book.load(account.accountId);
     }
@@ -224,12 +246,14 @@ class _OrderSetupState extends State<_OrderSetup> {
             builder: (_) => PickupPage(
                 loc: widget.loc,
                 book: _book,
-                destination: row != null,
-                initialLink: row?.shortLink,
-                method: row?.shortLink == null
+                destination: !origin,
+                initialLink: origin ? null : row.shortLink,
+                method: origin || row.shortLink == null
                     ? PickupMethod.search
                     : PickupMethod.link,
-                center: _excel?.pins[row?.row] ??
+                center: (origin
+                        ? (row == null ? null : _excel?.pickupFor(row)?.point)
+                        : _excel?.pins[row.row]) ??
                     _excel?.pickup?.point ??
                     _pickup?.point ??
                     const LatLng(23.588, 58.383))));
@@ -240,6 +264,8 @@ class _OrderSetupState extends State<_OrderSetup> {
       } else {
         _excel!.selectPickup(place);
       }
+    } else if (pickup) {
+      _excel!.selectRowPickup(row, place);
     } else {
       _excel!.selectPin(row, place);
     }
@@ -315,6 +341,9 @@ class _OrderSetupState extends State<_OrderSetup> {
           from: pickup.point,
           pickup: pickup.name,
           pickupPlace: pickup,
+          pickups: _excel?.multiplePickups == true
+              ? [for (final row in _excel!.rows) _excel!.pickupFor(row)!]
+              : null,
           recovery: recovery,
           stops: stops,
           merchantImport: customer == null);
@@ -355,6 +384,9 @@ class _OrderSetupState extends State<_OrderSetup> {
     if (_excel case final review?) {
       return ExcelImportScreen(review,
           key: ObjectKey(review),
+          client: widget.client,
+          importNotice: _importNotice,
+          choosePickup: (row) => _run(() => _choose(row, true)),
           busy: _busy,
           error: _error,
           pending: _pending != null,
@@ -371,7 +403,7 @@ class _OrderSetupState extends State<_OrderSetup> {
         child: Scaffold(
           appBar: AppBar(
               title: Text(excel
-                  ? t('Excel orders', 'طلبات Excel')
+                  ? t('Import orders', 'استيراد الطلبات')
                   : t('Customer delivery', 'توصيل للعميل'))),
           body: SafeArea(
               child: Center(
@@ -387,26 +419,26 @@ class _OrderSetupState extends State<_OrderSetup> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                            t('1–200 orders · One pickup',
-                                                '١–٢٠٠ طلب · استلام واحد'),
+                                            _busy
+                                                ? t('Masar AI is reading your orders…',
+                                                    'مسار الذكي يقرأ طلباتك…')
+                                                : t('Import up to 200 orders',
+                                                    'استيراد حتى ٢٠٠ طلب'),
                                             style: reviewTitle),
-                                        const SizedBox(height: 6),
-                                        Text(t(
-                                            'Choose your Excel file. Review the orders and add any missing details before payment.',
-                                            'اختر ملف Excel الخاص بك. راجع الطلبات وأكمل البيانات الناقصة قبل الدفع.')),
                                         const SizedBox(height: 8),
-                                        Text(
-                                            t('Standard home delivery and the lowest available rate apply unless you specify a service, branch or carrier.',
-                                                'نختار أقل سعر متاح للتوصيل العادي إلى المنزل ما لم تحدد الخدمة أو الفرع أو الشركة.'),
-                                            style: reviewNote),
-                                        const SizedBox(height: 12),
-                                        FilledButton.icon(
-                                            onPressed: locked
-                                                ? null
-                                                : () => _run(_pickFile),
-                                            icon: const Icon(Icons.attach_file),
-                                            label: Text(t('Choose .xlsx',
-                                                'اختر ملف ‎.xlsx'))),
+                                        Text(t(
+                                            'Review each order, choose any missing delivery companies and confirm payment.',
+                                            'راجع الطلبات واختر شركات التوصيل الناقصة ثم أكّد الدفع.')),
+                                        if (!locked) ...[
+                                          const SizedBox(height: 12),
+                                          FilledButton.icon(
+                                              onPressed: () => _run(_pickFile),
+                                              icon:
+                                                  const Icon(Icons.attach_file),
+                                              label: Text(t(
+                                                  'Attach Excel or PDF',
+                                                  'إرفاق Excel أو PDF'))),
+                                        ]
                                       ]))),
                         if (!excel) ...[
                           Card(

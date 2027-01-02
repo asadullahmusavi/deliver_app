@@ -52,6 +52,14 @@ class ApiClient {
       final Response<dynamic> response = await _dio.post<dynamic>(
         path,
         data: data,
+        // OCR may take longer than an ordinary JSON request.
+        options: data is FormData
+            ? Options(
+                contentType: Headers.multipartFormDataContentType,
+                receiveTimeout: const Duration(seconds: 110),
+                followRedirects: false,
+              )
+            : null,
       );
       return _asMap(response.data);
     } on DioException catch (e) {

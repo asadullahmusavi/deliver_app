@@ -1,0 +1,122 @@
+import '../../../core/network/api_client.dart';
+import '../../../core/network/api_endpoints.dart';
+import '../domain/checkout_input.dart';
+import 'bulk_excel.dart';
+
+/// These are the carrier's delivery charges. The server adds the pickup
+/// fee once and validates all the selected rates again before payment.
+class ImportRate {
+  const ImportRate(this.id, this.name, this.service, this.branch, this.cod,
+      this.baisa, this.hours);
+
+  final int id;
+  final String name, service;
+  final int? branch;
+  final bool cod;
+  final int baisa, hours;
+
+  bool accepts(ExcelOrderDraft row, {required bool keepService}) {
+    final branchId = CheckoutInput.decimal(row['branch_id']);
+    if (branchId.isEmpty ? branch != null : branchId != '$branch') return false;
+    final value = CheckoutInput.decimal(row['cod_omr'])
+        .replaceFirst(
+            RegExp(r'^(?:OMR|ر\.?ع\.?)\s*|\s*(?:OMR|ر\.?ع\.?)$',
+                caseSensitive: false),
+            '')
+        .trim();
+    if (!cod && value.isNotEmpty && double.tryParse(value) != 0) return false;
+    final requested = row['service'].toLowerCase();
+    if (!keepService || requested.isEmpty) return true;
+    return switch (requested) {
+      'standard' ||
+      'normal' ||
+      'regular' ||
+      'عادي' ||
+      'عادية' ||
+      'قياسي' =>
+        service == 'standard',
+      'vip' || 'مميز' || 'سريع' || 'سريعة' => service == 'vip',
+      _ => false,
+    };
+  }
+
+  void assign(ExcelOrderDraft row) {
+    row.edit({
+      'carrier_id': '$id',
+      'carrier_name': name,
+      'service': service,
+    });
+  }
+}
+
+class ImportCompanies {
+  ImportCompanies(this.rates);
+  final List<ImportRate> rates;
+
+  static Future<ImportCompanies> load(ApiClient api) async {
+    final data = await api.getJson(ApiEndpoints.carriers);
+    final carriers = data['carriers'];
+    if (carriers is! List) throw const FormatException();
+    final rates = <ImportRate>[];
+    for (final c in carriers) {
+      if (c is! Map || c['name'] is! String || c['rates'] is! List) continue;
+      final id = int.tryParse('${c['id']}');
+      final name = (c['name'] as String).trim();
+      if (id == null || id <= 0 || name.isEmpty) continue;
+      for (final r in c['rates'] as List) {
+        if (r is! Map || !const {'standard', 'vip'}.contains(r['service'])) {
+          continue;
+        }
+        final price = int.tryParse('${r['price_baisa']}');
+        final hours = int.tryParse('${r['eta_hours']}');
+        final branch = int.tryParse('${r['branch_id']}');
+        if (price == null ||
+            price < 0 ||
+            price % 10 != 0 ||
+            hours == null ||
+            hours < 1 ||
+            (r['branch_id'] != null && (branch == null || branch < 1))) {
+          continue;
+        }
+        rates.add(ImportRate(id, name, r['service'] as String, branch,
+            r['cod'] == true, price, hours));
+      }
+    }
+    rates.sort((a, b) => a.baisa.compareTo(b.baisa));
+    return ImportCompanies(rates);
+  }
+
+  /// A blank company may be filled in bulk. Never overwrite a company
+  /// supplied by the merchant, including an ambiguous or unavailable name.
+  static bool unassigned(ExcelOrderDraft row) =>
+      row['carrier_id'].isEmpty &&
+      row['carrier_name'].isEmpty &&
+      row.choices('carrier_id').isEmpty &&
+      row.choices('carrier_name').isEmpty;
+
+  ImportRate? match(ExcelOrderDraft row) {
+    final id = CheckoutInput.decimal(row['carrier_id']);
+    final name = row['carrier_name'].toLowerCase();
+    if (id.isEmpty && name.isEmpty) return null;
+    return rates
+        .where((r) =>
+            (id.isEmpty || id == '${r.id}') &&
+            (name.isEmpty || name == r.name.toLowerCase()) &&
+            (row['service'].isNotEmpty || r.service == 'standard') &&
+            r.accepts(row, keepService: true))
+        .singleOrNull;
+  }
+
+  /// One choice can cover many rows with different delivery destinations.
+  /// Keep explicit service levels and require matching branches and COD.
+  Map<ImportRate, List<ExcelOrderDraft>> options(List<ExcelOrderDraft> rows,
+      {required bool bulk}) {
+    final targets = bulk ? rows.where(unassigned).toList() : rows;
+    return {
+      for (final rate in rates)
+        if (targets.where((r) => rate.accepts(r, keepService: bulk)).toList()
+            case final matches when matches.isNotEmpty)
+          rate: matches,
+    };
+  }
+}

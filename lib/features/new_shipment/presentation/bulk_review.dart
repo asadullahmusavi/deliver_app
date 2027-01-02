@@ -132,6 +132,10 @@ class _BulkReviewState extends State<BulkReview> {
                         ]),
                         Text('+968 ${c.phone}',
                             textDirection: TextDirection.ltr),
+                        if (widget.checkout.multiplePickups)
+                          Text(
+                              '${widget.loc.tr('pickup_address')} · ${widget.checkout.pickupAt(i).name}',
+                              style: reviewNote),
                         Text(widget.checkout.stops[i].address),
                         Text(c.contents),
                         if (c.cod)

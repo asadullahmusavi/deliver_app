@@ -1,0 +1,164 @@
+import 'package:delivery_portal/core/network/api_client.dart';
+import 'package:delivery_portal/core/network/api_endpoints.dart';
+import 'package:delivery_portal/features/new_shipment/data/bulk_excel.dart';
+import 'package:delivery_portal/features/new_shipment/data/excel_review.dart';
+import 'package:delivery_portal/features/new_shipment/data/import_companies.dart';
+import 'package:delivery_portal/features/new_shipment/domain/oman_place.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/excel_import_screen.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+
+class _Api extends Fake implements ApiClient {
+  int loads = 0;
+  bool retry = false;
+
+  @override
+  Future<Map<String, dynamic>> getJson(String path,
+      {Map<String, dynamic>? queryParameters}) async {
+    expect(path, ApiEndpoints.carriers);
+    loads++;
+    if (retry && loads == 1) throw const FormatException();
+    return {
+      'carriers': [
+        for (final (id, name) in [(1, 'Swift'), (2, 'Courier')])
+          {
+            'id': id,
+            'name': name,
+            'rates': [
+              for (final (service, fee, branch) in [
+                ('standard', 1000, null),
+                ('vip', 2400, null),
+                ('standard', 900, 8)
+              ])
+                {
+                  'service': service,
+                  'branch_id': branch,
+                  'price_baisa': fee,
+                  'eta_hours': 12,
+                  'cod': id == 2 && branch == null
+                },
+            ],
+          }
+      ]
+    };
+  }
+}
+
+ExcelReview _sheet(int count, {bool ar = false}) {
+  return ExcelReview(OrderSheet([
+    const ExcelRow(1, {
+      'A': 'Name',
+      'B': 'Phone',
+      'C': 'Address',
+      'D': 'Contents',
+      'E': 'Delivery company',
+      'F': 'Pickup address',
+      'G': 'Service',
+    }),
+    for (int n = 0; n < count; n++)
+      ExcelRow(n + 2, {
+        'A': 'Recipient $n',
+        'B': '${91000000 + n}',
+        'C': 'Sohar',
+        'D': 'Book',
+        if (n == 0) 'E': 'courier',
+        'F': n.isEven ? 'Seeb' : 'Nizwa',
+      })
+  ], arabic: ar));
+}
+
+void main() {
+  test('exact name, ID, service, branch and COD eligibility for the file',
+      () async {
+    final api = _Api();
+    final directory = await ImportCompanies.load(api);
+    final review = _sheet(6);
+    final rows = review.rows;
+    expect(directory.match(rows.first)?.id, 2);
+    rows.first.edit({'carrier_id': '1'});
+    expect(directory.match(rows.first), isNull);
+    rows[1].edit({'carrier_name': 'Partial'});
+    rows[2].edit({'service': 'VIP'});
+    rows[3].edit({'branch_id': '8'});
+    rows[4].edit({'cod_omr': '10.000'});
+    rows[5].edit({'carrier_id': '١'});
+    expect(directory.match(rows[5])?.name, 'Swift');
+    final options = directory.options(rows, bulk: true);
+    expect(options.keys.where((r) => r.branch == 8).length, 2);
+    for (final item in options.entries) {
+      expect(item.value, isNot(contains(rows.first)));
+      expect(item.value, isNot(contains(rows[1])));
+      expect(item.value, isNot(contains(rows[5])));
+      expect(item.value.contains(rows[2]), item.key.service == 'vip');
+      expect(item.value.contains(rows[3]), item.key.branch == 8);
+      expect(item.value.contains(rows[4]), item.key.cod);
+    }
+    final duplicate = ImportCompanies([...directory.rates, ...directory.rates]);
+    expect(duplicate.match(rows[5]), isNull);
+    expect(api.loads, 1);
+  });
+
+  test('pickup corrections stay with the source addresses', () {
+    final review = _sheet(4);
+    expect(review.multiplePickups, isTrue);
+    expect(review.rows.map((r) => review.pickupFor(r)?.name),
+        ['Seeb', 'Nizwa', 'Seeb', 'Nizwa']);
+    const newPin = Place('Muscat', LatLng(23.59, 58.41));
+    review.selectRowPickup(review.rows[1], newPin);
+    expect(review.pickupFor(review.rows[3]), newPin);
+    expect(review.pickupFor(review.rows[2])?.name, 'Seeb');
+  });
+
+  for (final ar in [false, true]) {
+    testWidgets(
+        'apply to 104 blanks, preserve supplied company and edit one row, ar=$ar',
+        (tester) async {
+      tester.view.physicalSize = const Size(350, 790);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final api = _Api()..retry = true;
+      final review = _sheet(105, ar: ar);
+      List<BulkOrder>? checkout;
+      await tester.pumpWidget(MaterialApp(
+          home: Directionality(
+              textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+              child: ExcelImportScreen(review,
+                  client: api,
+                  choosePlace: (_) {},
+                  replaceFile: () {},
+                  onContinue: () => checkout = review.orders()))));
+      await tester.pumpAndSettle();
+      await tester.tap(
+          find.text(ar ? 'تحميل شركات التوصيل' : 'Load delivery companies'));
+      await tester.pumpAndSettle();
+      expect(api.loads, 2);
+      expect(checkout, isNull);
+      final choose = ar ? 'اختر شركة التوصيل' : 'Choose delivery company';
+      await tester.tap(find.widgetWithText(FilledButton, choose));
+      await tester.pumpAndSettle();
+      expect(
+          find.textContaining(ar ? 'تطبيق على 104 طلب' : 'Apply to 104 orders'),
+          findsWidgets);
+      await tester.tap(find.text('Swift').first);
+      await tester.pumpAndSettle();
+      expect(checkout, isNull);
+      expect(review.rows[0]['carrier_name'], 'courier');
+      expect(review.rows.last['carrier_id'], '1');
+      await tester.tap(find.widgetWithText(ListTile, 'Courier').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Courier').last);
+      await tester.pumpAndSettle();
+      await tester
+          .tap(find.text(ar ? 'المتابعة للدفع' : 'Continue to payment'));
+      await tester.pumpAndSettle();
+      expect(checkout, hasLength(105));
+      expect(checkout!.first.carrierId, 2);
+      expect(checkout!.first.service, 'vip');
+      expect(checkout!.last.carrierId, 1);
+      expect(checkout!.last.service, 'standard');
+      expect(api.loads, 2);
+    });
+  }
+}

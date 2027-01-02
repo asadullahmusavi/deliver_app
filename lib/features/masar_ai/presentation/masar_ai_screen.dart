@@ -471,7 +471,9 @@ class _Composer extends StatelessWidget {
                   ] else ...[
                     if (LiveScope.maybeOf(context) case final client?)
                       IconButton(
-                        tooltip: loc.isArabic ? 'إرفاق طلبات Excel' : 'Attach Excel orders',
+                        tooltip: loc.isArabic
+                            ? 'إرفاق طلبات Excel أو PDF'
+                            : 'Attach Excel or PDF orders',
                         icon: const Icon(Icons.attach_file_rounded, color: Color(0xFFACCCFF)),
                         onPressed: locked ? null : () {
                           FocusScope.of(context).unfocus();

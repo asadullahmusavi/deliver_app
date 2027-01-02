@@ -57,6 +57,7 @@ const excelFields = <String, (String, String)>{
   'longitude': ('Longitude', 'خط الطول'),
   'cod_omr': ('Cash to collect (OMR)', 'مبلغ التحصيل بالريال العماني'),
   'service': ('Standard / VIP', 'نوع الخدمة'),
+  'carrier_name': ('Delivery company', 'شركة التوصيل'),
   'carrier_id': ('Carrier ID', 'رقم شركة التوصيل'),
   'branch_id': ('Branch ID', 'رقم الفرع'),
 };
@@ -307,7 +308,7 @@ class ExcelOrderDraft {
       if (value != null && value.runes.length <= 64) _fields[field] = value;
     }
     _fields['contents'] = combine(['contents'], separator);
-    for (final key in ['name', 'phone', ...optionalKeys]) {
+    for (final key in ['name', 'phone', 'carrier_name', ...optionalKeys]) {
       final all = groups[key];
       if (all == null) continue;
       if (all.length > 1) {

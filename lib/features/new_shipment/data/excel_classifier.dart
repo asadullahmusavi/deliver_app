@@ -163,6 +163,9 @@ const _literalOnly = {
       'قيمة التحصيل|مبلغ التحصيل عند التسليم|مبلغ الدفع عند الاستلام',
   'service': 'service|service type|delivery service|delivery service type|'
       'shipping service|نوع الخدمة|خدمة التوصيل',
+  'carrier_name': 'carrier|carrier name|courier|courier name|delivery company|'
+      'delivery company name|delivery partner|shipping carrier|shipping company|'
+      'شركة التوصيل|شركة الشحن|اسم شركة التوصيل|اسم شركة الشحن|اسم الناقل',
   'carrier_id': 'carrier id|delivery company id|courier id|'
       'رقم شركة التوصيل|معرف شركة التوصيل|معرف شركة الشحن',
   'branch_id': 'branch id|pickup branch id|رقم الفرع|معرف الفرع',
