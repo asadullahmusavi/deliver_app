@@ -57,7 +57,12 @@ class PickupBook extends ChangeNotifier {
         final point = LatLng(
             (row['lat'] as num).toDouble(), (row['lng'] as num).toDouble());
         if (Place.inRegion(point)) {
-          _places.putIfAbsent(slot, () => Place(row['name'] as String, point));
+          _places.putIfAbsent(slot, () => Place(row['name'] as String, point,
+              cityId: row['city_id'] is int ? row['city_id'] as int : null,
+              areaId: row['area_id'] is int ? row['area_id'] as int : null,
+              cityName: row['city'] is String ? row['city'] as String : null,
+              areaName: row['area'] is String ? row['area'] as String : null,
+              explicitPin: row['map_pin'] == true));
         }
       }
       _key = key;
@@ -81,7 +86,12 @@ class PickupBook extends ChangeNotifier {
               e.key.name: {
                 'name': e.value.name,
                 'lat': e.value.point.latitude,
-                'lng': e.value.point.longitude
+                'lng': e.value.point.longitude,
+                if (e.value.cityId != null) 'city_id': e.value.cityId,
+                if (e.value.areaId != null) 'area_id': e.value.areaId,
+                if (e.value.cityName != null) 'city': e.value.cityName,
+                if (e.value.areaName != null) 'area': e.value.areaName,
+                if (e.value.explicitPin) 'map_pin': true,
               },
           }));
     } catch (_) {

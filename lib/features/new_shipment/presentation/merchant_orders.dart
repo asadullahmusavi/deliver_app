@@ -305,6 +305,7 @@ class _OrderSetupState extends State<_OrderSetup> {
             branch: _branches[row.branchId]?.label,
             branchConfirmed: row.branchId != null,
             address: row.address,
+            selectedPlace: _excel?.selectedPlaces[row.row],
             city: row.city,
             area: row.area,
             explicitPin: row.latitude != null && row.longitude != null,
@@ -313,6 +314,7 @@ class _OrderSetupState extends State<_OrderSetup> {
       checkout = CashCheckout.forStops(widget.client,
           from: pickup.point,
           pickup: pickup.name,
+          pickupPlace: pickup,
           recovery: recovery,
           stops: stops,
           merchantImport: customer == null);

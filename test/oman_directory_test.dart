@@ -1,0 +1,249 @@
+import 'package:delivery_portal/core/error/app_exception.dart';
+import 'package:delivery_portal/core/localization/app_locale_controller.dart';
+import 'package:delivery_portal/core/network/api_client.dart';
+import 'package:delivery_portal/core/network/api_endpoints.dart';
+import 'package:delivery_portal/core/network/live_scope.dart';
+import 'package:delivery_portal/features/new_shipment/data/oman_directory_repository.dart';
+import 'package:delivery_portal/features/new_shipment/data/pickup_book.dart';
+import 'package:delivery_portal/features/new_shipment/domain/oman_place.dart';
+import 'package:delivery_portal/features/new_shipment/presentation/pickup_page.dart';
+import 'package:delivery_portal/shared/widgets/oman_route_map.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
+
+const _response = {
+  'governorates': [
+    {
+      'id': 1,
+      'name_en': 'Muscat',
+      'name_ar': 'مسقط',
+      'wilayats': [
+        {
+          'id': 5,
+          'name_en': 'Seeb',
+          'name_ar': 'السيب',
+          'areas': [
+            {
+              'id': 1003,
+              'name_en': 'Example Park',
+              'parent_id': 1002,
+              'shipment_area': 'Al Khoudh'
+            },
+            {
+              'id': 1002,
+              'name_en': 'Example Street',
+              'name_ar': 'شارع المثال',
+              'parent_id': 28,
+              'shipment_area': 'Al Khoudh',
+              'latitude': 23.564,
+              'longitude': 58.115
+            },
+            {
+              'id': 28,
+              'name_en': 'Al Khoudh',
+              'name_ar': 'الخوض',
+              'aliases': ['Al Khoud'],
+              'latitude': 23.56444,
+              'longitude': 58.11622
+            },
+            {
+              'id': 33,
+              'name_en': 'Al Seeb',
+              'name_ar': 'السيب',
+              'latitude': 23.67,
+              'longitude': 58.19
+            },
+            {
+              'id': 1004,
+              'name_en': 'Al Khoudh Street',
+              'parent_id': 33,
+              'shipment_area': 'Al Seeb',
+              'latitude': 23.565,
+              'longitude': 58.12
+            },
+          ],
+        },
+        {
+          'id': 4,
+          'name_en': 'Bawshar',
+          'name_ar': 'بوشر',
+          'areas': [
+            {
+              'id': 1005,
+              'name_en': 'Example City',
+              'latitude': 23.58,
+              'longitude': 58.41,
+              'parent_id': 28
+            },
+          ],
+        }
+      ],
+    },
+  ],
+};
+
+class _Client extends Fake implements ApiClient {
+  bool offline = false;
+  int calls = 0;
+  @override
+  Future<Map<String, dynamic>> getJson(String path,
+      {Map<String, dynamic>? queryParameters}) async {
+    calls++;
+    expect(path, ApiEndpoints.locations);
+    expect(queryParameters, {'areas': 1});
+    if (offline) throw const AppException(message: 'offline');
+    return _response;
+  }
+}
+
+void main() {
+  final directory = OmanDirectory.parse(_response)!;
+  List<Place> search(String text, {bool arabic = false}) =>
+      directory.suggestions(text, arabic: arabic).matches;
+
+  test('a city shows all its areas in either script without offline duplicates',
+      () {
+    for (final term in [
+      'Seeb',
+      'As Sib',
+      'السيب',
+      'Wilayat Al Seeb',
+      'Seeb city'
+    ]) {
+      final results = search(term);
+      expect(results.take(2).map((p) => p.name), ['Al Seeb', 'Al Khoudh']);
+      expect(results.map((p) => p.areaId),
+          unorderedEquals([33, 28, 1002, 1003, 1004]));
+      expect(
+          results.every((p) => p.cityId == 5 && p.cityName == 'Seeb'), isTrue);
+    }
+    expect(directory.cityCenter('Seeb', arabic: false)?.areaId, 33);
+    for (final term in ['Muscat city', 'مَدِينَة مَسْقَط', 'Masqat']) {
+      expect(search(term).map((p) => p.areaId),
+          containsAll([28, 33, 1002, 1003, 1004, 1005]));
+    }
+    expect(search('Bousher').map((p) => p.name), ['Bawshar', 'Example City']);
+    expect(search('Example City').single.areaId, 1005);
+  });
+
+  test(
+      'a neighborhood lists its streets and landmarks separately from nearby pins',
+      () {
+    final suggestions = directory.suggestions('Al Khoud', arabic: false);
+    expect(suggestions.matches.map((p) => p.areaId), [28, 1002, 1003]);
+    expect(suggestions.nearby.map((p) => p.areaId), [1004]);
+    // A street sharing the name belongs to a different neighborhood.
+    expect(search('Al Khoudh').map((p) => p.areaId), [28, 1002, 1003]);
+    expect(search('Al Khoudh Street').first.areaName, 'Al Seeb');
+    final mixed = search('Seeb، الخوض Street', arabic: true);
+    expect(mixed.map((p) => p.areaId), [1002, 1003]);
+    final street = mixed.first;
+    expect(street.name, 'شارع المثال');
+    expect(street.parentName, 'الخوض');
+    expect(street.point, const LatLng(23.564, 58.115));
+    expect(street.areaId, 1002);
+    expect(street.areaName, 'Al Khoudh');
+    expect(street.cityName, 'Seeb');
+    expect(street.explicitPin, isFalse);
+    expect(
+        search('الخَوْض', arabic: true).map((p) => p.areaId), [28, 1002, 1003]);
+    expect(search('Example Street').map((p) => p.areaId), [1002, 1003]);
+    expect(search('Example Park').single.needsPin, isTrue);
+    expect(search('Seeb Al Khoud').map((p) => p.areaId), [28, 1002, 1003]);
+    expect(search('Muscat, Seeb, Khoud, Example Park').single.areaId, 1003);
+  });
+
+  test(
+      'legacy or unavailable API leaves the offline catalog usable and retries',
+      () async {
+    expect(
+        OmanDirectory.parse({
+          'governorates': [
+            {
+              'id': 1,
+              'wilayats': [
+                {'id': 5, 'name_en': 'Seeb'}
+              ]
+            }
+          ]
+        }),
+        isNull);
+    final client = _Client()..offline = true;
+    expect(await OmanDirectoryRepository.load(client), isNull);
+    expect(Place.search('Seeb', arabic: false), isNotEmpty);
+    client.offline = false;
+    final first = OmanDirectoryRepository.load(client);
+    final again = OmanDirectoryRepository.load(client);
+    expect(await first, isNotNull);
+    expect(await again, same(await first));
+    expect(client.calls, 2);
+  });
+
+  for (final manual in [false, true]) {
+    testWidgets(
+        'live picker preserves named area, street ID and exact pin, manual=$manual',
+        (tester) async {
+      final loc = AppLocaleController();
+      final book = PickupBook(demo: false);
+      final client = _Client();
+      addTearDown(loc.dispose);
+      addTearDown(book.dispose);
+      await tester.runAsync(() async {
+        await loc.load(const Locale('en'));
+        await OmanDirectoryRepository.load(client);
+      });
+      Place? selected;
+      await tester.pumpWidget(LiveScope(
+          client: client,
+          child: MaterialApp(
+              home: Builder(
+            builder: (context) => Scaffold(
+                body: TextButton(
+              child: const Text('open'),
+              onPressed: () async {
+                selected = await Navigator.push<Place>(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => PickupPage(
+                            loc: loc,
+                            book: book,
+                            destination: manual,
+                            center: const LatLng(23.584, 58.408))));
+              },
+            )),
+          ))));
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Al Khoud');
+      await tester.pump();
+      expect(client.calls, 1);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      final name = manual ? 'Example Park' : 'Example Street';
+      await tester.tap(find.text(name));
+      await tester.pumpAndSettle();
+      if (manual) {
+        expect(selected, isNull);
+        expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+            isNull);
+        final map = tester.widget<OmanRouteMap>(find.byType(OmanRouteMap));
+        map.onToChanged!(const LatLng(23.57, 58.11));
+        await tester.pump();
+        await tester.tap(find.byType(FilledButton));
+        await tester.pumpAndSettle();
+      }
+      expect(selected?.name, name);
+      expect(selected?.cityId, 5);
+      expect(selected?.areaId, manual ? 1003 : 1002);
+      expect(selected?.areaName, 'Al Khoudh');
+      expect(selected?.cityName, 'Seeb');
+      expect(selected?.point,
+          manual ? const LatLng(23.57, 58.11) : const LatLng(23.564, 58.115));
+      expect(selected?.needsPin, isFalse);
+      expect(selected?.explicitPin, manual);
+      expect(client.calls, 1);
+    });
+  }
+}

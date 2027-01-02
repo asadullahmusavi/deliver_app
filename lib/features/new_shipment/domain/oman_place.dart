@@ -7,16 +7,41 @@ import '../../../core/utils/local_digits.dart';
 import 'oman_localities.dart';
 
 part 'oman_search.dart';
+part 'oman_directory.dart';
 
 /// A chosen location has a localized label and the same coordinates in both
 /// languages. The optional subtitle lets users recognize a cross-script match.
 class Place {
   const Place(this.name, this.point,
-      {this.alternative, this.wilayat, this.governorateKey});
+      {this.alternative,
+      this.wilayat,
+      this.governorateKey,
+      this.cityId,
+      this.areaId,
+      this.cityName,
+      this.areaName,
+      this.parentName,
+      this.needsPin = false,
+      this.explicitPin = false});
   final String name;
   final LatLng point;
   final String? alternative;
   final String? wilayat, governorateKey;
+  // Display labels follow the locale. Shipment names use the server's spelling.
+  final int? cityId, areaId;
+  final String? cityName, areaName, parentName;
+  final bool needsPin, explicitPin;
+
+  Place withPin(LatLng selected) => Place(name, selected,
+      alternative: alternative,
+      wilayat: wilayat,
+      governorateKey: governorateKey,
+      cityId: cityId,
+      areaId: areaId,
+      cityName: cityName,
+      areaName: areaName,
+      parentName: parentName,
+      explicitPin: true);
 
   static bool inRegion(LatLng point) => inPlannerRegion(point);
 
@@ -186,7 +211,7 @@ class Place {
 
   static ({List<Place> matches, List<Place> nearby}) suggestions(String query,
           {required bool arabic}) =>
-      _searchOman(query, arabic);
+      _offlineDirectory.suggestions(query, arabic: arabic);
 
   // Preserve word boundaries for exact matches in free-form addresses.
   static String addressWords(String text) => _searchText(text);
@@ -219,12 +244,43 @@ class _Area {
       : wilayatEn = wilayat?.$1 ?? en,
         wilayatAr = wilayat?.$2 ?? ar,
         point = LatLng(lat, lng),
-        labels = [en, ar, ...aliases];
+        labels = [en, ar, ...aliases],
+        cityId = null,
+        areaId = null,
+        shipmentArea = null,
+        isCity = false,
+        needsPin = false;
+
+  _Area.directory({
+    required this.en,
+    required this.ar,
+    required this.region,
+    required this.point,
+    required this.wilayatEn,
+    required this.wilayatAr,
+    required this.cityId,
+    required this.areaId,
+    required this.isCity,
+    this.shipmentArea,
+    required this.needsPin,
+    required List<String> aliases,
+  }) : labels = [en, ar, ...aliases];
+
+  _Area? parent;
+  final int? cityId, areaId;
+  final bool needsPin, isCity;
+  final String? shipmentArea;
 
   Place localized(bool arabic, {bool crossScript = false}) =>
       Place(arabic ? ar : en, point,
           wilayat: arabic ? wilayatAr : wilayatEn,
           governorateKey: 'pickup_$region',
+          cityId: cityId,
+          areaId: areaId,
+          cityName: cityId != null ? wilayatEn : null,
+          areaName: areaId != null ? (shipmentArea ?? en) : null,
+          parentName: arabic ? parent?.ar : parent?.en,
+          needsPin: needsPin,
           alternative: crossScript ? (arabic ? en : ar) : null);
 
   final String en, ar, region, wilayatEn, wilayatAr;

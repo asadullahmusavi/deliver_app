@@ -2,9 +2,11 @@ import 'package:latlong2/latlong.dart';
 import '../../branches/domain/branch.dart';
 import 'carrier_quote.dart';
 import 'checkout_draft.dart';
+import 'oman_place.dart';
 
 class OrderDraft {
   LatLng? destination;
+  Place? selectedPlace;
   String address = '';
   // A pin change invalidates its quotes, not the recipient's parcel count.
   int parcelCount = 1;

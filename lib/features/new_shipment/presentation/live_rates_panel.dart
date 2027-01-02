@@ -10,6 +10,7 @@ import '../../../shared/widgets/oman_route_map.dart';
 import '../../branches/domain/branch.dart';
 import '../data/cash_checkout.dart';
 import '../domain/carrier_quote.dart';
+import '../domain/oman_place.dart';
 import 'cash_checkout_screen.dart';
 import 'new_shipment_controller.dart';
 import 'rate_card.dart';
@@ -36,6 +37,7 @@ class LiveRatesPanel extends StatefulWidget {
     required this.to,
     required this.route,
     required this.address,
+    this.selectedPlace,
     required this.branches,
     required this.retryBranches,
     this.choosePickup,
@@ -55,6 +57,7 @@ class LiveRatesPanel extends StatefulWidget {
   final ApiClient client;
   final LatLng from, to;
   final String address;
+  final Place? selectedPlace;
   final OmanRouteResult? route;
   final LoadState<List<Branch>> branches;
   final Branch? initialBranch;
@@ -601,6 +604,7 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
             : _distance(_branch!, widget.to) / 1000,
         count: model.orders,
         to: widget.to,
+        selectedPlace: widget.selectedPlace,
         address: widget.address);
     if (widget.onSelect case final onSelect?) {
       _choiceChanged = false;

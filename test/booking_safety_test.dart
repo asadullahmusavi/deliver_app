@@ -151,6 +151,45 @@ void main() {
     expect(api.last.containsKey('sender'), isFalse);
   });
 
+  test('Named pickup and street keep directory IDs and area through booking',
+      () async {
+    final api = _Api();
+    const pickup = Place('الخوض', _from,
+        cityId: 5, areaId: 28, cityName: 'Seeb', areaName: 'Al Khoudh');
+    const street = Place('شارع البركات', LatLng(23.62951, 58.210605),
+        cityId: 5, areaId: 30001, cityName: 'Seeb', areaName: 'Al Khoudh');
+    final model = CashCheckout.forStops(api,
+        from: pickup.point,
+        pickup: pickup.name,
+        pickupPlace: pickup,
+        stops: [
+          CheckoutStop(
+            rate: _model(api).stops.first.rate,
+            to: street.point,
+            selectedPlace: street,
+            branch: 'Depot · Nizwa · #17',
+            branchConfirmed: true,
+            address: street.name,
+            count: 1,
+          ),
+        ]);
+    await model.quote(pickup.name, 'شارع البركات، بوابة ١');
+    expect(api.last['origin']['area_id'], 28);
+    final destination = api.last['orders'][0]['destination'];
+    expect(destination, {
+      'address': 'شارع البركات، بوابة ١',
+      'latitude': street.point.latitude,
+      'longitude': street.point.longitude,
+      'city': 'Seeb',
+      'area': 'Al Khoudh',
+      'city_id': 5,
+      'area_id': 30001,
+      'map_pin': false,
+    });
+    await model.bookStops(_contacts);
+    expect(api.last['orders'][0]['destination'], destination);
+  });
+
   test('Arabic directory selection uses consistent city and neighborhood names', () {
     expect(Place.shipmentLocation(const LatLng(23.613, 58.484), 'القرم، بوشر'),
         (city: 'Bawshar', area: 'Al Qurum', mapPin: false));

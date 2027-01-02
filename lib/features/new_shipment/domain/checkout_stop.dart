@@ -1,6 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
 import 'carrier_quote.dart';
+import 'oman_place.dart';
 
 /// The planner only carries rate choices and map pins into live checkout.
 /// Each stop may have several parcels for the same recipient.
@@ -16,6 +17,7 @@ class CheckoutStop {
       this.city,
       this.area,
       this.explicitPin = false,
+      this.selectedPlace,
       this.address = ''});
   final CarrierQuote rate;
   final LatLng to;
@@ -27,4 +29,5 @@ class CheckoutStop {
   final String? customerConsentId;
   final String? city, area;
   final bool explicitPin;
+  final Place? selectedPlace;
 }

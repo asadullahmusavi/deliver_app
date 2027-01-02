@@ -80,8 +80,17 @@ class _SearchEntry {
   _SearchEntry(this.area, this.district, this.region)
       : names = _keys(area.labels);
   final _Area area;
+  _SearchEntry? parent;
   final Set<String> names, district, region;
-  bool get center => area.en == area.wilayatEn || area.ar == area.wilayatAr;
+  bool get center =>
+      area.en == area.wilayatEn || area.ar == area.wilayatAr || area.isCity;
+
+  bool inArea(String term) {
+    for (var p = parent; p != null; p = p.parent) {
+      if (p.names.contains(term)) return true;
+    }
+    return false;
+  }
 
   late final _words = {
     for (final label in area.labels)
@@ -90,9 +99,27 @@ class _SearchEntry {
 
   // A token may start a word while the user types. Do not match a fragment
   // inside another name, e.g. Hail inside Suhailah in a different wilayat.
-  bool matchesWord(String word) =>
-      district.any((name) => name.startsWith(word)) ||
-      region.any((name) => name.startsWith(word)) ||
+  int? addressDepth(List<String> parts) {
+    if (parts.length < 2) return null;
+    var depth = 0;
+    for (final word in parts) {
+      if (district.any((name) => name.startsWith(word)) ||
+          region.any((name) => name.startsWith(word))) {
+        continue;
+      }
+      var distance = 0;
+      _SearchEntry? p = this;
+      while (p != null && !p.matchesNameWord(word)) {
+        p = p.parent;
+        distance++;
+      }
+      if (p == null) return null;
+      depth = math.max(depth, distance);
+    }
+    return depth;
+  }
+
+  bool matchesNameWord(String word) =>
       names.any((name) => name.startsWith(word)) ||
       (names.any((name) => name.contains(word)) &&
           _words.any((value) => value.startsWith(word)));
@@ -100,13 +127,13 @@ class _SearchEntry {
 
 // All children share the same parent keys, including aliases such as Bousher.
 // Construct them once rather than transliterating each village on every key.
-final _directory = _indexPlaces();
-List<_SearchEntry> _indexPlaces() {
+final _offlineDirectory = OmanDirectory._(_allAreas);
+List<_SearchEntry> _indexPlaces(List<_Area> areas) {
   final districts = <(String, String), Set<String>>{};
   final regions =
       _governorates.map((key, labels) => MapEntry(key, _keys(labels)));
   final rows = <_SearchEntry>[];
-  for (final area in _allAreas) {
+  for (final area in areas) {
     final district = districts.putIfAbsent(
       (area.region, area.wilayatEn),
       () => _keys([area.wilayatEn, area.wilayatAr]),
@@ -115,16 +142,22 @@ List<_SearchEntry> _indexPlaces() {
     if (row.center) district.addAll(row.names);
     rows.add(row);
   }
+  final lookup = {for (final row in rows) row.area: row};
+  for (final row in rows) {
+    if (row.area.parent == null) continue;
+    final candidate = lookup[row.area.parent];
+    // A malformed parent cycle must not trap the search loop.
+    var ancestor = candidate;
+    while (ancestor != null && ancestor != row) {
+      ancestor = ancestor.parent;
+    }
+    if (ancestor == null) row.parent = candidate;
+  }
   return rows;
 }
 
-final _parentKeys = {
-  for (final row in _directory) ...row.district,
-  for (final row in _directory) ...row.region,
-};
-
 ({List<Place> matches, List<Place> nearby}) _searchOman(
-    String query, bool arabic) {
+    String query, bool arabic, OmanDirectory directory) {
   final parts = _withoutArticle(_searchText(query)).split(' ');
   final districtOnly = parts.contains('wilayat') || parts.contains('ولايه');
   final regionOnly = parts.contains('governorate') || parts.contains('محافظه');
@@ -137,46 +170,79 @@ final _parentKeys = {
     'oman',
     'عمان'
   }.contains);
+  // Accept "Muscat City" while retaining "City" in names of landmarks.
+  const qualifiers = {'city', 'مدينه'};
+  if (parts.length > 1 && parts.any(qualifiers.contains)) {
+    final city = parts.where((p) => !qualifiers.contains(p)).join();
+    if (directory._parents.contains(city)) {
+      parts.removeWhere(qualifiers.contains);
+    }
+  }
   if (parts.isEmpty) return (matches: const [], nearby: const []);
-  final term = parts.join();
-  final parent = _parentKeys.contains(term);
+  final full = parts.join();
+  final parent = directory._parents.contains(full);
+  final scoped = parent || directory._neighborhoods.contains(full)
+      ? null
+      : directory._scopedNeighborhood(parts);
+  final term = scoped?.$2 ?? full;
+  final neighborhood = directory._neighborhoods.contains(term);
   final crossScript =
       arabic ? RegExp('[a-z]').hasMatch(term) : RegExp('[ء-ي]').hasMatch(term);
   // Keep the order of towns and villages within each group. Once a parent
   // name matches exactly, avoid unrelated substrings (e.g. Sur in Surur).
-  final results = List.generate(7, (_) => <_Area>[]);
-  for (final entry in _directory) {
+  final results = List.generate(9, (_) => <_Area>[]);
+  for (final entry in directory._entries) {
+    if (scoped != null &&
+        !entry.district.contains(scoped.$1) &&
+        !entry.region.contains(scoped.$1)) {
+      continue;
+    }
     if (parent) {
       if ((!regionOnly && entry.district.contains(term)) ||
           (!districtOnly && entry.region.contains(term))) {
-        results[entry.names.contains(term)
-                ? 0
-                : entry.center
-                    ? 1
-                    : 2]
-            .add(entry.area);
-      } else if (!regionOnly && !districtOnly && entry.names.contains(term)) {
-        results[3].add(entry.area);
+        // A whole city's neighborhoods should be easy to scan before
+        // individual streets, even when the API sends a street after its parent.
+        final rank = switch (entry) {
+          _SearchEntry(center: true) => entry.names.contains(term) ? 0 : 1,
+          _SearchEntry(parent: null) => 2,
+          _SearchEntry(area: _Area(shipmentArea: null)) => 3,
+          _ => 4,
+        };
+        results[rank].add(entry.area);
+      } else if (entry.area.cityId == null &&
+          !regionOnly &&
+          !districtOnly &&
+          entry.names.contains(term)) {
+        results[5].add(entry.area);
       }
     } else if (entry.names.contains(term)) {
       results[0].add(entry.area);
+    } else if (neighborhood) {
+      // A street outside a neighborhood might share its name. Only link
+      // explicitly assigned descendants when the full neighborhood is known.
+      if (entry.inArea(term)) {
+        final direct = entry.parent!.names.contains(term);
+        final rank = entry.area.shipmentArea == null ? 1 : 3;
+        results[direct ? rank : rank + 1].add(entry.area);
+      }
     } else if (entry.names.any((name) => name.startsWith(term))) {
       results[3].add(entry.area);
-    } else if (parts.length > 1 && parts.every(entry.matchesWord)) {
-      results[entry.center ? 3 : 4].add(entry.area);
+    } else if (entry.addressDepth(parts) case final int depth) {
+      // Show the street before its landmarks even if rows arrive out of order.
+      results[entry.center ? 3 : 4 + math.min(depth, 2)].add(entry.area);
     } else if (entry.names.any((name) => name.contains(term))) {
-      results[5].add(entry.area);
+      results[7].add(entry.area);
     } else if (term.length >= 3 &&
         (entry.district.any((name) => name.contains(term)) ||
             entry.region.any((name) => name.contains(term)))) {
-      results[6].add(entry.area);
+      results[8].add(entry.area);
     }
   }
   // When a full name is known, keep related names (e.g. West Ruwi) and
   // discard accidental substrings (e.g. As Saruwi) and unrelated parents.
-  if (!parent && results.first.isNotEmpty) {
+  if (!parent && !neighborhood && results.first.isNotEmpty) {
     final phrase = ' ${parts.join(' ')} ';
-    for (final bucket in results.skip(1)) {
+    for (final bucket in results.skip(3)) {
       bucket.retainWhere((area) => area.labels.any((label) =>
           ' ${_withoutArticle(_searchText(label))} '.contains(phrase)));
     }
@@ -187,12 +253,16 @@ final _parentKeys = {
   final exact = results.first.singleOrNull;
   // A unique neighborhood can suggest other nearby pins. These are a
   // separate section in the picker and never candidates for Excel matching.
-  if (parent || exact == null) return (matches: matches, nearby: const []);
+  if (parent || exact == null || exact.needsPin) {
+    return (matches: matches, nearby: const []);
+  }
   final exclude = matches.map((p) => p.point).toSet();
   const distance = Distance();
   final nearby = <(_Area, double)>[];
-  for (final area in _allAreas) {
-    if (area.region != exact.region ||
+  for (final entry in directory._entries) {
+    final area = entry.area;
+    if (area.needsPin ||
+        area.region != exact.region ||
         area.wilayatEn != exact.wilayatEn ||
         exclude.contains(area.point)) {
       continue;

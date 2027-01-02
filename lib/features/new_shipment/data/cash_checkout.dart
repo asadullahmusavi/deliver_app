@@ -177,6 +177,7 @@ class CashCheckout {
       {required this.from,
       required List<CheckoutStop> stops,
       this.pickup = '',
+      this.pickupPlace,
       this.merchantImport = false,
       this.recovery})
       : stops = List.unmodifiable(stops);
@@ -186,6 +187,7 @@ class CashCheckout {
   final bool merchantImport;
   final LatLng from;
   final String pickup;
+  final Place? pickupPlace;
   final List<CheckoutStop> stops;
   int get count => stops.fold(0, (sum, stop) => sum + stop.count);
   String? get donationOmr {
@@ -234,17 +236,25 @@ class CashCheckout {
 
   _Json _stop(LatLng point, String address, {CheckoutStop? stop}) {
     final selected = stop?.address ?? pickup;
-    final location = Place.shipmentLocation(
+    // Honor the user's named result even if a different neighborhood is closer.
+    // A map edit invalidates the previous directory selection.
+    final candidate = stop == null ? pickupPlace : stop.selectedPlace;
+    final place = candidate?.point == point ? candidate : null;
+    final named = place?.cityId != null && place?.areaId != null;
+    final location = named ? null : Place.shipmentLocation(
         point, selected.isEmpty ? address : selected);
-    final city = stop?.city ?? location.city;
-    final area = stop?.area ?? location.area;
+    final city = place?.cityName ?? stop?.city ?? location?.city;
+    final area = place?.areaName ?? stop?.area ?? location?.area;
     return {
       'address': address.trim(),
       'latitude': point.latitude,
       'longitude': point.longitude,
       if (city != null) 'city': city,
       if (area != null) 'area': area,
-      'map_pin': location.mapPin || (stop?.explicitPin ?? false),
+      if (named) ...{'city_id': place!.cityId, 'area_id': place.areaId},
+      'map_pin': named
+          ? place!.explicitPin
+          : location!.mapPin || (stop?.explicitPin ?? false),
     };
   }
 

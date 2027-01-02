@@ -15,7 +15,14 @@ via geoBoundaries (2022, OMN-ADM2-50036033). Oman Open Data License.
 https://www.geoboundaries.org/api/current/gbOpen/OMN/ADM2/
 https://www.ncsi.gov.om/assets/docs/gov_license.pdf
 
-Additional neighborhood coordinates © OpenStreetMap contributors (ODbL).
+Online area search includes Muscat Municipality housing areas, numbered
+phases derived from plot groups, named roads and landmarks. The selected
+names and approximate points have been matched to the Oman directory.
+https://www.mm.gov.om/opendata.aspx
+https://www.mm.gov.om/PDF/OpenDataLicense.pdf
+https://geoportal.mm.gov.om/server/rest/services/MM/EnglishWebsite_mmm12c/MapServer
+
+Additional places and roads © OpenStreetMap contributors (ODbL), January 2027.
 https://www.openstreetmap.org/copyright
 
 Changes include selecting populated places and industrial areas, assigning

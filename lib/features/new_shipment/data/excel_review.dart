@@ -32,6 +32,7 @@ class ExcelReview {
   final OrderSheet sheet;
   final List<ExcelOrderDraft> rows;
   final pins = <int, LatLng>{};
+  final selectedPlaces = <int, Place>{};
   final approximate = <int>{};
   Place? pickup;
   bool pickupApproximate = false;
@@ -87,12 +88,15 @@ class ExcelReview {
     final address = common('pickup_address');
     // When only the pin was missing, keep the merchant's full written address.
     pickup = pickup == null && address.isNotEmpty && address.runes.length <= 255
-        ? Place(address, place.point)
+        ? Place(address, place.point,
+            cityId: place.cityId, areaId: place.areaId, cityName: place.cityName,
+            areaName: place.areaName, explicitPin: place.explicitPin)
         : place;
     pickupApproximate = false;
   }
 
   void _locate(ExcelOrderDraft row) {
+    selectedPlaces.remove(row.row);
     pins.remove(row.row);
     approximate.remove(row.row);
     if (row['branch_id'].isNotEmpty) return; // The directory supplies this pin.
@@ -136,6 +140,7 @@ class ExcelReview {
       'longitude': place.point.longitude.toString(),
     });
     _locate(row);
+    if (pins[row.row] == place.point) selectedPlaces[row.row] = place;
   }
 
   void edit(ExcelOrderDraft row, Map<String, String> changes) {

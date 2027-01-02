@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
+import '../../../core/network/api_client.dart';
+import '../../../core/network/live_scope.dart';
 import '../../../core/theme/portal_style.dart';
 import '../../../shared/widgets/oman_route_map.dart';
 import '../data/map_link.dart';
+import '../data/oman_directory_repository.dart';
 import '../data/pickup_book.dart';
 import '../domain/oman_place.dart';
 import 'link_results.dart';
@@ -49,9 +52,38 @@ class _PickupPageState extends State<PickupPage> {
   FocusNode get focus => method == PickupMethod.link ? linkFocus : searchFocus;
   PickupSlot? savingAs;
   LatLng? pin;
+  Place? _pendingMapArea;
+  ApiClient? _client;
+  OmanDirectory? _directory;
+  bool _loadingDirectory = false;
   bool busy = false;
   AppLocaleController get loc => widget.loc;
   String tr(String key) => loc.tr(key);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final client = widget.book.demo ? null : LiveScope.maybeOf(context);
+    if (client == _client) return;
+    _client = client;
+    _directory = null;
+    _loadingDirectory = false;
+    if (method == PickupMethod.search) _loadDirectory();
+  }
+
+  void _loadDirectory() {
+    final client = _client;
+    if (client == null || _loadingDirectory || _directory != null) return;
+    _loadingDirectory = true;
+    OmanDirectoryRepository.load(client).then((directory) {
+      if (mounted && client == _client) {
+        setState(() {
+          _directory = directory;
+          _loadingDirectory = false;
+        });
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -67,7 +99,14 @@ class _PickupPageState extends State<PickupPage> {
     if (next != method) {
       focus.unfocus();
       input.clear();
-      setState(() => method = next);
+      setState(() {
+        if (_pendingMapArea != null) {
+          _pendingMapArea = null;
+          pin = null;
+        }
+        method = next;
+        if (next == PickupMethod.search) _loadDirectory();
+      });
     }
     // Chrome keeps a separate editing element for each keyboard type.
     // Attach the new field before requesting its keyboard.
@@ -80,6 +119,14 @@ class _PickupPageState extends State<PickupPage> {
 
   Future<void> select(Place value, {PickupSlot? saved}) async {
     if (busy) return;
+    if (value.needsPin) {
+      switchMethod(PickupMethod.map);
+      setState(() {
+        _pendingMapArea = value;
+        pin = null;
+      });
+      return;
+    }
     final slot = savingAs ?? saved;
     if (savingAs != null) {
       setState(() => busy = true);
@@ -100,6 +147,14 @@ class _PickupPageState extends State<PickupPage> {
               '${tr(slot.label)} — ${value.name}',
               value.point,
               alternative: value.name,
+              cityId: value.cityId,
+              areaId: value.areaId,
+              cityName: value.cityName,
+              areaName: value.areaName,
+              explicitPin: value.explicitPin,
+              parentName: value.parentName,
+              wilayat: value.wilayat,
+              governorateKey: value.governorateKey,
             ),
     );
   }
@@ -224,9 +279,15 @@ class _PickupPageState extends State<PickupPage> {
     final key = ValueKey((method, input.text, savingAs));
     if (q.isNotEmpty) {
       final coords = Place.coordinates(q);
+      // Avoid selecting a stale offline match while live IDs are loading.
+      if (coords.isEmpty && _loadingDirectory) {
+        return const Align(
+            alignment: Alignment.topCenter, child: LinearProgressIndicator());
+      }
       final suggestions = coords.isNotEmpty
           ? (matches: coords, nearby: const <Place>[])
-          : Place.suggestions(q, arabic: loc.isArabic);
+          : _directory?.suggestions(q, arabic: loc.isArabic) ??
+              Place.suggestions(q, arabic: loc.isArabic);
       final matches = [...suggestions.matches, ...suggestions.nearby];
       final headers = [
         if (coords.length > 1) heading('choose_map_point'),
@@ -256,8 +317,11 @@ class _PickupPageState extends State<PickupPage> {
           final detail = [
             if (place.alternative != null && place.alternative != place.name)
               place.alternative,
+            if (place.parentName != null && place.parentName != place.wilayat)
+              place.parentName,
             if (place.governorateKey != null) areaDescription(loc, place),
-            if (repeated.contains(label(place)))
+            if (place.needsPin) tr('from_map'),
+            if (!place.needsPin && repeated.contains(label(place)))
               '${place.point.latitude.toStringAsFixed(5)}, ${place.point.longitude.toStringAsFixed(5)}',
           ];
           final result = row(place.name,
@@ -291,7 +355,10 @@ class _PickupPageState extends State<PickupPage> {
           for (final slot in slots) savedRow(slot),
         ],
         heading('pickup_popular'),
-        for (final area in popular) popularRow(area),
+        if (_loadingDirectory)
+          const LinearProgressIndicator()
+        else
+          for (final area in popular) popularRow(area),
       ],
     );
   }
@@ -312,7 +379,8 @@ class _PickupPageState extends State<PickupPage> {
   }
 
   Widget popularRow(String name) {
-    final place = Place.namedArea(name, arabic: loc.isArabic).single;
+    final place = _directory?.cityCenter(name, arabic: loc.isArabic) ??
+        Place.namedArea(name, arabic: loc.isArabic).single;
     return row(place.name, areaDescription(loc, place), () => select(place));
   }
 
@@ -320,7 +388,7 @@ class _PickupPageState extends State<PickupPage> {
   Widget build(BuildContext context) {
     final map = method == PickupMethod.map;
     final link = method == PickupMethod.link;
-    final center = pin ?? widget.center;
+    final center = pin ?? _pendingMapArea?.point ?? widget.center;
     final controls = <Widget>[
       Row(
         children: [
@@ -423,8 +491,10 @@ class _PickupPageState extends State<PickupPage> {
     ];
     final content = <Widget>[
       if (map) ...[
-        Text(tr(
-            widget.destination ? 'home_recipient_hint' : 'home_pickup_hint')),
+        Text([
+          if (_pendingMapArea != null) _pendingMapArea!.name,
+          tr(widget.destination ? 'home_recipient_hint' : 'home_pickup_hint'),
+        ].join(' · ')),
         const SizedBox(height: 6),
         Expanded(
           child: ClipRRect(
@@ -448,10 +518,11 @@ class _PickupPageState extends State<PickupPage> {
             onPressed: pin == null || busy
                 ? null
                 : () => select(
-                      Place(
-                        '${center.latitude.toStringAsFixed(5)}, ${center.longitude.toStringAsFixed(5)}',
-                        center,
-                      ),
+                      _pendingMapArea?.withPin(center) ??
+                          Place(
+                            '${center.latitude.toStringAsFixed(5)}, ${center.longitude.toStringAsFixed(5)}',
+                            center,
+                          ),
                     ),
             child: Text(tr('confirm')),
           ),

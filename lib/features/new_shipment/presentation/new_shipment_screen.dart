@@ -311,6 +311,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     }
   }
 
+  Place? selectedPickup;
   LatLng origin = const LatLng(23.556, 58.405);
   String? pickup;
   bool movingOrigin = false;
@@ -345,7 +346,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     super.dispose();
   }
 
-  void setPoint(LatLng point, {required bool isPickup, String? name}) {
+  void setPoint(LatLng point, {required bool isPickup, String? name, Place? place}) {
     if (!isPickup && needsPickup) return;
     final order = basket.current;
     final label = name ?? NewShipmentController.coordinates(point);
@@ -358,16 +359,19 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
         }
         origin = point;
         pickup = label;
+        selectedPickup = place;
       } else {
         if (order.destination != point) {
           resetRoute();
           order.liveBranch = null;
           order.liveRecipient.details = '';
         }
-        if (order.destination != point || order.address != label) {
+        if (order.destination != point || order.address != label ||
+            order.selectedPlace?.areaId != place?.areaId) {
           selections.remove(order);
         }
         order.destination = point;
+        order.selectedPlace = place;
         order.address = label;
       }
       movingOrigin = false;
@@ -411,7 +415,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 center: isPickup ? origin : order.destination ?? origin,
                 method: method)));
     if (!mounted || result == null || order != basket.current) return;
-    setPoint(result.point, isPickup: isPickup, name: result.name);
+    setPoint(result.point, isPickup: isPickup, name: result.name, place: result);
   }
 
   Future<void> review({bool chooseSampleCarrier = false}) async {
@@ -472,6 +476,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     removed.clear();
     draft = DemoBasket();
     pickup = null;
+    selectedPickup = null;
     pickupDraft = PickupDraft();
     resetRoute();
     expanded = false;
@@ -521,6 +526,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
               recovery: account,
               from: origin,
               pickup: pickup!,
+              pickupPlace: selectedPickup,
               stops: [
                 for (final order in draft.orders) selections[order]!.stop
               ]);
@@ -932,7 +938,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                   if (MerchantScope.maybeOf(context)?.access == MerchantAccess.approved)
                     TextButton.icon(
                       onPressed: reviewing ? null : () => openMerchantOrders(context, client, widget.loc,
-                          scan: true, pickup: pickup == null ? null : Place(pickup!, origin)),
+                          scan: true, pickup: pickup == null ? null : selectedPickup ?? Place(pickup!, origin)),
                       icon: const Icon(Icons.qr_code_scanner_rounded),
                       label: Text(widget.loc.isArabic ? 'رمز العميل' : 'Customer ID'),
                     ),
@@ -993,6 +999,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                   from: from,
                   to: point,
                   address: order.address,
+                  selectedPlace: order.selectedPlace,
                   initialCount: order.parcelCount,
                   initialBranch: order.liveBranch,
                   maxCount: NewShipmentController.maxOrders -
