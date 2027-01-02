@@ -30,20 +30,45 @@ String _id(Object? value) {
   throw const FormatException('Invalid checkout identifier');
 }
 
-// A checkout can have a payment row before cash is requested. Only
-// an issued cash reference enables the collection/status controls.
-String? _cashReference(_Json json) {
+// The payment row is shared by all parcels and exists before a cash request.
+// Keep its ID separate from the cash reference shown in the app.
+typedef _PaymentReferences = ({String? row, String? cash});
+
+String _paymentNumber(Object value) {
+  final digits = value.toString();
+  if ((value is int || value is String) &&
+      RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(digits)) {
+    return digits;
+  }
+  throw const FormatException('Invalid customer payment number');
+}
+
+_PaymentReferences _paymentReferences(_Json json) {
+  final customer = json['customer_payment_id'];
+  final shipping = json['shipping_payment_id'];
+  final current = customer == null ? null : _paymentNumber(customer);
+  final legacy = shipping == null ? null : _paymentNumber(shipping);
+  if (current != null && legacy != null && current != legacy) {
+    throw const FormatException('Conflicting payment numbers');
+  }
+  final number = current ?? legacy;
   final reference = json['payment_id'];
-  if (reference == null) return null;
-  final number = json['shipping_payment_id'] ?? reference;
-  if (number is int || number is String) {
-    final digits = number.toString();
-    if (RegExp(r'^[1-9][0-9]{0,18}$').hasMatch(digits)) return digits;
+  final status = json['payment_status'] ?? json['status'];
+  if (reference == null) {
+    final issued =
+        const {'awaiting_collection', 'paid', 'collected'}.contains(status);
+    return (row: number, cash: issued ? number : null);
   }
-  if (json['shipping_payment_id'] != null) {
-    throw const FormatException('Invalid shipping payment number');
+  // Earlier API versions issued a UUID and optionally a public payment number.
+  if (reference is String && reference.contains('-')) {
+    final uuid = _id(reference);
+    return (row: number, cash: number ?? uuid);
   }
-  return _id(reference);
+  final cash = _paymentNumber(reference);
+  if (number != null && cash != number) {
+    throw const FormatException('Mismatched cash reference');
+  }
+  return (row: number ?? cash, cash: cash);
 }
 
 typedef DeliveryOptions = ({String address, String? codAmount});
@@ -191,7 +216,7 @@ class CashCheckout {
   bool get submitted => _submission != null;
   String? get submissionReference =>
       _submission?['client_request_id'] as String?;
-  String? _batchId, _paymentId, _bookingStatus;
+  String? _batchId, _paymentId, _customerPaymentId, _bookingStatus;
   String? get bookingStatus => _bookingStatus;
   bool _cashAllowed = false;
   bool get canCollect =>
@@ -202,6 +227,7 @@ class CashCheckout {
       _status == 'pending';
   String? get batchId => _batchId;
   String? get paymentId => _paymentId;
+  String? get customerPaymentId => _customerPaymentId;
   String? _status;
   String? get status => _status;
 
@@ -360,7 +386,9 @@ class CashCheckout {
         throw const FormatException('Unrecognized booking receipt');
       }
       final id = _id(result['batch_id']);
-      _paymentId = _cashReference(result);
+      final payment = _paymentReferences(result);
+      _customerPaymentId = payment.row;
+      _paymentId = payment.cash;
       _batchId = id;
       _bookingStatus = stage as String;
       _status = paymentStatus;
@@ -389,7 +417,8 @@ class CashCheckout {
 
   Future<void> requestCollection() async {
     if (!canCollect) return;
-    _paymentId = await createCashReference(_client, _batchId!);
+    _paymentId = await createCashReference(_client, _batchId!,
+        customerPaymentId: _customerPaymentId);
     _status = 'awaiting_collection';
   }
 
@@ -398,7 +427,12 @@ class CashCheckout {
     if (id == null) return;
     final result = await _client.getJson(ApiEndpoints.paymentStatus(id));
     final value = result['status'];
-    if (result['batch_id'] != _batchId ||
+    final payment = _paymentReferences(result);
+    if ((payment.cash != null && payment.cash != id) ||
+        (payment.row != null &&
+            _customerPaymentId != null &&
+            payment.row != _customerPaymentId) ||
+        result['batch_id'] != _batchId ||
         result['currency'] != 'OMR' ||
         result['amount_omr'] != _price?.total ||
         value is! String ||
@@ -412,12 +446,14 @@ class CashCheckout {
     } else if (value == 'void' && _bookingStatus == 'pending_review') {
       _bookingStatus = null;
     }
+    _customerPaymentId ??= payment.row;
     _status = value;
   }
 }
 
 /// Both entry points reuse the same retry key, including after a restart.
-Future<String> createCashReference(ApiClient client, String batch) async {
+Future<String> createCashReference(ApiClient client, String batch,
+    {String? customerPaymentId}) async {
   final result = await client.postJson(
     ApiEndpoints.payments,
     data: {
@@ -426,10 +462,17 @@ Future<String> createCashReference(ApiClient client, String batch) async {
       'method': 'cash',
     },
   );
-  if (result['status'] != 'awaiting_collection') {
+  if (result['status'] != 'awaiting_collection' ||
+      (result['batch_id'] != null && result['batch_id'] != batch)) {
     throw const FormatException('Unrecognized cash reference');
   }
-  return _cashReference(result) ??
+  final payment = _paymentReferences(result);
+  if (customerPaymentId != null &&
+      payment.row != null &&
+      customerPaymentId != payment.row) {
+    throw const FormatException('Collection is for a different payment');
+  }
+  return payment.cash ??
       (throw const FormatException('Missing cash reference'));
 }
 
@@ -461,7 +504,7 @@ class BookingRequest {
         date = json['date'] as String,
         status = json['status'] as String,
         paymentStatus = json['payment_status'] as String,
-        paymentId = _cashReference(json),
+        _payment = _paymentReferences(json),
         _cashEnabled = json['can_request_cash'] == true,
         _cancelEnabled = json['can_cancel'] == true,
         parcels = _bookingParcels(json['parcels']),
@@ -473,7 +516,9 @@ class BookingRequest {
             .toList(growable: false);
 
   final String id, total, date, status, paymentStatus;
-  final String? paymentId;
+  final _PaymentReferences _payment;
+  String? get paymentId => _payment.cash;
+  String? get customerPaymentId => _payment.row;
   final List<String> trackingNumbers;
   final List<BookingParcel> parcels;
   final bool _cashEnabled, _cancelEnabled;

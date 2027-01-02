@@ -2,6 +2,7 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
 import '../../../core/network/response_list.dart';
+import '../../../core/utils/local_digits.dart';
 
 enum MerchantStatus { pending, approved }
 
@@ -60,9 +61,17 @@ class EngagementRepository {
   Future<RewardsBalance> rewards() async =>
       RewardsBalance.fromJson(await _client.getJson(ApiEndpoints.rewards));
 
+  // Existing user codes have eight characters. Preserve older invitation formats.
+  static String _referralCode(String code) {
+    final value = LocalDigits.digits(code.trim());
+    return RegExp(r'^[a-zA-Z0-9]{8}$').hasMatch(value)
+        ? value.toLowerCase()
+        : code.trim();
+  }
+
   Future<void> claim(String code) async {
     final row = await _client.postJson('${ApiEndpoints.referrals}/claim',
-        data: {'code': code.trim()});
+        data: {'code': _referralCode(code)});
     if (row['accepted'] != true) {
       throw const FormatException('Invitation rejected');
     }
@@ -77,7 +86,7 @@ class EngagementRepository {
     final link = row['share_url'];
     final uri = link is String ? Uri.tryParse(link) : null;
     final valid = uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
-    return (code: code.trim(), link: valid ? uri.toString() : null);
+    return (code: _referralCode(code), link: valid ? uri.toString() : null);
   }
 
   Future<({int id, int? score})> ratingSnapshot() async {

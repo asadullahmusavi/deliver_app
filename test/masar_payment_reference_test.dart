@@ -56,4 +56,46 @@ void main() {
     expect(page.items.single.paymentId, isNull);
     expect(page.items.single.canCollect, isTrue);
   });
+
+  test('payment rows and cash references have separate lifetimes', () async {
+    for (final state in [
+      'pending',
+      'awaiting_collection',
+      'paid',
+      'credit_paid',
+      'void'
+    ]) {
+      final client = _Payments({
+        'customer_payment_id': 42,
+        'payment_id': null,
+        'payment_status': state,
+        'can_cancel': true,
+      });
+      final request = (await BookingRequest.load(client, 1)).items.single;
+      expect(request.customerPaymentId, '42');
+      expect(request.canCollect, state == 'pending');
+      expect(request.canCancel, !['paid', 'void'].contains(state));
+      expect(request.paymentId,
+          ['awaiting_collection', 'paid'].contains(state) ? '42' : null);
+    }
+  });
+
+  test('cash must match the payment and batch that the user requested',
+      () async {
+    Future<String> collect(Map<String, dynamic> fields) =>
+        createCashReference(_Payments(fields), _batch, customerPaymentId: '42');
+    expect(
+        await collect({'customer_payment_id': '42', 'payment_id': 42}), '42');
+    expect(await collect({'customer_payment_id': 42}), '42');
+    for (final fields in [
+      {'customer_payment_id': 43},
+      {'customer_payment_id': 42, 'payment_id': '43'},
+      {'customer_payment_id': '42', 'shipping_payment_id': 43},
+      {'customer_payment_id': '42', 'batch_id': 'another-booking'},
+      {'customer_payment_id': 0},
+      {'customer_payment_id': '42.00'},
+    ]) {
+      await expectLater(collect(fields), throwsFormatException);
+    }
+  });
 }

@@ -27,6 +27,7 @@ class _Client extends Fake implements ApiClient {
   Completer<void>? quoteGate;
   String bookingStatus = 'pending_review';
   String paymentStatus = 'pending';
+  int? customerPaymentId;
   Map<String, bool> quoteFlags = const {};
   String? credit;
   String total = '3.500';
@@ -60,12 +61,15 @@ class _Client extends Fake implements ApiClient {
         },
       ApiEndpoints.shipments => {
           'batch_id': _batch,
+          'customer_payment_id': customerPaymentId,
+          'payment_id': null,
           'total_omr': total,
           'status': bookingStatus,
           'payment_status': paymentStatus,
         },
       ApiEndpoints.payments => {
-          'payment_id': _payment,
+          'customer_payment_id': customerPaymentId,
+          'payment_id': customerPaymentId?.toString() ?? _payment,
           'status': 'awaiting_collection',
         },
       _ => throw StateError(path),
@@ -79,9 +83,11 @@ class _Client extends Fake implements ApiClient {
       return {'id': 7, 'name': 'Sender', 'phone': '+96891234567'};
     }
     calls.add(path);
-    expect(path, ApiEndpoints.paymentStatus(_payment));
+    expect(path,
+        ApiEndpoints.paymentStatus(customerPaymentId?.toString() ?? _payment));
     return {
       'currency': 'OMR',
+      'customer_payment_id': customerPaymentId,
       'batch_id': _batch,
       'amount_omr': total,
       'booking_status': bookingStatus,
@@ -315,6 +321,25 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  test('Cash collection keeps the booking payment and donation', () async {
+    final client = _Client()
+      ..customerPaymentId = 42
+      ..donation = '0.125'
+      ..total = '3.625';
+    final model = _checkout(client, extras: true);
+    await model.quote('Muscat', 'Sur', donate: true);
+    await _submit(model);
+    expect(model.customerPaymentId, '42');
+    expect(model.paymentId, isNull);
+    expect(model.canCollect, isTrue);
+    await model.requestCollection();
+    expect(model.paymentId, '42');
+    expect(model.canCollect, isFalse);
+    client.paymentStatus = 'paid';
+    await model.refreshStatus();
+    expect(model.status, 'paid');
+  });
+
   test('Cash submission and collection retry the original requests', () async {
     final client = _Client();
     final model = _checkout(client);
@@ -416,6 +441,12 @@ void main() {
     expect(orders, hasLength(3));
     expect(orders.map((row) => row['carrier_id']), [14, 14, 12]);
     expect(orders.map((row) => row['branch_id']), [5, 5, null]);
+    for (final body in client.bodies) {
+      final lines = body['orders'] as List<dynamic>;
+      expect(lines.map((row) => row['service']), ['vip', 'vip', 'standard']);
+      expect(lines.map((row) => row['delivery_method']),
+          ['branch_pickup', 'branch_pickup', 'home_delivery']);
+    }
     expect(orders.map((row) => row['recipient']['name']),
         ['First', 'First', 'Second']);
     expect(orders.map((row) => row['cod_amount_omr']), [null, null, '12.500']);

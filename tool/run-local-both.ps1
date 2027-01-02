@@ -1,5 +1,9 @@
 # Windows PowerShell 5.1+. Run after updating the Flutter checkout on main.
-param([switch]$UsbPhone, [switch]$ApplyConsentMigration)
+param(
+    [switch]$UsbPhone,
+    [switch]$UpdateMasarData,
+    [switch]$RemoveDeliveryArchive
+)
 $ErrorActionPreference = 'Stop'
 $front = Split-Path -Parent $PSScriptRoot
 $back = if ($env:MASAR_BACKEND_DIR) { $env:MASAR_BACKEND_DIR } else { 'D:\Delivery_system_backend_fork' }
@@ -64,28 +68,22 @@ Set-Location -LiteralPath $front
 flutter.bat pub get
 Assert-MasarSuccess 'Flutter dependencies'
 
-if ($ApplyConsentMigration) {
-    $php = (Get-Command php.exe -ErrorAction SilentlyContinue | Select-Object -First 1).Source
-    if (!$php) { $php = 'C:\xampp\php\php.exe' }
-    if (!(Test-Path -LiteralPath $php)) { throw 'PHP is required.' }
-    $migration = 'database/migrations/2026_12_31_000001_create_masar_delivery_consents_table.php'
-    $previousConfig = $env:APP_CONFIG_CACHE
-    $previousRoutes = $env:APP_ROUTES_CACHE
-    $previousCache = $env:CACHE_DRIVER
+if ($UpdateMasarData -or $RemoveDeliveryArchive) {
+    if (!(Get-Command php.exe -CommandType Application -ErrorAction SilentlyContinue)) {
+        $phpDir = @('C:\xampp\php', 'D:\xampp\php') |
+            Where-Object { Test-Path -LiteralPath "$_\php.exe" } | Select-Object -First 1
+        if (!$phpDir) { throw 'Add php.exe to PATH and retry.' }
+        $env:Path = "$phpDir;$env:Path"
+    }
+    $options = @()
+    if ($UpdateMasarData) { $options += '--update' }
+    if ($RemoveDeliveryArchive) { $options += '--remove-archive' }
     Push-Location -LiteralPath $back
     try {
-        $env:APP_CONFIG_CACHE = "bootstrap/cache/masar-local-$([guid]::NewGuid()).php"
-        $env:APP_ROUTES_CACHE = "bootstrap/cache/masar-routes-$([guid]::NewGuid()).php"
-        $env:CACHE_DRIVER = 'file'
-        & $php "$PSScriptRoot\check-local-rates.php" --check-cache --allow-empty
-        Assert-MasarSuccess 'Checking local delivery_system database'
-        & $php artisan migrate "--path=$migration" --force
-        Assert-MasarSuccess 'Applying only the Masar consent migration'
+        & php.exe "$PSScriptRoot\masar-local-data.php" @options
+        Assert-MasarSuccess 'Updating local Masar data'
     } finally {
         Pop-Location
-        $env:APP_CONFIG_CACHE = $previousConfig
-        $env:APP_ROUTES_CACHE = $previousRoutes
-        $env:CACHE_DRIVER = $previousCache
     }
 }
 
