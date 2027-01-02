@@ -13,6 +13,9 @@ class CheckoutStop {
       this.branchConfirmed = false,
       this.branchDistanceKm,
       this.customerConsentId,
+      this.city,
+      this.area,
+      this.explicitPin = false,
       this.address = ''});
   final CarrierQuote rate;
   final LatLng to;
@@ -22,4 +25,6 @@ class CheckoutStop {
   final double? branchDistanceKm;
   final String address;
   final String? customerConsentId;
+  final String? city, area;
+  final bool explicitPin;
 }

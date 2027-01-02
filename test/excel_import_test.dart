@@ -88,9 +88,25 @@ void main() {
     expect(orders.last.phone, '+96891000199');
     expect(orders.last.name, 'Ali 199');
     expect(orders.last.address, 'Sohar, Way 199, Villa 3');
+    expect(orders.last.city, 'Sohar');
     expect(orders.first.codAmount, '12.500');
     expect(orders.last.codAmount, isNull);
     expect(orders.last.contents, 'Books');
+  });
+
+  test('City and area stay separate and a changed address clears stale labels', () {
+    final sheet = OrderSheet(_sheet([
+      ['Name', 'Phone', 'City', 'Area', 'Address', 'Contents'],
+      ['Omar', '91234567', 'Bawshar', 'Al Khuwair', 'Gate 10', 'Cards']
+    ]).read(0));
+    final draft = ExcelReview(sheet);
+    final row = draft.orders().single;
+    expect(row.city, 'Bawshar');
+    expect(row.area, 'Al Khuwair');
+    expect(row.address, 'Al Khuwair, Bawshar, Gate 10');
+    draft.edit(draft.rows.single, {'address': 'Nizwa'});
+    expect(draft.orders().single.city, isNull);
+    expect(draft.orders().single.area, isNull);
   });
 
   test('a second phone requires a decision, extra prices do not create COD',

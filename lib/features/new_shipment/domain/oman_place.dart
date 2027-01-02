@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/location/location_fix.dart';
@@ -123,6 +125,39 @@ class Place {
         if (area.searchNames.contains(full) || area.searchNames.contains(first))
           area.localized(arabic),
     ];
+  }
+
+  /// Match a directory selection exactly. For dropped pins, suggest the nearest
+  /// locality for staff review without changing the customer's coordinates.
+  static ({String? city, String? area, bool mapPin}) shipmentLocation(
+      LatLng point, String label) {
+    final longitudeScale = math.cos(point.latitude * math.pi / 180);
+    final name = _normalize(label.split(' — ').last);
+    final pinLabel = _pair.hasMatch(label.replaceAll('،', ','));
+    _Area? closest;
+    // Don't assign a distant settlement to a remote address. The reviewer
+    // can fill missing names from the pin and the original delivery notes.
+    var best = (10 / 111.32) * (10 / 111.32);
+    for (final area in _allAreas) {
+      final dy = area.point.latitude - point.latitude;
+      if (dy * dy > best) continue;
+      final dx = (area.point.longitude - point.longitude) * longitudeScale;
+      final score = dx * dx + dy * dy;
+      if (score > best) continue;
+      if (score < best || closest == null) {
+        best = score;
+        closest = area;
+      }
+      if (score == 0 && area.searchNames.contains(name)) {
+        closest = area;
+        break;
+      }
+    }
+    return (
+      city: closest?.wilayatEn,
+      area: closest?.en.split(_comma).first.trim(),
+      mapPin: pinLabel || best != 0,
+    );
   }
 
   // A map pin remains authoritative. The nearest catalog entry is a display hint.

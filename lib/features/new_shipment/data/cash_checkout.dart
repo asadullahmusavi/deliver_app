@@ -6,6 +6,7 @@ import '../../../core/network/api_endpoints.dart';
 import '../domain/carrier_quote.dart';
 import '../domain/checkout_input.dart';
 import '../domain/checkout_stop.dart';
+import '../domain/oman_place.dart';
 import 'booking_recovery.dart';
 
 export '../domain/checkout_stop.dart';
@@ -231,11 +232,21 @@ class CashCheckout {
   String? _status;
   String? get status => _status;
 
-  _Json _stop(LatLng point, String address) => {
-        'address': address.trim(),
-        'latitude': point.latitude,
-        'longitude': point.longitude,
-      };
+  _Json _stop(LatLng point, String address, {CheckoutStop? stop}) {
+    final selected = stop?.address ?? pickup;
+    final location = Place.shipmentLocation(
+        point, selected.isEmpty ? address : selected);
+    final city = stop?.city ?? location.city;
+    final area = stop?.area ?? location.area;
+    return {
+      'address': address.trim(),
+      'latitude': point.latitude,
+      'longitude': point.longitude,
+      if (city != null) 'city': city,
+      if (area != null) 'area': area,
+      'map_pin': location.mapPin || (stop?.explicitPin ?? false),
+    };
+  }
 
   void edit() {
     if (!submitted) _price = null;
@@ -293,12 +304,13 @@ class CashCheckout {
         throw const FormatException('Unavailable checkout option');
       }
       goods.add(amount);
+      final destination = _stop(stop.to, option.address, stop: stop);
       for (var j = 0; j < stop.count; j++) {
         _orders.add({
           'client_order_id': 'parcel-${_orders.length}',
           if (stop.customerConsentId case final consent?)
             'customer_consent_id': consent,
-          'destination': _stop(stop.to, option.address),
+          'destination': destination,
           'delivery_method':
               stop.branch == null ? 'home_delivery' : 'branch_pickup',
           'branch_id': rate.branchId,
@@ -344,13 +356,19 @@ class CashCheckout {
       throw const AppException(message: 'Credit unavailable', statusCode: 409);
     }
     final reference = 'booking-${offer.id}';
+    // An Excel order can specify a separate pickup contact. Otherwise the
+    // server uses the signed-in account, including accounts without a phone.
+    final senderName = pickupName?.trim() ?? '';
+    final senderPhone = pickupPhone ?? '';
     final body = _submission ??
         <String, dynamic>{
           'client_request_id': reference,
-          if (recovery?.needsContact == true)
+          if (senderName.isNotEmpty &&
+              senderName.runes.length <= 64 &&
+              CheckoutInput.validPhone(senderPhone))
             'sender': {
-              'name': (pickupName ?? recovery!.sender).trim(),
-              'phone': CheckoutInput.phone(pickupPhone ?? ''),
+              'name': senderName,
+              'phone': CheckoutInput.phone(senderPhone),
             },
           'quote_id': offer.id,
           'payment_method': useCredit ? 'credit' : 'cash',

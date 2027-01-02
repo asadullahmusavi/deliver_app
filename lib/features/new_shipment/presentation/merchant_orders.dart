@@ -305,6 +305,9 @@ class _OrderSetupState extends State<_OrderSetup> {
             branch: _branches[row.branchId]?.label,
             branchConfirmed: row.branchId != null,
             address: row.address,
+            city: row.city,
+            area: row.area,
+            explicitPin: row.latitude != null && row.longitude != null,
             customerConsentId: customer?.consentId));
       }
       checkout = CashCheckout.forStops(widget.client,

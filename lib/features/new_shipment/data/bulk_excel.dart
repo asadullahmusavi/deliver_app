@@ -19,6 +19,8 @@ class BulkOrder {
     required this.address,
     required this.contents,
     required this.service,
+    this.city,
+    this.area,
     this.latitude,
     this.longitude,
     this.codAmount,
@@ -29,6 +31,7 @@ class BulkOrder {
   final int row;
   final String name, phone, address, contents, service;
   final double? latitude, longitude;
+  final String? city, area;
   final String? codAmount;
   final int? carrierId, branchId;
 }
@@ -298,6 +301,11 @@ class ExcelOrderDraft {
     final separator = _t(', ', '، ');
     _fields['address'] = combine(
         ['area', 'city', 'governorate', 'address', 'address2'], separator);
+    // Keep the original cells separate as well as retaining the full address.
+    for (final field in ['city', 'area']) {
+      final value = groups[field]?.singleOrNull;
+      if (value != null && value.runes.length <= 64) _fields[field] = value;
+    }
     _fields['contents'] = combine(['contents'], separator);
     for (final key in ['name', 'phone', ...optionalKeys]) {
       final all = groups[key];
@@ -497,6 +505,8 @@ class ExcelOrderDraft {
         name: this['name'],
         phone: CheckoutInput.phone(phone),
         address: deliveryAddress,
+        city: _edits.containsKey('address') ? null : _fields['city'],
+        area: _edits.containsKey('address') ? null : _fields['area'],
         contents: description,
         service: service,
         latitude: latitude,

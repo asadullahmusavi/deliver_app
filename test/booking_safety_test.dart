@@ -120,19 +120,70 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
-  test('Server pickup availability avoids sending a redundant sender',
+  test('Map pins preserve coordinates and share address data between quote and booking',
       () async {
-    final api = _Api()..hasPickupPhone = true;
-    final record = await BookingRecovery.open(api);
-    expect(record.needsContact, isFalse);
-    final model = _model(api, record);
-    await model.quote('Muscat', 'Nizwa');
+    final api = _Api();
+    final model = CashCheckout.forStops(api,
+        from: _from,
+        pickup: 'Muscat',
+        stops: [
+          CheckoutStop(
+            rate: _model(api).stops.first.rate,
+            to: const LatLng(23.58630123, 58.42974123),
+            branch: 'Depot · Nizwa · #17',
+            branchConfirmed: true,
+            address: '23.58630, 58.42974',
+            count: 1,
+          ),
+        ]);
+    await model.quote('Muscat', '23.58630, 58.42974, Gate 10');
+    final destination = api.last['orders'][0]['destination'];
+    expect(destination, {
+      'address': '23.58630, 58.42974, Gate 10',
+      'latitude': 23.58630123,
+      'longitude': 58.42974123,
+      'city': 'Bawshar',
+      'area': 'Al Khuwair',
+      'map_pin': true,
+    });
     await model.bookStops(_contacts);
+    expect(api.last['orders'][0]['destination'], destination);
     expect(api.last.containsKey('sender'), isFalse);
-    api
-      ..phone = '+96891234567'
-      ..hasPickupPhone = false;
-    expect((await BookingRecovery.open(api)).needsContact, isTrue);
+  });
+
+  test('Arabic directory selection uses consistent city and neighborhood names', () {
+    expect(Place.shipmentLocation(const LatLng(23.613, 58.484), 'القرم، بوشر'),
+        (city: 'Bawshar', area: 'Al Qurum', mapPin: false));
+    expect(Place.shipmentLocation(const LatLng(23.60136, 58.43111), 'الخوير الشمالية'),
+        (city: 'Bawshar', area: 'Al Khuwair North', mapPin: false));
+    expect(Place.shipmentLocation(const LatLng(23.613, 58.484), '23.613, 58.484').mapPin, isTrue);
+  });
+
+  test('Incomplete pickup details use the account without inventing a phone',
+      () async {
+    for (final phone in [null, '+96891234567']) {
+      final api = _Api()
+        ..phone = phone
+        ..hasPickupPhone = phone != null;
+      final model = _model(api, await BookingRecovery.open(api));
+      await model.quote('Muscat', 'Nizwa');
+      await model.bookStops(_contacts,
+          pickupName: 'Shop', pickupPhone: phone == null ? '' : '1234');
+      expect(api.last.containsKey('sender'), isFalse);
+      expect(api.last['orders'][0]['recipient']['phone'], '+96891234567');
+    }
+  });
+
+  test('A complete pickup contact from the import overrides the account',
+      () async {
+    final api = _Api()
+      ..phone = '+96891111111'
+      ..hasPickupPhone = true;
+    final model = _model(api, await BookingRecovery.open(api));
+    await model.quote('Muscat', 'Nizwa');
+    await model.bookStops(_contacts,
+        pickupName: ' Shop ', pickupPhone: '92345678');
+    expect(api.last['sender'], {'name': 'Shop', 'phone': '+96892345678'});
   });
 
   test('A lost response survives reopening and is scoped to the owner',
@@ -140,14 +191,12 @@ void main() {
     final api = _Api()
       ..failure = const AppException(message: 'Lost reply', statusCode: 503);
     final record = await BookingRecovery.open(api);
-    expect(record.needsContact, isTrue);
     final model = _model(api, record);
     await model.quote('Muscat, gate 2', 'Nizwa');
     expect(api.last['orders'][0]['branch_confirmed'], isTrue);
-    await expectLater(model.bookStops(_contacts, pickupPhone: '91234567'),
-        throwsA(isA<AppException>()));
+    await expectLater(model.bookStops(_contacts), throwsA(isA<AppException>()));
     expect(model.submitted, isTrue);
-    expect(api.last['sender']['phone'], '+96891234567');
+    expect(api.last.containsKey('sender'), isFalse);
     final data = await const FlutterSecureStorage().readAll();
     expect(data.values.single, _reference);
     api.user = 32;
@@ -173,7 +222,6 @@ void main() {
       ..failure = const AppException(
           message: 'Paused', statusCode: 503, code: 'booking_disabled');
     final record = await BookingRecovery.open(api);
-    expect(record.needsContact, isFalse);
     final model = _model(api, record);
     await model.quote('Muscat', 'Nizwa');
     await expectLater(model.bookStops(_contacts), throwsA(isA<AppException>()));
@@ -199,8 +247,7 @@ void main() {
     }
   });
 
-  testWidgets(
-      'Review keeps pickup fields hidden and only requests a missing number at submission',
+  testWidgets('Review submits directly when the account has no pickup phone',
       (tester) async {
     final api = _Api()..hasPickupPhone = false;
     final model = _model(api, await BookingRecovery.open(api));
@@ -219,14 +266,11 @@ void main() {
     await tester.enterText(
         find.byKey(const ValueKey('detail_contents')), 'Cards');
     await tester.tap(find.text(loc.tr('checkout_submit')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 350));
-    expect(pickup, findsOneWidget);
-    expect(find.byKey(const ValueKey('pickup_contact_name')), findsNothing);
-    await tester.enterText(pickup, '92345678');
-    await tester.tap(find.text(loc.tr('confirm')));
     await tester.pumpAndSettle();
-    expect(api.last['sender'], {'name': 'Customer', 'phone': '+96892345678'});
+    expect(pickup, findsNothing);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(api.last.containsKey('sender'), isFalse);
+    expect(api.last['orders'][0]['recipient']['phone'], '+96891234567');
     expect(api.submitted, 1);
   });
 

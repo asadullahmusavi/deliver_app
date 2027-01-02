@@ -6,22 +6,18 @@ import '../../../core/config/env.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_endpoints.dart';
-import '../domain/checkout_input.dart';
 import 'booking_reference_storage.dart'
     if (dart.library.js_interop) 'booking_reference_storage_web.dart';
 
 /// Store only an opaque request ID. Contact and address fields stay in memory.
 /// A restart can check the original request without replaying a booking.
 class BookingRecovery {
-  BookingRecovery._(
-      this._client, this._key, this.accountId, this.sender, this.needsContact);
+  BookingRecovery._(this._client, this._key, this.accountId);
 
   static final _volatile = <String, String>{};
   final ApiClient _client;
   final String _key;
   final int accountId;
-  final String sender;
-  final bool needsContact;
   bool volatileOnly = false;
 
   static Future<BookingRecovery> open(ApiClient client) async {
@@ -31,15 +27,7 @@ class BookingRecovery {
       throw const FormatException('Missing checkout account');
     }
     final portal = base64Url.encode(utf8.encode(AppEnv.apiBaseUrl));
-    final phone = profile['phone']?.toString() ?? '';
-    final available = profile['has_pickup_phone'];
-    final name = profile['name'];
-    return BookingRecovery._(
-        client,
-        'masar_booking_${portal}_$user',
-        user,
-        name is String ? name.trim() : '',
-        available is bool ? !available : !CheckoutInput.validPhone(phone));
+    return BookingRecovery._(client, 'masar_booking_${portal}_$user', user);
   }
 
   Future<String?> pending() async {

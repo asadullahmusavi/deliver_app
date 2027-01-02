@@ -7,13 +7,15 @@ typedef ReviewPage = ({List<PendingBooking> items, bool more, int unavailable});
 class ReviewParcel {
   ReviewParcel._fromJson(_Json json)
       : destination = json['destination'] as String,
+        city = json['city'] as String? ?? '',
+        area = json['area'] as String? ?? '',
         carrier = json['carrier'] as String,
         branch = json['branch'] as String?,
         service = json['service'] as String,
         contents = json['contents'] as String,
         cod = json['cod_amount_omr'] as String?;
 
-  final String destination, carrier, service, contents;
+  final String destination, city, area, carrier, service, contents;
   final String? branch, cod;
 }
 
@@ -23,6 +25,7 @@ class PendingBooking {
         date = json['date'] as String,
         total = json['total_omr'] as String,
         origin = json['origin'] as String,
+        pickupCity = json['pickup_city'] as String? ?? '',
         orders = (json['orders'] as List)
             .map((e) => ReviewParcel._fromJson(e as _Json))
             .toList(),
@@ -33,7 +36,7 @@ class PendingBooking {
     }
   }
 
-  final String id, date, total, origin;
+  final String id, date, total, origin, pickupCity;
   final List<ReviewParcel> orders;
   final String? block;
   final bool canApprove;

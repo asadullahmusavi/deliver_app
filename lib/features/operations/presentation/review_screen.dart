@@ -22,8 +22,11 @@ class ReviewScreen extends StatefulWidget {
 }
 
 class _Location {
-  final city = TextEditingController();
-  final area = TextEditingController();
+  _Location(ReviewParcel order)
+      : city = TextEditingController(text: order.city),
+        area = TextEditingController(text: order.area);
+
+  final TextEditingController city, area;
 
   void dispose() {
     city.dispose();
@@ -36,9 +39,9 @@ class _Location {
 
 class _ReviewScreenState extends State<ReviewScreen> {
   final form = GlobalKey<FormState>();
-  final pickup = TextEditingController();
+  late final pickup = TextEditingController(text: widget.booking.pickupCity);
   late final destinations = [
-    for (final _ in widget.booking.orders) _Location()
+    for (final order in widget.booking.orders) _Location(order)
   ];
   bool submitting = false;
   bool completed = false;
