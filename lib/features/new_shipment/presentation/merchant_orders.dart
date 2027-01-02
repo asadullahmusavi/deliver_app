@@ -85,6 +85,10 @@ class _OrderSetupState extends State<_OrderSetup> {
   Map<int, Branch> _branches = {};
   String? _error;
   String? _importNotice;
+  bool _readingPdf = false, _picking = false;
+  // The picker may expose a one-shot stream. Keep the bounded upload only
+  // while the merchant can retry a temporary failure on this screen.
+  Uint8List? _retryPdf;
   ExcelReview? _excel;
   bool _busy = false, _vip = false;
   CashCheckout? _pending;
@@ -131,6 +135,7 @@ class _OrderSetupState extends State<_OrderSetup> {
 
   @override
   void dispose() {
+    _retryPdf = null;
     _book.dispose();
     super.dispose();
   }
@@ -159,35 +164,62 @@ class _OrderSetupState extends State<_OrderSetup> {
   }
 
   Future<void> _pickFile() async {
-    final file = await chooseOrderAttachment(context, widget.loc.isArabic);
-    if (file != null && mounted) await _readFile(file);
+    if (_busy || _picking || _pending != null) return;
+    _picking = true;
+    try {
+      final file = await chooseOrderAttachment(context, widget.loc.isArabic);
+      // Cancelling the picker must leave the previous error and retry intact.
+      if (file != null && mounted) await _run(() => _readFile(file));
+    } finally {
+      _picking = false;
+    }
   }
 
   Future<void> _readFile(PlatformFile file) async {
+    _retryPdf = null;
+    final extension = file.extension ?? '';
+    _readingPdf = extension.trim().toLowerCase() == 'pdf';
     final bytes = BytesBuilder(copy: false);
-    await for (final chunk in file.readAsByteStream()) {
-      if (!mounted) return;
-      if (bytes.length + chunk.length > OrderDocument.maxBytes) {
-        throw FormatException(t('Maximum file size is 12 MB.',
-            'الحد الأقصى لحجم الملف ١٢ ميغابايت.'));
+    try {
+      await for (final chunk in file.readAsByteStream()) {
+        if (!mounted) return;
+        if (bytes.length + chunk.length > OrderDocument.maxBytes) {
+          throw FormatException(t('Maximum file size is 12 MB.',
+              'الحد الأقصى لحجم الملف ١٢ ميغابايت.'));
+        }
+        bytes.add(chunk);
       }
-      bytes.add(chunk);
+    } on FormatException {
+      rethrow;
+    } on Exception {
+      throw FormatException(t(
+          'Could not open the attachment. Save a local copy and select it again.',
+          'تعذّر فتح المرفق. احفظ نسخة محلية واخترها مجدداً.'));
     }
     if (!mounted) return;
+    final data = bytes.takeBytes();
+    await _import(OrderDocument.formatOf(extension, data), data);
+  }
+
+  Future<void> _import(String format, Uint8List data) async {
+    _readingPdf = format == 'pdf';
+    _retryPdf = null;
     final ChatApi chat =
         AppEnv.apiChat ? PortalChat(widget.client) : CloudChat();
     final ExcelReview review;
     try {
       final document =
           OrderDocument(widget.client, chat, arabic: widget.loc.isArabic);
-      final result =
-          await document.read(file.extension ?? '', bytes.takeBytes());
+      final result = await document.read(format, data);
       if (!mounted) return;
       final directory = await OmanDirectoryRepository.load(widget.client);
       if (!mounted) return;
       review = ExcelReview(result.sheet,
           initialPickup: widget.initialPickup, directory: directory);
       _importNotice = result.notice;
+    } on RetryableDocumentError {
+      if (mounted && _readingPdf && _excel == null) _retryPdf = data;
+      rethrow;
     } finally {
       chat.close();
     }
@@ -391,11 +423,13 @@ class _OrderSetupState extends State<_OrderSetup> {
           busy: _busy,
           error: _error,
           pending: _pending != null,
-          replaceFile: () => _run(_pickFile),
+          replaceFile: _pickFile,
           choosePlace: (row) => _run(() => _choose(row)),
           onContinue: () => _run(_reviewExcel));
     }
     final excel = widget.customer == null;
+    final pdfFailed = excel && _readingPdf && _error != null;
+    final retry = _retryPdf;
     final locked = _busy || _pending != null;
     final ready =
         _rows.isNotEmpty && _rows.length == _pins.length && _pickup != null;
@@ -423,22 +457,50 @@ class _OrderSetupState extends State<_OrderSetup> {
                                             _busy
                                                 ? t('Masar AI is reading your orders…',
                                                     'مسار الذكي يقرأ طلباتك…')
-                                                : t('Import up to 200 orders',
-                                                    'استيراد حتى ٢٠٠ طلب'),
+                                                : pdfFailed
+                                                    ? t('Could not import this PDF',
+                                                        'تعذّر استيراد ملف PDF')
+                                                    : t('Import up to 200 orders',
+                                                        'استيراد حتى ٢٠٠ طلب'),
                                             style: reviewTitle),
                                         const SizedBox(height: 8),
-                                        Text(t(
-                                            'Review each order, choose any missing delivery companies and confirm payment.',
-                                            'راجع الطلبات واختر شركات التوصيل الناقصة ثم أكّد الدفع.')),
+                                        if (pdfFailed)
+                                          Semantics(
+                                              liveRegion: true,
+                                              child: Text(_error!,
+                                                  style: const TextStyle(
+                                                      color: Colors.red)))
+                                        else
+                                          Text(t(
+                                              'Review each order, choose any missing delivery companies and confirm payment.',
+                                              'راجع الطلبات واختر شركات التوصيل الناقصة ثم أكّد الدفع.')),
                                         if (!locked) ...[
                                           const SizedBox(height: 12),
-                                          FilledButton.icon(
-                                              onPressed: () => _run(_pickFile),
-                                              icon:
-                                                  const Icon(Icons.attach_file),
-                                              label: Text(t(
-                                                  'Attach Excel or PDF',
-                                                  'إرفاق Excel أو PDF'))),
+                                          if (pdfFailed && retry != null)
+                                            Wrap(spacing: 8, children: [
+                                              FilledButton.icon(
+                                                  onPressed: () => _run(() =>
+                                                      _import('pdf', retry)),
+                                                  icon:
+                                                      const Icon(Icons.refresh),
+                                                  label: Text(t('Retry PDF',
+                                                      'إعادة محاولة استيراد PDF'))),
+                                              TextButton(
+                                                  onPressed: _pickFile,
+                                                  child: Text(t(
+                                                      'Choose another file',
+                                                      'اختر ملفاً آخر'))),
+                                            ])
+                                          else
+                                            FilledButton.icon(
+                                                onPressed: _pickFile,
+                                                icon: const Icon(
+                                                    Icons.attach_file),
+                                                label: Text(pdfFailed
+                                                    ? t('Choose another file',
+                                                        'اختر ملفاً آخر')
+                                                    : t('Attach Excel or PDF',
+                                                        'إرفاق Excel أو PDF'))),
                                         ]
                                       ]))),
                         if (!excel) ...[
@@ -479,7 +541,7 @@ class _OrderSetupState extends State<_OrderSetup> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (_error != null)
+                        if (!pdfFailed && _error != null)
                           Text(_error!,
                               style: const TextStyle(color: Colors.red)),
                         if (_busy) const LinearProgressIndicator(),

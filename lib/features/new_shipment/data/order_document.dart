@@ -10,6 +10,12 @@ import '../../masar_ai/data/order_layout_ai.dart';
 import 'bulk_excel.dart';
 import 'excel_review.dart';
 
+/// Retry only on a temporary reader or network error. A different document
+/// is needed for corrupt, oversized or password-protected files.
+class RetryableDocumentError extends FormatException {
+  const RetryableDocumentError(super.message);
+}
+
 /// Read the document once, detect each layout, then hand the merchant a
 /// single editable batch. Only the payment screen can submit a booking.
 class OrderDocument {
@@ -36,15 +42,19 @@ class OrderDocument {
   static const pdf = ['pdf'];
   String _t(String en, String ar) => arabic ? ar : en;
 
-  Future<({OrderSheet sheet, String? notice})> read(
-      String extension, Uint8List bytes) async {
+  static String formatOf(String extension, Uint8List bytes) {
     // Android document providers sometimes supply a display name without
     // an extension. The server still validates the entire file.
-    final format = extension.trim().isEmpty &&
+    return extension.trim().isEmpty &&
             bytes.length >= 5 &&
             String.fromCharCodes(bytes, 0, 5) == '%PDF-'
         ? 'pdf'
         : extension.trim().toLowerCase();
+  }
+
+  Future<({OrderSheet sheet, String? notice})> read(
+      String extension, Uint8List bytes) async {
+    final format = formatOf(extension, bytes);
     if (![...spreadsheets, ...pdf].contains(format)) _error('unsupported');
     if (bytes.isEmpty) _error('empty');
     if (bytes.length > maxBytes) _error('too_large');
@@ -83,8 +93,17 @@ class OrderDocument {
       if (e.statusCode == 403 || e.statusCode == 401) _error('merchant');
       if (e.statusCode == 429) _error('busy');
       if (e.statusCode == 404) _error('dependency');
-      if (e.code == 'receiveTimeout') _error('timeout');
-      _error(e.code?.replaceFirst('document_', '') ?? '');
+      if (e.statusCode == 504 ||
+          e.statusCode == 408 ||
+          const {'receiveTimeout', 'sendTimeout', 'connectionTimeout'}
+              .contains(e.code)) {
+        _error('timeout');
+      }
+      if (e.code?.startsWith('document_') == true) {
+        _error(e.code!.substring('document_'.length));
+      }
+      if (e.statusCode == 422 || e.statusCode == 400) _error('unreadable');
+      _error('connection');
     }
     if (tables.isEmpty) _error('empty');
     final ai = OrderLayoutAI(chat);
@@ -103,8 +122,8 @@ class OrderDocument {
         _t('AI was unavailable for some fields. Check the detected details.',
             'تعذّر تحليل بعض الحقول بالذكاء الاصطناعي. راجع البيانات المكتشفة.'),
       if (format == 'pdf')
-        _t('Compare the order count, numbers and amounts with the PDF.',
-            'طابق عدد الطلبات والأرقام والمبالغ مع ملف PDF.'),
+        _t('Check the order count and amounts against the PDF. Enter an 8-digit Oman phone for each recipient. Check any unfamiliar prefix before correcting it.',
+            'طابق عدد الطلبات والمبالغ مع ملف PDF. أدخل رقم هاتف عُماني من ٨ أرقام لكل مستلم وتحقق من أي بادئة غير مألوفة قبل تصحيحها.'),
     ];
     return (
       sheet: _merge(sheets),
@@ -154,40 +173,47 @@ class OrderDocument {
     return merged;
   }
 
-  Never _error(String reason) => throw FormatException(switch (reason) {
-        'unsupported' => _t('Choose an Excel workbook, spreadsheet or PDF.',
-            'اختر ملف Excel أو جدول بيانات أو PDF.'),
-        'empty' => _t('No orders found in this file.',
-            'لم يتم العثور على طلبات في الملف.'),
-        'merchant' => _t('Sign in as an approved merchant.',
-            'سجّل الدخول بحساب تاجر معتمد.'),
-        'too_large' => _t(
-            'Use a file up to 12 MB, 200 orders and 128 columns. Split larger files.',
-            'الحد الأقصى ١٢ ميغابايت و٢٠٠ طلب و١٢٨ عموداً. قسّم الملفات الأكبر.'),
-        'dependency' => _t('Update the Masar server to import files.',
-            'حدّث خادم مسار لاستيراد الملفات.'),
-        'ai_setup' => _t(
-            'This PDF needs Masar AI. Ask your administrator to set up PDF reading on the server.',
-            'يتطلب هذا الملف مسار الذكي. اطلب من المسؤول إعداد قراءة ملفات PDF على الخادم.'),
-        'ai_unavailable' => _t(
-            'Masar AI is unavailable. Please try the PDF again later.',
-            'مسار الذكي غير متاح. يرجى إعادة محاولة استيراد الملف لاحقاً.'),
-        'pdf_limit' => _t(
-            'Compress this PDF or split it into smaller files of up to 4 MB and 32 pages.',
-            'اضغط ملف PDF أو قسّمه إلى ملفات بحد أقصى ٤ ميغابايت و٣٢ صفحة لكل ملف.'),
-        'ocr_failed' => _t(
-            'Some pages could not be read. Try a clearer scan or split the PDF into smaller files.',
-            'تعذّرت قراءة بعض الصفحات. استخدم صورة أوضح أو قسّم الملف إلى ملفات أصغر.'),
-        'busy' => _t('Please wait before importing another file.',
-            'يرجى الانتظار قبل استيراد ملف آخر.'),
-        'timeout' => _t(
-            'Reading took too long. Split the file into smaller parts.',
-            'استغرقت القراءة وقتاً طويلاً. قسّم الملف لأجزاء أصغر.'),
-        'unreadable' => _t(
-            'Could not read this file. Check it opens without a password.',
-            'تعذّرت قراءة الملف. تأكد من إمكانية فتحه من دون كلمة مرور.'),
-        _ => _t(
-            'Could not reach the document reader. Check your connection and retry.',
-            'تعذّر الاتصال بقارئ الملفات. تحقق من الاتصال وحاول مجدداً.'),
-      });
+  Never _error(String reason) {
+    final message = switch (reason) {
+      'unsupported' => _t('Choose an Excel workbook, spreadsheet or PDF.',
+          'اختر ملف Excel أو جدول بيانات أو PDF.'),
+      'empty' => _t(
+          'No orders found in this file.', 'لم يتم العثور على طلبات في الملف.'),
+      'merchant' =>
+        _t('Sign in as an approved merchant.', 'سجّل الدخول بحساب تاجر معتمد.'),
+      'too_large' => _t(
+          'Use a file up to 12 MB, 200 orders and 128 columns. Split larger files.',
+          'الحد الأقصى ١٢ ميغابايت و٢٠٠ طلب و١٢٨ عموداً. قسّم الملفات الأكبر.'),
+      'dependency' => _t('Update the Masar server to import files.',
+          'حدّث خادم مسار لاستيراد الملفات.'),
+      'ai_setup' => _t(
+          'This PDF needs scanning. Masar AI scanning is not configured or authorized on this server. Ask the administrator to check the Cloudflare credentials, or upload the original spreadsheet.',
+          'يحتاج ملف PDF هذا إلى المسح الضوئي. اطلب من المسؤول التحقق من إعدادات Cloudflare وصلاحياتها على الخادم أو أرفق جدول البيانات الأصلي.'),
+      'ai_unavailable' => _t(
+          'Masar AI is temporarily unavailable. Please retry this PDF later.',
+          'مسار الذكي غير متاح. يرجى إعادة محاولة استيراد الملف لاحقاً.'),
+      'pdf_limit' => _t(
+          'Compress this PDF or split it into smaller files of up to 4 MB and 32 pages.',
+          'اضغط ملف PDF أو قسّمه إلى ملفات بحد أقصى ٤ ميغابايت و٣٢ صفحة لكل ملف.'),
+      'ocr_failed' => _t(
+          'Some pages could not be read. Try a clearer scan or split the PDF into smaller files.',
+          'تعذّرت قراءة بعض الصفحات. استخدم صورة أوضح أو قسّم الملف إلى ملفات أصغر.'),
+      'busy' => _t('Please wait before importing another file.',
+          'يرجى الانتظار قبل استيراد ملف آخر.'),
+      'timeout' => _t(
+          'Reading took too long. Retry or split the file into smaller parts.',
+          'استغرقت القراءة وقتاً طويلاً. أعد المحاولة أو قسّم الملف لأجزاء أصغر.'),
+      'unreadable' => _t(
+          'Could not read this file. Check it opens without a password.',
+          'تعذّرت قراءة الملف. تأكد من إمكانية فتحه من دون كلمة مرور.'),
+      _ => _t(
+          'Could not reach the document reader. Check your connection and retry.',
+          'تعذّر الاتصال بقارئ الملفات. تحقق من الاتصال وحاول مجدداً.'),
+    };
+    if (const {'connection', 'busy', 'timeout', 'ai_unavailable'}
+        .contains(reason)) {
+      throw RetryableDocumentError(message);
+    }
+    throw FormatException(message);
+  }
 }

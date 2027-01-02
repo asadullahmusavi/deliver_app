@@ -23,6 +23,8 @@ class _Server extends Fake implements ApiClient {
   int size = 120;
   List<List<String>>? custom;
   bool fail = false;
+  AppException? failure;
+  final uploadLengths = <int>[];
   String expectedFile = 'orders.pdf';
   @override
   Future<Map<String, dynamic>> postJson(String path, {Object? data}) async {
@@ -34,6 +36,8 @@ class _Server extends Fake implements ApiClient {
     final file = (data as FormData).files.single;
     expect(file.key, 'document');
     expect(file.value.filename, expectedFile);
+    uploadLengths.add(file.value.length);
+    if (failure case final error?) throw error;
     if (fail) {
       throw const AppException(code: 'document_ocr_failed', message: 'private');
     }
@@ -108,6 +112,8 @@ final class _Pdf extends PlatformFile {
 }
 
 class _Picker extends FilePickerPlatform {
+  int calls = 0;
+  bool cancel = false;
   @override
   Future<List<PlatformFile>> pickFiles({
     String? dialogTitle,
@@ -123,7 +129,8 @@ class _Picker extends FilePickerPlatform {
     WebOptions webOptions = const WebOptions(),
   }) async {
     expect(allowedExtensions, ['pdf']);
-    return [_Pdf()];
+    calls++;
+    return cancel ? [] : [_Pdf()];
   }
 }
 
@@ -239,6 +246,29 @@ void main() {
     });
   }
 
+  test(
+      'PDF preserves unverified international numbers, gaps and separate sender names',
+      () async {
+    final api = _Server()
+      ..custom = [
+        ['Parcel name', 'From', 'To', 'Company', 'Phone', 'Sender', 'Reciver'],
+        ['Toy', 'Seeb', 'Sohar', 'Courier', '96612340000', 'Salim', 'Huda'],
+        ['Books', 'Muscat', 'Nizwa', '', '96612340001', '', 'Maha'],
+        ['Bag', 'Salalah', 'Sohar', 'Courier', '', '', 'Omar']
+      ];
+    final doc = await OrderDocument(api, PortalChat(api), arabic: false)
+        .read('pdf', Uint8List(2));
+    final review = ExcelReview(doc.sheet);
+    expect(review.rows.map((r) => r['pickup_name']), ['Salim', '', '']);
+    expect(review.rows.map((r) => r['name']), ['Huda', 'Maha', 'Omar']);
+    expect(
+        review.rows.map((r) => r['phone']), ['96612340000', '96612340001', '']);
+    expect(review.rows.map((r) => r['carrier_name']), everyElement(isEmpty));
+    expect(review.rows.every((r) => r.problems.containsKey('phone')), isTrue);
+    expect(review.orders, throwsFormatException);
+    expect(api.quotes, 0);
+  });
+
   test('extensionless uploads require the PDF signature', () async {
     final api = _Server()..size = 1;
     final document = OrderDocument(api, PortalChat(api), arabic: false);
@@ -271,26 +301,25 @@ void main() {
     expect(api.quotes, 0);
   });
 
-  testWidgets('paperclip opens PDF directly in editable review without booking',
-      (tester) async {
-    // The composer and loading indicators can animate continuously on web.
-    // Wait for each destination to appear and the route animation to finish.
-    Future<void> ready(Finder target) async {
-      for (var i = 0; i < 50 && target.evaluate().isEmpty; i++) {
-        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(target, findsOneWidget);
+  // The composer and loading indicators can animate continuously on web.
+  // Wait for each destination to appear and the route animation to finish.
+  Future<void> ready(WidgetTester tester, Finder target) async {
+    for (var i = 0; i < 50 && target.evaluate().isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump(const Duration(milliseconds: 100));
     }
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(target, findsOneWidget);
+  }
 
+  Future<void> pickPdf(
+      WidgetTester tester, _Server client, _Picker picker) async {
     final original = FilePickerPlatform.instance;
-    FilePickerPlatform.instance = _Picker();
+    FilePickerPlatform.instance = picker;
     addTearDown(() => FilePickerPlatform.instance = original);
     final loc = AppLocaleController();
     addTearDown(loc.dispose);
     await tester.runAsync(() => loc.load(const Locale('en')));
-    final client = _Server();
     await tester.pumpWidget(MaterialApp(
         builder: (_, child) => LiveScope(
             client: client,
@@ -304,12 +333,18 @@ void main() {
                 repository: AiComposerRepository(client),
                 loc: loc,
                 createChat: () => PortalChat(client)))));
-    await ready(find.byIcon(Icons.attach_file_rounded));
+    await ready(tester, find.byIcon(Icons.attach_file_rounded));
     await tester.tap(find.byIcon(Icons.attach_file_rounded));
-    await ready(find.byIcon(Icons.picture_as_pdf_outlined));
+    await ready(tester, find.byIcon(Icons.picture_as_pdf_outlined));
     await tester.tap(find.byIcon(Icons.picture_as_pdf_outlined));
-    await ready(find.byType(ExcelImportScreen));
-    await ready(find.text('121 orders without a company'));
+  }
+
+  testWidgets('paperclip opens PDF directly in editable review without booking',
+      (tester) async {
+    final client = _Server();
+    await pickPdf(tester, client, _Picker());
+    await ready(tester, find.byType(ExcelImportScreen));
+    await ready(tester, find.text('121 orders without a company'));
     expect(find.text('Review order'), findsOneWidget);
     final screen =
         tester.widget<ExcelImportScreen>(find.byType(ExcelImportScreen));
@@ -317,6 +352,71 @@ void main() {
     expect(find.text('121 orders without a company'), findsOneWidget);
     expect(client.uploads, 1);
     expect(client.quotes, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets(
+      'temporary PDF failure retries the same bytes without another picker',
+      (tester) async {
+    final picker = _Picker();
+    final client = _Server()
+      ..size = 1
+      ..failure = const AppException(
+          message: 'private', code: 'document_ai_unavailable', statusCode: 503);
+    await pickPdf(tester, client, picker);
+    await ready(tester, find.text('Retry PDF'));
+    expect(find.textContaining('temporarily unavailable'), findsOneWidget);
+    expect(find.textContaining('private'), findsNothing);
+    expect(find.text('Import up to 200 orders'), findsNothing);
+    expect(find.byType(ExcelImportScreen), findsNothing);
+    expect(picker.calls, 1);
+    expect(client.uploads, 1);
+    client.failure = null;
+    await tester.tap(find.text('Retry PDF'));
+    await ready(tester, find.byType(ExcelImportScreen));
+    expect(picker.calls, 1);
+    expect(client.uploadLengths, [2, 2]);
+    expect(client.quotes, 0);
+    expect(find.text('Retry PDF'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+      'PDF setup failure explains the problem and permits another file after cancel',
+      (tester) async {
+    final picker = _Picker();
+    final client = _Server()
+      ..size = 1
+      ..failure = const AppException(
+          message: 'private', code: 'document_ai_setup', statusCode: 503);
+    await pickPdf(tester, client, picker);
+    final choose = find.text('Choose another file');
+    await ready(tester, choose);
+    final error = find.textContaining('Cloudflare credentials');
+    expect(
+        find.ancestor(of: error, matching: find.byType(Card)), findsOneWidget);
+    expect(find.text('Retry PDF'), findsNothing);
+    expect(find.textContaining('private'), findsNothing);
+    expect(client.uploads, 1);
+    picker.cancel = true;
+    await tester.tap(choose);
+    await ready(tester, find.byIcon(Icons.picture_as_pdf_outlined));
+    await tester.tap(find.byIcon(Icons.picture_as_pdf_outlined));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pump();
+    await ready(tester, choose);
+    expect(find.byIcon(Icons.picture_as_pdf_outlined), findsNothing);
+    expect(error, findsOneWidget);
+    expect(client.uploads, 1);
+    picker.cancel = false;
+    client.failure = null;
+    await tester.tap(choose);
+    await ready(tester, find.byIcon(Icons.picture_as_pdf_outlined));
+    await tester.tap(find.byIcon(Icons.picture_as_pdf_outlined));
+    await ready(tester, find.byType(ExcelImportScreen));
+    expect(client.uploads, 2);
+    expect(client.quotes, 0);
+    expect(error, findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }

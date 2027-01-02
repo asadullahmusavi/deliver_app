@@ -257,6 +257,19 @@ class OrderSheet {
         mapping.remove(col);
         continue;
       }
+      // Some exports have both "From" (place) and "Sender" (person).
+      // Require a separate route and recipient before assigning the contact.
+      if (title == 'sender' &&
+          mapping.containsValue('pickup_address') &&
+          mapping.containsValue('address') &&
+          mapping.containsValue('name') &&
+          !mapping.containsValue('pickup_name')) {
+        final names = data.map((row) => row.cells[col]).whereType<String>();
+        if (names.isNotEmpty && names.every(_contactName.hasMatch)) {
+          mapping[col] = 'pickup_name';
+          continue;
+        }
+      }
       final from = const {'from', 'من'}.contains(title);
       final to = const {'to', 'إلى', 'الى'}.contains(title);
       // Short PDF headings can also describe a name or customer reference.
