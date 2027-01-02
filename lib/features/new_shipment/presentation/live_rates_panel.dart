@@ -23,7 +23,7 @@ import 'rate_query_details.dart';
 typedef RateSelection = ({
   CheckoutStop stop,
   List<CarrierQuote> options,
-  bool fastest
+  RateSort sortBy
 });
 
 /// The action bar and the rate cards must agree on what is bookable.
@@ -125,7 +125,7 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
           pickup: selection.stop.branch,
           pickupId: selection.stop.rate.branchId);
       model.data = List.of(selection.options);
-      model.sort(selection.fastest);
+      model.sort(selection.sortBy);
     } else {
       model.change(
           count: widget.initialCount,
@@ -320,7 +320,8 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
             else if (!_automatic)
               FilledButton(
                   onPressed: model.compare, child: Text(tr('compare'))),
-            if (model.data case final quotes?) ..._results(quotes),
+            if (model.data != null || model.sortBy == RateSort.nearest)
+              ..._results(model.data),
             if (kDebugMode)
               if (model.lastQuery case final query?)
                 RateQueryDetails(widget.loc, widget.client, query,
@@ -386,12 +387,8 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
             itemCount: options.length,
             itemBuilder: (context, index) {
               final item = options[index];
-              return ListTile(
-                  key: ValueKey(item.choiceKey),
-                  title: Text(item.choiceLabel),
-                  selected: item.choiceKey == _branch?.choiceKey,
-                  subtitle: Text(_distanceLabel(item, nearest: index == 0)),
-                  onTap: () => Navigator.pop(context, item));
+              return _branchTile(
+                  item, index, () => Navigator.pop(context, item));
             }));
     if (mounted && chosen != null) {
       final current = _pickup.current(chosen);
@@ -401,6 +398,15 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
       if (mounted) await Scrollable.ensureVisible(context, alignment: 0);
     }
   }
+
+  Widget _branchTile(Branch item, int index, VoidCallback onTap,
+          {bool inline = false}) =>
+      ListTile(
+          key: ValueKey(inline ? 'near-${item.choiceKey}' : item.choiceKey),
+          title: Text(item.choiceLabel),
+          selected: item.choiceKey == _branch?.choiceKey,
+          subtitle: Text(_distanceLabel(item, nearest: index == 0)),
+          onTap: onTap);
 
   String _distanceLabel(Branch branch, {bool nearest = false}) {
     final km = _pickup.km(branch);
@@ -450,71 +456,98 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
     _checkout(quote);
   }
 
-  List<Widget> _results(List<CarrierQuote> quotes) {
+  List<Widget> _results(List<CarrierQuote>? quotes) {
     final tr = widget.loc.tr;
-    final hasRates = quotes.any(_canCheckout);
+    final nearest = model.sortBy == RateSort.nearest;
+    final current = _branch?.choiceKey;
     return [
       SizedBox(key: _resultTarget, height: 2),
-      if (quotes.isEmpty)
-        _emptyRates()
-      else ...[
-        if (quotes.length > 1)
-          Wrap(
-              spacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(tr('sort_rates'),
-                    style: const TextStyle(
-                        color: PortalStyle.muted, fontSize: 13)),
-                for (final fastest in [false, true])
+      if ((quotes?.length ?? 0) > 1 || current != null)
+        Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(tr('sort_rates'),
+                  style:
+                      const TextStyle(color: PortalStyle.muted, fontSize: 13)),
+              for (final order in RateSort.values)
+                if (order != RateSort.nearest || _branch != null)
                   ChoiceChip(
+                    key: ValueKey('sort-${order.name}'),
                     showCheckmark: false,
                     selectedColor: PortalStyle.ink,
                     backgroundColor: Colors.white,
                     side: BorderSide.none,
                     shape: const StadiumBorder(),
                     labelStyle: TextStyle(
-                        color: model.fastest == fastest
+                        color: model.sortBy == order
                             ? Colors.white
                             : PortalStyle.ink,
                         fontWeight: FontWeight.w700,
                         fontSize: 13),
-                    label: Text(tr(fastest ? 'fastest' : 'cheapest')),
-                    selected: model.fastest == fastest,
+                    label: Text(tr(order.name)),
+                    selected: model.sortBy == order,
                     onSelected: (_) {
-                      model.sort(fastest);
-                      if (widget.selection case final choice?) {
+                      model.sort(order);
+                      final choice = widget.selection;
+                      if (choice != null &&
+                          quotes != null &&
+                          quotes.contains(choice.stop.rate)) {
                         widget.onSelect?.call((
                           stop: choice.stop,
-                          options: choice.options,
-                          fastest: fastest,
+                          options: List.unmodifiable(quotes),
+                          sortBy: order,
                         ));
                       }
                     },
                   ),
-              ]),
-        if (hasRates && widget.choosePickup != null)
-          OutlinedButton.icon(
-            onPressed: widget.choosePickup,
-            icon: const Icon(Icons.pin_drop_outlined),
-            label: Text(tr('choose_live_pickup')),
-          ),
-        if (quotes.any((quote) => !quote.supportsPrecision(model.orders)))
-          Text(tr('checkout_precision'), style: const TextStyle(fontSize: 12)),
-        if (!hasRates)
-          Text(tr('preview_only'), style: const TextStyle(fontSize: 12))
-        else if (_choiceChanged && widget.selection == null)
-          Semantics(liveRegion: true, child: Text(tr('rates_choice_changed'))),
-        RateOptions(
-          loc: widget.loc,
-          quotes: quotes,
-          branchRoute: _branch == null ? null : _route,
-          selected: widget.selection?.stop.rate,
-          available: (quote) =>
-              widget.choosePickup == null && _canCheckout(quote),
-          onSelected: _chooseRate,
+            ]),
+      // All rates in one response share a branch. Reuse the receiver's
+      // ranked directory and never show one branch's prices under another.
+      if (nearest && _pickup.options.isNotEmpty)
+        Material(
+          type: MaterialType.transparency,
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (final (index, branch) in _pickup.options.indexed) ...[
+              _branchTile(branch, index, () => _change(model.orders, branch),
+                  inline: true),
+              if (current == branch.choiceKey && quotes != null)
+                ..._offers(quotes),
+            ]
+          ]),
+        )
+      else if (quotes != null)
+        ..._offers(quotes),
+    ];
+  }
+
+  List<Widget> _offers(List<CarrierQuote> quotes) {
+    if (quotes.isEmpty) return [_emptyRates()];
+    final tr = widget.loc.tr;
+    final hasRates = quotes.any(_canCheckout);
+    return [
+      if (hasRates && widget.choosePickup != null)
+        OutlinedButton.icon(
+          onPressed: widget.choosePickup,
+          icon: const Icon(Icons.pin_drop_outlined),
+          label: Text(tr('choose_live_pickup')),
         ),
-      ],
+      if (quotes.any((quote) => !quote.supportsPrecision(model.orders)))
+        Text(tr('checkout_precision'), style: const TextStyle(fontSize: 12)),
+      if (!hasRates)
+        Text(tr('preview_only'), style: const TextStyle(fontSize: 12))
+      else if (_choiceChanged && widget.selection == null)
+        Semantics(liveRegion: true, child: Text(tr('rates_choice_changed'))),
+      RateOptions(
+        loc: widget.loc,
+        quotes: quotes,
+        branchRoute: _branch == null ? null : _route,
+        selected: widget.selection?.stop.rate,
+        available: (quote) =>
+            widget.choosePickup == null && _canCheckout(quote),
+        onSelected: _chooseRate,
+      ),
     ];
   }
 
@@ -625,7 +658,7 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
       onSelect((
         stop: stop,
         options: List.unmodifiable(quotes),
-        fastest: model.fastest,
+        sortBy: model.sortBy,
       ));
       return;
     }

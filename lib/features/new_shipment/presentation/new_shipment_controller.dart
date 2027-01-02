@@ -10,6 +10,8 @@ import '../../../core/network/response_list.dart';
 import '../domain/carrier_quote.dart';
 import '../domain/rate_query.dart';
 
+enum RateSort { cheapest, fastest, nearest }
+
 /// One query compares parcels travelling between the same two stops.
 /// Sample recipients and checkout prices never enter this request.
 class NewShipmentController extends ChangeNotifier {
@@ -25,7 +27,7 @@ class NewShipmentController extends ChangeNotifier {
   String? branch;
   int? branchId;
   bool outsideArea = false;
-  bool fastest = false;
+  RateSort sortBy = RateSort.cheapest;
   List<CarrierQuote>? data;
   bool failed = false;
   RateQuery? lastQuery;
@@ -46,13 +48,17 @@ class NewShipmentController extends ChangeNotifier {
     _invalidate();
     orders = count;
     branch = pickup;
+    if (pickup == null && sortBy == RateSort.nearest) {
+      sortBy = RateSort.cheapest;
+    }
     branchId = pickup == null ? null : pickupId;
     notifyListeners();
   }
 
-  void sort(bool byTime) {
-    if (_disposed || fastest == byTime) return;
-    fastest = byTime;
+  void sort(RateSort order) {
+    if (_disposed || sortBy == order) return;
+    if (order == RateSort.nearest && branch == null) return;
+    sortBy = order;
     _sortRates();
     notifyListeners();
   }
@@ -63,7 +69,7 @@ class NewShipmentController extends ChangeNotifier {
     mergeSort(quotes, compare: (a, b) {
       final price = CarrierQuote.byPrice(a, b);
       final eta = a.hours.compareTo(b.hours);
-      if (fastest && eta != 0) return eta;
+      if (sortBy == RateSort.fastest && eta != 0) return eta;
       if (price != 0) return price;
       return eta != 0 ? eta : a.carrier.compareTo(b.carrier);
     });
@@ -101,7 +107,9 @@ class NewShipmentController extends ChangeNotifier {
       if (branchId != null) 'branch_id': branchId else 'branch': branch,
       'branch_pickup': branch != null,
       'orders': orders,
-      'sort': fastest ? 'fastest' : 'cheapest',
+      // Each query is for one branch. Nearest orders the branches locally,
+      // then shows the lowest price first within the chosen branch.
+      'sort': sortBy == RateSort.fastest ? 'fastest' : 'cheapest',
       if (kDebugMode) 'rate_check': true,
     };
     var receivedResponse = false;

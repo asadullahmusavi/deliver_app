@@ -19,6 +19,7 @@ const _far = Branch('Sender depot',
     id: '2', point: _sender, carrierIds: [7], wilayat: 'Salalah');
 
 class _Quotes extends Fake implements ApiClient {
+  bool multiple = false;
   final requests = <Map<String, dynamic>>[];
   @override
   Future<Map<String, dynamic>> postJson(String path, {Object? data}) async {
@@ -26,6 +27,16 @@ class _Quotes extends Fake implements ApiClient {
     requests.add(request);
     return {
       'quotes': [
+        if (multiple)
+          {
+            'carrier': 'Express',
+            'carrier_id': 7,
+            'service': 'vip',
+            'price_omr': '3.500',
+            'pickup_fee_omr': '0.500',
+            'eta_hours': 8,
+            'branch_id': request['branch_id']
+          },
         {
           'carrier': 'Courier',
           'carrier_id': 7,
@@ -106,6 +117,70 @@ void main() {
     expect(refreshed.km(_near), greaterThan(800));
   });
 
+  testWidgets(
+      'sorting a confirmed order preserves the selected rate and survives reopening',
+      (tester) async {
+    final api = _Quotes()..multiple = true;
+    final loc = AppLocaleController();
+    final rows = LoadState<List<Branch>>()..data = [_far, _near];
+    addTearDown(rows.dispose);
+    RateSelection? selected;
+    Widget panel(int order) => MaterialApp(
+            home: Scaffold(
+                body: SingleChildScrollView(
+                    child: LiveRatesPanel(
+          key: ValueKey(order),
+          client: api,
+          loc: loc,
+          from: _sender,
+          to: _receiver,
+          address: 'Sohar',
+          route: null,
+          branches: rows,
+          retryBranches: () {},
+          initialBranch: _far,
+          selection: selected,
+          onSelect: (value) => selected = value,
+        ))));
+    await tester.pumpWidget(panel(1));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    Future<void> sort(String key) async {
+      final chip = find.byKey(ValueKey('sort-$key'));
+      await tester.ensureVisible(chip);
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+    }
+
+    RateCard first() => tester.widget<RateCard>(find.byType(RateCard).first);
+    expect(first().quote.service, 'standard');
+    await sort('fastest');
+    expect(first().quote.service, 'vip');
+    first().onTap!();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(loc.tr('use_branch')));
+    await tester.pumpAndSettle();
+    final original = selected!.stop;
+    await tester.pumpWidget(panel(1));
+    await sort('nearest');
+    await tester.pumpWidget(panel(2));
+    await tester.pumpAndSettle();
+    expect(selected!.stop, same(original));
+    expect(selected!.stop.rate.branchId, 2);
+    expect(
+        tester
+            .widget<ChoiceChip>(find.byKey(const ValueKey('sort-nearest')))
+            .selected,
+        isTrue);
+    expect(first().quote.service, 'standard');
+    expect(
+        tester.widget<RateCard>(find.byType(RateCard).last).selected, isTrue);
+    await sort('cheapest');
+    expect(find.byKey(const ValueKey('near-id:21')), findsNothing);
+    expect(first().quote.service, 'standard');
+    expect(api.requests, hasLength(1));
+  });
+
   for (final ar in [false, true]) {
     testWidgets(
         'receiver first, manual override, review and home delivery ar=$ar',
@@ -143,6 +218,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      expect(find.byKey(const ValueKey('sort-nearest')), findsNothing);
       await tap('method-branch');
       expect(chosen, _near);
       expect(api.requests.last['branch_id'], 21);
@@ -158,6 +234,32 @@ void main() {
       await tap('id:2');
       expect(chosen, _far);
       expect(api.requests.last['branch_id'], 2);
+      final requestsBeforeSort = api.requests.length;
+      await tap('sort-nearest');
+      expect(find.text(ar ? 'الأقرب' : 'Nearest'), findsOneWidget);
+      expect(
+          tester
+              .widget<ChoiceChip>(find.byKey(const ValueKey('sort-nearest')))
+              .selected,
+          isTrue);
+      expect(api.requests.length, requestsBeforeSort);
+      expect(chosen, _far);
+      final closest = find.byKey(const ValueKey('near-id:21'));
+      final further = find.byKey(const ValueKey('near-id:2'));
+      expect(tester.getTopLeft(closest).dy,
+          lessThan(tester.getTopLeft(further).dy));
+      expect(tester.getTopLeft(further).dy,
+          lessThan(tester.getTopLeft(find.byType(RateCard)).dy));
+      expect(tester.widget<RateCard>(find.byType(RateCard)).quote.branchId, 2);
+      await tap('near-id:21');
+      expect(api.requests.last['branch_id'], 21);
+      expect(api.requests.last['sort'], 'cheapest');
+      expect(tester.widget<RateCard>(find.byType(RateCard)).quote.branchId, 21);
+      expect(tester.getTopLeft(find.byType(RateCard)).dy,
+          lessThan(tester.getTopLeft(further).dy));
+      await tap('near-id:2');
+      await tap('sort-fastest');
+      expect(closest, findsNothing);
       await tap('change-branch');
       expect(
           tester.widget<ListTile>(find.byKey(const ValueKey('id:2'))).selected,
@@ -172,7 +274,10 @@ void main() {
       expect(selection!.stop.to, _receiver);
       expect(selection!.stop.branchConfirmed, isTrue);
       expect(selection!.stop.branchDistanceKm, closeTo(0.332, 0.002));
+      await tap('sort-nearest');
       await tap('method-home');
+      expect(find.byKey(const ValueKey('sort-nearest')), findsNothing);
+      expect(api.requests.last['sort'], 'cheapest');
       expect(chosen, isNull);
       expect(api.requests.last['branch_pickup'], false);
       expect(api.requests.last['branch_id'], isNull);

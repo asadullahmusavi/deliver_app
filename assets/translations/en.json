@@ -285,6 +285,7 @@
   "add_order": "+ Add order",
   "cheapest": "Cheapest",
   "fastest": "Fastest",
+  "nearest": "Nearest",
   "fulfilled_partner": "Fulfilled by: Partner",
   "fulfilled_platform": "Fulfilled by: the platform directly",
   "incl_pickup_fee": "incl. pickup fee",
