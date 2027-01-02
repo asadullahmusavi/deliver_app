@@ -244,6 +244,60 @@ void main() {
     }
   });
 
+  test('mixed Excel contacts stay on their rows and need valid Oman numbers',
+      () {
+    for (final title in ['', 'Number', 'Contact']) {
+      final rows = OrderSheet([
+        ExcelRow(1, {
+          'A': 'From',
+          'B': 'To',
+          'C': 'Receiver',
+          if (title.isNotEmpty) 'D': title,
+          'E': 'Sender Phone'
+        }),
+        const ExcelRow(
+            2, {'A': 'Seeb', 'B': 'Nizwa', 'C': 'Salim', 'E': '97777777'}),
+        const ExcelRow(
+            3, {'A': 'Seeb', 'B': 'Sohar', 'C': 'Huda', 'D': '966-9123-4000'}),
+        const ExcelRow(
+            4, {'A': 'Seeb', 'B': 'Nizwa', 'C': 'Sara', 'D': '+968 9123 4567'}),
+        const ExcelRow(
+            5, {'A': 'Seeb', 'B': 'Nizwa', 'C': 'Noor', 'D': '٠٠٩٦٦٩١٢٣٤٠٠١'}),
+        const ExcelRow(
+            6, {'A': 'Seeb', 'B': 'Sohar', 'C': 'Ali', 'D': '91230002'}),
+      ]).review();
+      expect(rows.map((r) => ImportRecipient(r, () {}).phone),
+          ['', '966-9123-4000', '91234567', '٠٠٩٦٦٩١٢٣٤٠٠١', '91230002'],
+          reason: title);
+      expect(rows.map((r) => r.problems.containsKey('phone')),
+          [true, true, false, true, false]);
+      expect(rows.first.pickupPhone, '97777777');
+      rows[1].edit({'phone': '91112222'});
+      rows[1].readValues();
+      expect(rows[1]['phone'], '91112222');
+    }
+  });
+
+  test('foreign-looking references need a delivery context and a safe column',
+      () {
+    for (final title in [
+      'Invoice',
+      'Tracking',
+      'Order ID',
+      'COD',
+      'Driver phone',
+      'Sender phone'
+    ]) {
+      expect(_row(title, '96691234000')['phone'], isEmpty, reason: title);
+    }
+    final row = OrderSheet(const [
+      ExcelRow(1, {'A': 'Name', 'B': 'Contents'}),
+      ExcelRow(2, {'A': 'Huda', 'B': 'Book', 'C': '96691234000'}),
+    ]).review().single;
+    expect(row['phone'], isEmpty);
+    expect(row.extra['C'], '96691234000');
+  });
+
   test('a missing marker does not hide other contact values', () {
     final rows = OrderSheet(const [
       ExcelRow(1, {'A': 'Contact', 'B': 'To'}),

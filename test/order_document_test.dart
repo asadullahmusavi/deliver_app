@@ -246,29 +246,39 @@ void main() {
     });
   }
 
-  test(
-      'PDF preserves unverified international numbers, gaps and separate sender names',
-      () async {
-    final api = _Server()
-      ..custom = [
-        ['Parcel name', 'From', 'To', 'Company', 'Phone', 'Sender', 'Reciver'],
-        ['Toy', 'Seeb', 'Sohar', 'Courier', '96612340000', 'Salim', 'Huda'],
-        ['Books', 'Muscat', 'Nizwa', '', '96612340001', '', 'Maha'],
-        ['Bag', 'Salalah', 'Sohar', 'Courier', '', '', 'Omar']
-      ];
-    final doc = await OrderDocument(api, PortalChat(api), arabic: false)
-        .read('pdf', Uint8List(2));
-    final review = ExcelReview(doc.sheet);
-    expect(review.rows.map((r) => r['pickup_name']), ['Salim', '', '']);
-    expect(review.rows.map((r) => r['name']), ['Huda', 'Maha', 'Omar']);
-    expect(
-        review.rows.map((r) => r['phone']), ['96612340000', '96612340001', '']);
-    expect(review.rows.map((r) => r['carrier_name']), everyElement(isEmpty));
-    expect(review.rows.every((r) => r.problems.containsKey('phone')), isTrue);
-    expect(review.orders, throwsFormatException);
-    expect(api.quotes, 0);
-  });
-
+  for (final format in ['xlsx', 'pdf']) {
+    test(
+        '$format preserves unverified international numbers, gaps and separate sender names',
+        () async {
+      final api = _Server()
+        ..custom = [
+          [
+            'Parcel name',
+            'From',
+            'To',
+            'Company',
+            format == 'pdf' ? 'Phone' : '',
+            'Sender',
+            'Reciver'
+          ],
+          ['Toy', 'Seeb', 'Sohar', 'Courier', '96612340000', 'Salim', 'Huda'],
+          ['Books', 'Muscat', 'Nizwa', '', '96612340001', '', 'Maha'],
+          ['Bag', 'Salalah', 'Sohar', 'Courier', '', '', 'Omar']
+        ];
+      api.expectedFile = 'orders.$format';
+      final doc = await OrderDocument(api, PortalChat(api), arabic: false)
+          .read(format, Uint8List(2));
+      final review = ExcelReview(doc.sheet);
+      expect(review.rows.map((r) => r['pickup_name']), ['Salim', '', '']);
+      expect(review.rows.map((r) => r['name']), ['Huda', 'Maha', 'Omar']);
+      expect(review.rows.map((r) => r['phone']),
+          ['96612340000', '96612340001', '']);
+      expect(review.rows.map((r) => r['carrier_name']), everyElement(isEmpty));
+      expect(review.rows.every((r) => r.problems.containsKey('phone')), isTrue);
+      expect(review.orders, throwsFormatException);
+      expect(api.quotes, 0);
+    });
+  }
   test('extensionless uploads require the PDF signature', () async {
     final api = _Server()..size = 1;
     final document = OrderDocument(api, PortalChat(api), arabic: false);

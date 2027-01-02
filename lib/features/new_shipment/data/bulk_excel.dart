@@ -85,6 +85,11 @@ final _exactExponent = RegExp(r'^(\d+)\.(\d+)[eE]\+?0?(\d{1,2})$');
 /// Normalize only the number for display and checkout. The original text
 /// stays on the draft so unreadable or conflicting cells can be corrected.
 String? importedLocalPhone(String value) {
+  final text = _phoneText(value);
+  return text == null ? null : OmanPhone.local(text);
+}
+
+String? _phoneText(String value) {
   if (value.length < 8 || value.length > 120) return null;
   var text = CheckoutInput.decimal(value)
       .replaceAllMapped(
@@ -112,13 +117,22 @@ String? importedLocalPhone(String value) {
   } else {
     text = text.replaceFirst(RegExp(r'\.0+$'), '');
   }
-  return OmanPhone.local(text);
+  return text;
 }
 
 bool _isPhone(String value) => importedLocalPhone(value) != null;
 
-bool _hasPhonePrefix(String value) =>
-    const {'2', '7', '9'}.contains(importedLocalPhone(value)?[0]);
+// Excel can store a phone as a number, losing the leading +. Match the
+// international forms recognized in delivery PDFs for review only. The
+// original cell stays editable and checkout still requires an Oman number.
+final _internationalPhone = RegExp(r'^(?:(?:\+|00)[1-9]\d{8,14}|96\d{9,10})$');
+
+bool _looksLikePhone(String value, {required bool international}) {
+  final text = _phoneText(value);
+  if (text == null) return false;
+  return const {'2', '7', '9'}.contains(OmanPhone.local(text)?[0]) ||
+      (international && _internationalPhone.hasMatch(text));
+}
 
 bool _missingContact(String value) =>
     const {'', '-', '—', '–', 'n/a', 'na'}.contains(value.trim().toLowerCase());
@@ -211,9 +225,10 @@ class OrderSheet {
       if (key != null) mapping[col] = key;
     }
     if (header >= 0) _useContext();
-    // For an unlabelled column only, recognize an unambiguous Oman phone
-    // pattern. Never infer payment amounts, IDs or coordinates from numbers.
+    // Require a single unlabelled contact column. Keep named IDs, charges
+    // and pickup contacts out of this inference.
     if (!mapping.containsValue('phone')) {
+      final international = _hasDeliveryContext;
       final phones = columns.where((col) {
         if (label(col).isNotEmpty) return false;
         final sample = data
@@ -221,8 +236,9 @@ class OrderSheet {
             .whereType<String>()
             .where((s) => !_missingContact(s));
         return sample.isNotEmpty &&
-            sample
-                .every((s) => _hasPhonePrefix(s) || _personAndPhone(s) != null);
+            sample.every((s) =>
+                _looksLikePhone(s, international: international) ||
+                _personAndPhone(s) != null);
       });
       final phone = phones.singleOrNull;
       if (phone != null) mapping[phone] = 'phone';
@@ -237,6 +253,10 @@ class OrderSheet {
   final _predictions = <String, String?>{};
 
   Iterable<ExcelRow> get data => rows.skip(header + 1);
+  bool get _hasDeliveryContext =>
+      (mapping.containsValue('name') ||
+          mapping.containsValue('pickup_address')) &&
+      mapping.values.any(const {'address', 'city', 'area'}.contains);
   String label(String column) =>
       header < 0 ? '' : rows[header].cells[column] ?? '';
   String? _predict(String value) => value.isEmpty || value.length > 100
@@ -329,9 +349,7 @@ class OrderSheet {
       }.contains(title);
       final number = const {'number', 'رقم', 'الرقم'}.contains(title) &&
           !mapping.containsValue('phone') &&
-          (mapping.containsValue('name') ||
-              mapping.containsValue('pickup_address')) &&
-          mapping.values.any(const {'address', 'city', 'area'}.contains);
+          _hasDeliveryContext;
       final level = const {
         'shipping method',
         'delivery method',
@@ -358,14 +376,15 @@ class OrderSheet {
           mapping[col] = 'service';
         }
       } else if (number) {
-        // A bare Number is weaker than a labelled contact. Require an Oman
-        // phone prefix and a delivery route, not just an eight-digit ID.
-        if (values.every(_hasPhonePrefix)) {
+        if (values.every((v) => _looksLikePhone(v, international: true))) {
           mapping[col] = 'phone';
         }
       } else if (contact && values.any((v) => _personAndPhone(v) != null)) {
         mapping[col] = 'name';
-      } else if (values.every(_isPhone)) {
+      } else if (values.every(_isPhone) ||
+          (contact &&
+              _hasDeliveryContext &&
+              values.every((v) => _looksLikePhone(v, international: true)))) {
         mapping[col] = from || pickupContact ? 'pickup_phone' : 'phone';
       }
     }

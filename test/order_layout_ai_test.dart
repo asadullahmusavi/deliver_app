@@ -122,6 +122,22 @@ void main() {
     }
   });
 
+  test('AI cannot guess between unnamed local and international contacts',
+      () async {
+    final input = _table([
+      ['From', 'To', 'Receiver', '', '', 'Inside the box'],
+      ['Seeb', 'Sohar', 'Aisha', '96612340000', '91234567', 'Books'],
+      ['Nizwa', 'Seeb', 'Amira', '96612340001', '92223333', 'Soap'],
+    ]);
+    final api = _Chat('{"D":"phone","F":"contents"}');
+    final result = await OrderLayoutAI(api).detect(input);
+    expect(result.mapping.containsValue('phone'), isFalse);
+    expect(result.review().first.extra['D'], '96612340000');
+    expect(result.review().first.extra['E'], '91234567');
+    expect(result.review().first.description, 'Books');
+    expect(api.prompts.single, isNot(contains('phone-like')));
+  });
+
   test('ambiguous replies cannot change billing, contact, rates or service',
       () async {
     final input = _table([

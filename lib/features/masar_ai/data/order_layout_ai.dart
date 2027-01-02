@@ -298,7 +298,9 @@ class OrderLayoutAI {
       final hint = _hint(source.label(col));
       if (hint == null || _carrier.hasMatch(hint)) continue;
       final shape = _shape(source.data, col);
-      if (shape == null) continue;
+      // OrderSheet already accepts a unique phone column with no heading.
+      // If it could not choose one, a model must not guess between contacts.
+      if (shape == null || (hint.isEmpty && shape == 'phone-like')) continue;
       final clue = [hint, shape];
       if (prefix.length + jsonEncode({...batch, col: clue}).length >
           CloudChat.maxInput) {
