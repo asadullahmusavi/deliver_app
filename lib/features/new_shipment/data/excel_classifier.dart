@@ -57,6 +57,11 @@ const _examples = {
       'shipping address last name|lastname|اسم العائلة|اللقب|الاسم الأخير|'
       'اسم عائلة المستلم|اسم العائلة للمستلم|اسم عائلة العميل',
   'phone': 'to phone|to mobile|to phone number|drop off phone|'
+      'p h o n e|m o b i l e|t e l|g s m|phone oman|mobile oman|'
+      'phone required|mobile required|primary phone number|primary mobile number|'
+      'customer phone num|receiver phone num|recipient phone num|mobile num|mob num|'
+      'phone number of recipient|phone number of receiver|phone number of customer|'
+      'customer tel no|recipient tel no|mobile no oman|phone number oman|'
       'phn|phn no|phn number|phone no 968|cell no|contact tel|contact mobile number|'
       'mobile phone no|gsm number 968|phone num|phone nbr|phone numbr|phone n|'
       'receiver contact no|customer contact no|recipient contact no|consignee contact number|'

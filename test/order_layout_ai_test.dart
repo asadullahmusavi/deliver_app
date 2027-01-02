@@ -66,7 +66,7 @@ void main() {
     expect(matched.orders().last.name, 'Hassan Saleh');
     expect(matched.orders().first.contents, 'Cardamom');
     expect(matched.orders().first.codAmount, '9.500');
-    expect(matched.orders().first.carrierId, 34);
+    expect(matched.orders().first.carrierId, isNull);
     await ai.detect(file());
     expect(api.prompts, hasLength(1));
     expect(api.prompts.single, contains('inside the box'));
@@ -217,7 +217,6 @@ void main() {
       'A': 'contents',
       'B': 'pickup_address',
       'C': 'address',
-      'D': 'carrier_name',
     });
     expect(ai.unavailable, isFalse);
     final rows = result.review();
@@ -226,7 +225,7 @@ void main() {
     expect(
         rows.map((r) => r['pickup_address']), ['salalah', 'muscut', 'salalah']);
     expect(rows.map((r) => r.deliveryAddress), ['sohor', 'nizwha', 'nizwha']);
-    expect(rows.map((r) => r['carrier_name']), ['dalli', '', 'mshwaar']);
+    expect(rows.map((r) => r['carrier_name']), everyElement(isEmpty));
     for (final row in rows) {
       expect(row['name'], isEmpty);
       expect(row['phone'], isEmpty);
@@ -269,7 +268,9 @@ void main() {
     expect(row['pickup_phone'], '92222222');
     expect(row['pickup_address'], 'Salalah');
     expect(row['address'], 'Sohar');
-    expect(row['carrier_name'], 'ProviderX');
+    expect(row['carrier_name'], isEmpty);
+    expect(row.extra.containsKey('A'), isFalse);
+    expect(api.prompts.single, isNot(contains('carrier_name')));
     expect(row['cod_omr'], isEmpty);
     expect(row['carrier_id'], isEmpty);
     expect(row.extra['H'], '17.90');
@@ -295,7 +296,7 @@ void main() {
     expect(result.review().last['address'], 'Muscat');
     expect(result.review().last['carrier_name'], '');
     expect(result.review().first['pickup_address'], 'Nizwa');
-    expect(result.review().first['carrier_name'], 'Swift');
+    expect(result.review().first['carrier_name'], isEmpty);
   });
 
   test('a model cannot swap the two contacts or replace a carrier with a name',
@@ -313,8 +314,13 @@ void main() {
       ],
       ['Tea', 'Nizwa', 'Salalah', 'CourierX', '95555555', '97777777']
     ]));
-    expect(result.mapping, {'A': 'contents'});
-    expect(result.review().single.extra.length, 5);
+    expect(
+        result.mapping, {'A': 'contents', 'E': 'pickup_phone', 'F': 'phone'});
+    final row = result.review().single;
+    expect(row['phone'], '97777777');
+    expect(row['pickup_phone'], '95555555');
+    expect(row.extra, {'B': 'Nizwa', 'C': 'Salalah'});
+    expect(row['carrier_name'], isEmpty);
   });
 
   test('Arabic, shuffled columns and blank cells require no template', () {

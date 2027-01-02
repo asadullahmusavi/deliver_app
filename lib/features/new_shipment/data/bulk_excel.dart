@@ -70,7 +70,9 @@ String excelFieldLabel(String key, bool arabic) {
 }
 
 final _contactLabel = RegExp(
-    r'^(?:(?:tel(?:ephone)?|mob(?:ile)?|phone|gsm|whatsapp|الهاتف|هاتف|رقمالهاتف|الجوال|رقمالجوال)\.?[:：]|(?:☎|📞|📱)\ufe0f?)',
+    r'^(?:(?:(?:customer|receiver|recipient)?(?:tel(?:ephone)?|mob(?:ile)?|phone|gsm|whatsapp|contact)(?:\.?(?:no|number))?|'
+    r'(?:رقم)?(?:ال)?(?:هاتف|جوال|نقال|تواصل|تلفون|واتساب)(?:المستلم|العميل)?|رقمالمستلم)'
+    r'\.?(?:[:：#=]|(?=[+(0-9]))|(?:☎|📞|📱)\ufe0f?)',
     caseSensitive: false);
 final _pdfSpacing = RegExp(
     r'[\s\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]');
@@ -115,26 +117,68 @@ String? importedLocalPhone(String value) {
 
 bool _isPhone(String value) => importedLocalPhone(value) != null;
 
+bool _hasPhonePrefix(String value) =>
+    const {'2', '7', '9'}.contains(importedLocalPhone(value)?[0]);
+
+bool _missingContact(String value) =>
+    const {'', '-', '—', '–', 'n/a', 'na'}.contains(value.trim().toLowerCase());
+
 // Some exports combine the customer and number in a single contact cell.
 // Split only one complete phone alongside a name, never a free-form note.
 final _contactName =
     RegExp(r"^[\p{L}\p{M}][\p{L}\p{M} .'’-]{0,63}$", unicode: true);
 final _contactPair = RegExp(
-    r"^([\p{L}\p{M}][\p{L}\p{M} .'’-]{0,63}?)\s*[,،;/|:\s-]\s*([+＋(٠-٩۰-۹0-9].*)$",
+    r"^([\p{L}\p{M}][\p{L}\p{M} .'’-]{0,63}?)\s*[,،;/|:\s–—-]\s*((?:[+＋(（٠-٩۰-۹0-9０-９☎📞📱]|tel|phone|mob|gsm|whats|contact|رقم|هاتف|جوال).*)$",
+    caseSensitive: false,
     unicode: true,
     dotAll: true);
+final _phoneFirst = RegExp(
+    r"^(.+?)\s*[,،;/|:\s–—-]\s*([\p{L}\p{M}][\p{L}\p{M} .'’-]{0,63})$",
+    unicode: true,
+    dotAll: true);
+final _otherContact = RegExp(
+    r'\b(sender|from|pickup|origin|merchant|seller|company|courier|carrier|driver|shipper|warehouse|store)\b|المرسل|السائق|المندوب|التاجر|الشركة|البائع',
+    caseSensitive: false);
+final _nonName = RegExp(
+    r'\b(id|order|tracking|ref|reference|invoice|cod|amount|phone|mobile|tel|contact|number)\b|رقم|مبلغ|هاتف|فاتورة|تتبع',
+    caseSensitive: false);
 (String, String)? _personAndPhone(String value) {
-  if (value.length > 190 || _isPhone(value)) return null;
-  final pair = _contactPair.firstMatch(value);
-  if (pair == null || !_isPhone(pair[2]!)) return null;
-  final name = pair[1]!.trim();
-  if (!_contactName.hasMatch(name) ||
-      RegExp(r'\b(id|order|tracking|ref|invoice|sender|driver|phone|mobile|tel|contact)\b|رقم|مبلغ|هاتف|المرسل',
-              caseSensitive: false)
-          .hasMatch(name)) {
+  if (value.length < 10 ||
+      value.length > 190 ||
+      _isPhone(value) ||
+      _otherContact.hasMatch(value)) {
     return null;
   }
-  return (name, pair[2]!);
+  for (final reverse in [false, true]) {
+    final pair = (reverse ? _phoneFirst : _contactPair).firstMatch(value);
+    if (pair == null) continue;
+    final name = pair[reverse ? 2 : 1]!.trim();
+    final number = pair[reverse ? 1 : 2]!.trim();
+    if (_contactName.hasMatch(name) &&
+        !_nonName.hasMatch(name) &&
+        _isPhone(number)) {
+      return (name, number);
+    }
+  }
+  return null;
+}
+
+// Some shipping labels include a phone line in the delivery address. Keep
+// the whole source field intact and require a phone label on the same line.
+List<String> _inlinePhones(String text) {
+  if (text.length > 1000 || _otherContact.hasMatch(text)) return const [];
+  final parts = text.split(RegExp(r'[\r\n;؛|،]|,(?!\d)')).map((p) => p.trim());
+  final phones = <String>[];
+  for (final line in parts) {
+    if (!_isPhone(line)) continue;
+    // An unlabelled second number could be an alternate contact or a reference.
+    if (!_contactLabel
+        .hasMatch(CheckoutInput.decimal(line).replaceAll(_pdfSpacing, ''))) {
+      return const [];
+    }
+    phones.add(line);
+  }
+  return phones;
 }
 
 class OrderRowProblem extends FormatException {
@@ -172,9 +216,13 @@ class OrderSheet {
     if (!mapping.containsValue('phone')) {
       final phones = columns.where((col) {
         if (label(col).isNotEmpty) return false;
-        final sample =
-            data.map((r) => r.cells[col]).whereType<String>().take(12);
-        return sample.isNotEmpty && sample.every(_isPhone);
+        final sample = data
+            .map((r) => r.cells[col])
+            .whereType<String>()
+            .where((s) => !_missingContact(s));
+        return sample.isNotEmpty &&
+            sample
+                .every((s) => _hasPhonePrefix(s) || _personAndPhone(s) != null);
       });
       final phone = phones.singleOrNull;
       if (phone != null) mapping[phone] = 'phone';
@@ -219,16 +267,33 @@ class OrderSheet {
         'contact info',
         'contact information',
         'client contact',
+        'how to reach recipient',
+        'how to reach customer',
+        'contact at destination',
+        'reach recipient',
+        'call recipient',
+        'recipient callback',
         'mobile contact',
         'client number',
         'customer no',
         'customer phone no 968',
         'recipient info',
         'recipient no',
+        'contact person details',
+        'receiver details',
+        'recipient details',
         'name and phone',
         'name phone',
         'name mobile',
         'customer name and phone',
+        'phone name',
+        'mobile name',
+        'customer name phone',
+        'recipient name phone',
+        'receiver name phone',
+        'name and mobile',
+        'الاسم والهاتف',
+        'اسم المستلم ورقم الهاتف',
         'اسم ورقم المستلم',
         'recipient contact',
         'customer contact',
@@ -242,9 +307,10 @@ class OrderSheet {
         'رقم المستلم',
         'رقم العميل',
         'رقم الزبون'
-      }.contains(title);
+      }.contains(title.replaceAll(RegExp(r'\s*[/|&+]\s*'), ' '));
       final pickupContact = const {
         'sender contact',
+        'contact at origin',
         'pickup contact',
         'رقم المرسل'
       }.contains(title);
@@ -268,7 +334,7 @@ class OrderSheet {
       final values = data
           .map((r) => r.cells[col])
           .whereType<String>()
-          .where((s) => s.isNotEmpty)
+          .where((s) => contact || number ? !_missingContact(s) : s.isNotEmpty)
           .toList();
       if (values.isEmpty) continue;
       if (level) {
@@ -281,8 +347,7 @@ class OrderSheet {
       } else if (number) {
         // A bare Number is weaker than a labelled contact. Require an Oman
         // phone prefix and a delivery route, not just an eight-digit ID.
-        if (values.every(
-            (v) => const {'2', '7', '9'}.contains(importedLocalPhone(v)?[0]))) {
+        if (values.every(_hasPhonePrefix)) {
           mapping[col] = 'phone';
         }
       } else if (contact && values.any((v) => _personAndPhone(v) != null)) {
@@ -452,6 +517,7 @@ class ExcelOrderDraft {
         extra[col] = value;
         continue;
       }
+      if (key == 'phone' && _missingContact(value)) continue;
       if (key == 'name' || key == 'phone') {
         final pair = _personAndPhone(value);
         if (pair != null) {
@@ -468,6 +534,19 @@ class ExcelOrderDraft {
         }
       }
       (groups[key] ??= {}).add(value);
+    }
+    if (!groups.containsKey('phone')) {
+      final embedded = <String>{
+        for (final field in [
+          'address',
+          'address2',
+          'delivery_notes',
+          'contents'
+        ])
+          for (final value in groups[field] ?? const <String>{})
+            ..._inlinePhones(value),
+      };
+      if (embedded.isNotEmpty) groups['phone'] = embedded;
     }
     String combine(List<String> keys, String separator) => keys
         .expand((k) => groups[k] ?? const <String>{})

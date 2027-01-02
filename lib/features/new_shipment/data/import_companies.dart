@@ -158,54 +158,6 @@ class ImportCompanies {
         ?.key;
   }
 
-  // A missing or nonstandard title can still be resolved against the live
-  // directory. Only use one consistent column. Never infer a numeric ID,
-  // mutate an explicit choice, or send names to a chat model.
-  String? carrierColumn(OrderSheet sheet) {
-    if (sheet.mapping.containsValue('carrier_name') ||
-        sheet.mapping.containsValue('carrier_id')) {
-      return null;
-    }
-    final fields = sheet.mapping.values;
-    if (!fields
-            .any(const {'address', 'area', 'city', 'coordinates'}.contains) ||
-        !fields.any(
-            const {'name', 'phone', 'contents', 'pickup_address'}.contains)) {
-      return null;
-    }
-    final candidates = sheet.columns.where((column) {
-      if (sheet.mapping.containsKey(column)) return false;
-      final title = sheet
-          .label(column)
-          .toLowerCase()
-          .trim()
-          .replaceAll(RegExp(r'[\s._/-]+'), ' ');
-      if (title.length > 80 || _excludedHeading.hasMatch(title)) return false;
-      final values = sheet.data
-          .map((r) => r.cells[column])
-          .whereType<String>()
-          .where((s) => s.trim().isNotEmpty)
-          .toSet();
-      if (values.isEmpty || values.length > 200) return false;
-      final companies = <int>{};
-      for (final value in values) {
-        if (value.length > 120) return false;
-        final id = _resolveName(value.trim().toLowerCase());
-        if (id == null) return false;
-        companies.add(id);
-      }
-      return title.isEmpty ||
-          _shippingHeading.hasMatch(title) ||
-          companies.length >= 2;
-    });
-    return candidates.singleOrNull;
-  }
-
-  static final _excludedHeading = RegExp(
-      r'\b(id|order|recipient|sender|seller|customer|buyer|merchant|store|pickup|driver|product|notes?|billing|account|reference|tracking|sku|fee|price|amount|payment|invoice|cod|phone|mobile|address|cost)\b|المرسل|المستلم|العميل|الزبون|السائق|المتجر|التاجر|رقم|سعر|مبلغ|معرف|هاتف|عنوان');
-  static final _shippingHeading = RegExp(
-      r'\b(shipp?ing|delivery|deliver|logistics|carrier|co|courier|company|partner|provider|shipper|fleet|transport)\b|شرك|شحن|توصيل|ناقل');
-
   ImportRate? match(ExcelOrderDraft row) {
     final id = CheckoutInput.decimal(row['carrier_id']);
     final name = row['carrier_name'].trim().toLowerCase();

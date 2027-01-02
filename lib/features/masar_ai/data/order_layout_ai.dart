@@ -29,7 +29,6 @@ class OrderLayoutAI {
     'pickup_address',
     'pickup_name',
     'pickup_phone',
-    'carrier_name',
   };
 
   // Never copy arbitrary header strings into the prompt. An export may have
@@ -39,7 +38,7 @@ class OrderLayoutAI {
     pickup pick up collected collect collection from origin departure starting start
     sender dispatch dispatched sending shipper warehouse out leave leaving source
     carrier company courier provider transport transporter by partner logistics firm
-    company chosen preferred selected handles takes order assigned handling
+    fleet company chosen preferred selected handles takes order assigned handling
     what's what is in this box being sent shipped going goes arrive arriving
     product parcel parchel parcels package packages carry carries providing
     chosen selected provider consignment service delivering agent collect collection
@@ -154,7 +153,7 @@ class OrderLayoutAI {
   static final _origin = RegExp(
       r'(^| )(from|pickup|pick up|collect|collection|collected|origin|source|departure|starting|sender|shipper|warehouse|dispatch|المرسل|مرسل|الاستلام|استلام|الانطلاق|للاستلام|expéditeur|enlèvement|départ|origen|remitente|recogida|مبدا|مبدأ|فرستنده)( |$)');
   static final _carrier = RegExp(
-      r'(^| )(carrier|company|courier|provider|transporter|logistics|الناقل|شركة|الشركة|transporteur|transportista|شرکت)( |$)');
+      r'(^| )(carrier|company|courier|fleet|provider|transporter|logistics|الناقل|شركة|الشركة|transporteur|transportista|شرکت)( |$)');
   static final _destination = RegExp(
       r'(^| )(destination|recipient|receiver|customer|consignee|drop|dropoff|buyer|المستلم|العميل|الوجهة|destinataire|destinatario|مقصد|گیرنده)( |$)');
 
@@ -162,10 +161,8 @@ class OrderLayoutAI {
   // pick a paid rate, swap sender and recipient, or turn an ID into cash.
   static bool _compatible(String hint, String shape, String field) {
     final origin = _origin.hasMatch(hint);
-    final carrier = _carrier.hasMatch(hint);
-    if (carrier != (field == 'carrier_name') ||
-        origin != field.startsWith('pickup_') ||
-        (origin || carrier) && _destination.hasMatch(hint)) {
+    if (origin != field.startsWith('pickup_') ||
+        origin && _destination.hasMatch(hint)) {
       return false;
     }
     if ((shape == 'phone-like') !=
@@ -236,6 +233,29 @@ class OrderLayoutAI {
   }
 
   Future<OrderSheet> detect(OrderSheet sheet) async {
+    final result = await _detect(sheet);
+    // Company selection belongs to review. Exclude these source cells even
+    // from the editable extras, without shifting any other cell or row.
+    final excluded = result.columns.where((c) {
+      final field = result.mapping[c];
+      return field == 'carrier_name' ||
+          field == 'carrier_id' ||
+          (field == null && _carrier.hasMatch(_hint(result.label(c)) ?? ''));
+    }).toSet();
+    if (excluded.isEmpty) return result;
+    final filtered = OrderSheet([
+      for (final row in result.rows)
+        ExcelRow(row.number,
+            Map.of(row.cells)..removeWhere((c, _) => excluded.contains(c))),
+    ], headerIndex: result.header, arabic: result.arabic);
+    filtered.mapping
+      ..clear()
+      ..addEntries(
+          result.mapping.entries.where((e) => !excluded.contains(e.key)));
+    return filtered;
+  }
+
+  Future<OrderSheet> _detect(OrderSheet sheet) async {
     if (sheet.columns.every(sheet.mapping.containsKey)) return sheet;
     if (!_api.configured || _unavailable) {
       _unavailable = true;
@@ -260,7 +280,7 @@ class OrderLayoutAI {
         .join(', ');
     final prefix = 'Match delivery file columns for Masar. '
         'From is pickup, to is delivery. Parcel names are contents. '
-        'Company or courier means carrier_name. Mobile/WhatsApp is phone. '
+        'Prioritize recipient phone, mobile, GSM or WhatsApp. Ignore companies. '
         'Never use a sender or courier as a recipient. '
         'Already mapped: $context. '
         'Only return one JSON object like {"B":"phone"}. Allowed fields: '
@@ -276,7 +296,7 @@ class OrderLayoutAI {
         continue;
       }
       final hint = _hint(source.label(col));
-      if (hint == null) continue;
+      if (hint == null || _carrier.hasMatch(hint)) continue;
       final shape = _shape(source.data, col);
       if (shape == null) continue;
       final clue = [hint, shape];

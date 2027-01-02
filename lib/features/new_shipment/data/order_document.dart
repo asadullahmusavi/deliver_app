@@ -38,7 +38,13 @@ class OrderDocument {
 
   Future<({OrderSheet sheet, String? notice})> read(
       String extension, Uint8List bytes) async {
-    final format = extension.toLowerCase();
+    // Android document providers sometimes supply a display name without
+    // an extension. The server still validates the entire file.
+    final format = extension.trim().isEmpty &&
+            bytes.length >= 5 &&
+            String.fromCharCodes(bytes, 0, 5) == '%PDF-'
+        ? 'pdf'
+        : extension.trim().toLowerCase();
     if (![...spreadsheets, ...pdf].contains(format)) _error('unsupported');
     if (bytes.isEmpty) _error('empty');
     if (bytes.length > maxBytes) _error('too_large');

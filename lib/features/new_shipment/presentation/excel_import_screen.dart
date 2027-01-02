@@ -98,10 +98,6 @@ class _ExcelImportState extends State<ExcelImportScreen> {
       final result = await ImportCompanies.load(widget.client!);
       if (!mounted) return;
       _companies = result.rates.isEmpty ? null : result;
-      final column = result.carrierColumn(review.sheet);
-      if (column != null) {
-        review.applySuggestions({column: 'carrier_name'});
-      }
     } catch (_) {
       _companies = null;
     } finally {

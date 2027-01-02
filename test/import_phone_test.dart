@@ -28,6 +28,9 @@ void main() {
       'PDF labels, line breaks, direction marks and separators preserve digits',
       () {
     for (final raw in [
+      'Mobile No. = +968 9123 4567',
+      'Recipient phone： ٩١٢٣ ٤٥٦٧',
+      'رقم الهاتف المستلم ٩١٢٣٤٥٦٧',
       'Tel: (+968)\u202f9123‐4567',
       '00968\u00a09123\u20114567',
       '٩٦٨ ۹۱۲۳–۴۵۶۷',
@@ -56,6 +59,11 @@ void main() {
   test('compact headers and phone-shaped contact columns are recognized', () {
     for (final title in [
       'Ph. No.',
+      'P H O N E',
+      'Phone (Oman)',
+      'Mobile Num',
+      'Phone number of Receiver',
+      'Customer Tel No.',
       'Tel No',
       'Tel.',
       'contact',
@@ -157,5 +165,92 @@ void main() {
         ['91234567', '92345678', '', '92345678']);
     expect(drafts.first['carrier_name'], 'Dalli');
     expect(drafts[1]['carrier_name'], isEmpty);
+  });
+  test('number first and labelled combined contacts preserve each row', () {
+    final rows = OrderSheet(const [
+      ExcelRow(1, {'A': 'Name / Phone', 'B': 'To', 'C': 'From'}),
+      ExcelRow(2, {
+        'A': 'Huda Said | Mobile: +968 9123 4567',
+        'B': 'Seeb',
+        'C': 'Sohar'
+      }),
+      ExcelRow(3, {'A': '٩٢٣٤ ٥٦٧٨ — نور علي', 'B': 'Seeb', 'C': 'Sohar'}),
+      ExcelRow(4, {'A': 'Sender / 97555555', 'B': 'Seeb', 'C': 'Sohar'}),
+      ExcelRow(5, {'A': 'Invoice 93456789', 'B': 'Seeb', 'C': 'Sohar'}),
+    ]).review();
+    expect(rows.take(2).map((r) => r['name']), ['Huda Said', 'نور علي']);
+    expect(rows.map((r) => ImportRecipient(r, () {}).phone),
+        ['91234567', '92345678', '', '']);
+  });
+
+  test('only labelled recipient phones can fill a missing number from a note',
+      () {
+    const note = 'Azaiba, Villa 23\nWhatsApp: +968 9123 4567';
+    final row = _row('Address line 2', note);
+    expect(row['address'], contains(note));
+    expect(row.requireOrder().phone, '+96891234567');
+    expect(
+        _row('Delivery instructions', 'مسقط، رقم الهاتف: ٩١٢٣٤٥٦٧')
+            .requireOrder()
+            .phone,
+        '+96891234567');
+    for (final text in [
+      'Invoice: 91234567',
+      'Driver | Phone: 91234567',
+      'Oman; Tel: +971 91234567',
+      'House 91234567',
+      'الشركة، هاتف: ٩١٢٣٤٥٦٧',
+      'Phone: 91234567 | Mobile: 92222222',
+      'Phone: 91234567 | 92222222',
+    ]) {
+      expect(_row('Description', text)['phone'], isEmpty, reason: text);
+    }
+    final labeled = OrderSheet(const [
+      ExcelRow(1, {'A': 'Phone', 'B': 'To'}),
+      ExcelRow(2, {'A': '+971 91234567', 'B': note}),
+    ]).review().single;
+    expect(labeled['phone'], '+971 91234567');
+  });
+
+  test('empty markers do not hide a phone in the same recipient details', () {
+    final rows = OrderSheet(const [
+      ExcelRow(1, {'A': 'Phone', 'B': 'Mobile', 'C': 'Address'}),
+      ExcelRow(2, {'A': 'N/A', 'B': '91234567', 'C': 'Sohar'}),
+      ExcelRow(3, {'A': '-', 'C': 'Sohar, Mobile: 92345678'}),
+      ExcelRow(4, {'A': '—', 'C': 'Sohar'}),
+    ]).review();
+    expect(rows.map((r) => ImportRecipient(r, () {}).phone),
+        ['91234567', '92345678', '']);
+    expect(rows.last.problems, contains('phone'));
+  });
+
+  test('blank phone headings accept one unambiguous contact column', () {
+    final rows = OrderSheet(const [
+      ExcelRow(1, {'A': 'To', 'B': 'From'}),
+      ExcelRow(2, {'A': 'Nizwa', 'B': 'Sohar', 'C': '91111111 | Huda'}),
+      ExcelRow(3, {'A': 'Seeb', 'B': 'Muscat', 'C': '92345678'}),
+    ]).review();
+    expect(rows.first['name'], 'Huda');
+    expect(rows.map((r) => r['phone']), ['91111111', '92345678']);
+    for (final numbers in [
+      {'C': '12345678'},
+      {'C': '91111111', 'D': '72222222'},
+    ]) {
+      final draft = OrderSheet([
+        const ExcelRow(1, {'A': 'To', 'B': 'From'}),
+        ExcelRow(2, {'A': 'Nizwa', 'B': 'Sohar', ...numbers}),
+      ]).review().single;
+      expect(draft['phone'], isEmpty);
+    }
+  });
+
+  test('a missing marker does not hide other contact values', () {
+    final rows = OrderSheet(const [
+      ExcelRow(1, {'A': 'Contact', 'B': 'To'}),
+      ExcelRow(2, {'A': '-', 'B': 'Nizwa'}),
+      ExcelRow(3, {'A': '91919191', 'B': 'Seeb'}),
+    ]).review();
+    expect(rows.first.problems, contains('phone'));
+    expect(rows.last['phone'], '91919191');
   });
 }

@@ -209,7 +209,7 @@ class _OrderSetupState extends State<_OrderSetup> {
       return;
     }
     // The QR order flow can still select a default. An imported order
-    // must always have a company explicitly chosen or matched from the file.
+    // must always have a company explicitly chosen during review.
     if (rows.any((row) => row.carrierId == null)) {
       throw FormatException(t('Choose a delivery company for each order.',
           'اختر شركة توصيل لكل طلب.'));

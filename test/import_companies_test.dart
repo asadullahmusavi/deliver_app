@@ -338,46 +338,4 @@ void main() {
     expect(find.text('Continue to payment'), findsNothing);
     expect(review.rows.single['carrier_id'], isEmpty);
   });
-
-  test('use a unique directory-backed column even if its title is missing', () {
-    final companies = ImportCompanies(const [
-      ImportRate(1, 'Dalli Delivery LLC', 'standard', null, true, 2000, 24),
-      ImportRate(2, 'Mshwaar Express', 'standard', null, true, 2000, 24),
-    ]);
-    OrderSheet table(String title) => OrderSheet([
-          ExcelRow(1, {
-            'A': 'From',
-            'B': 'To',
-            'C': 'Phn No',
-            if (title.isNotEmpty) 'D': title
-          }),
-          const ExcelRow(2, {
-            'A': 'Nizwa',
-            'B': 'Seeb',
-            'C': '00968 ٩١٢٣-٤٥٦٧',
-            'D': 'Dalli'
-          }),
-          const ExcelRow(3, {'A': 'Muscat', 'B': 'Sohar'}),
-          const ExcelRow(
-              4, {'A': 'Seeb', 'B': 'Nizwa', 'C': '91234568', 'D': 'Mshwaar'}),
-        ]);
-    for (final title in ['', 'Assigned fleet', 'Distribution']) {
-      final review = ExcelReview(table(title));
-      final column = companies.carrierColumn(review.sheet);
-      expect(column, 'D', reason: title);
-      review.rows.last.edit({'phone': '95556666'});
-      review.applySuggestions({column!: 'carrier_name'});
-      expect(review.rows.map((r) => companies.match(r)?.id), [1, null, 2]);
-      expect(review.rows.last['phone'], '95556666');
-      expect(review.rows[1]['phone'], isEmpty);
-    }
-    for (final title in [
-      'Merchant company',
-      'Billing company',
-      'Pickup company',
-      'Notes'
-    ]) {
-      expect(companies.carrierColumn(table(title)), isNull);
-    }
-  });
 }

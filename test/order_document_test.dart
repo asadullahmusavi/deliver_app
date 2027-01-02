@@ -21,6 +21,7 @@ class _Server extends Fake implements ApiClient {
   int uploads = 0;
   int quotes = 0;
   int size = 120;
+  List<List<String>>? custom;
   bool fail = false;
   String expectedFile = 'orders.pdf';
   @override
@@ -35,6 +36,13 @@ class _Server extends Fake implements ApiClient {
     expect(file.value.filename, expectedFile);
     if (fail) {
       throw const AppException(code: 'document_ocr_failed', message: 'private');
+    }
+    if (custom != null) {
+      return {
+        'tables': [
+          {'rows': custom}
+        ]
+      };
     }
     return {
       'tables': [
@@ -129,7 +137,8 @@ void main() {
       final result = await document.read(ext.toUpperCase(), Uint8List(9));
       final review = ExcelReview(result.sheet);
       expect(review.rows.first['name'], 'Customer 0');
-      expect(review.rows.last['carrier_name'], 'Green Line');
+      expect(review.rows.last['carrier_name'], isEmpty);
+      expect(review.rows.last['phone'], '99112233');
     }
     expect(api.uploads, OrderDocument.spreadsheets.length);
     expect(api.quotes, 0);
@@ -142,7 +151,8 @@ void main() {
     final result = await document.read('PDF', Uint8List(1));
     final review = ExcelReview(result.sheet);
     expect(review.rows, hasLength(121));
-    expect(review.rows.last['carrier_name'], 'Green Line');
+    expect(review.rows.last['carrier_name'], isEmpty);
+    expect(review.rows.last['phone'], '99112233');
     expect(review.rows.first['carrier_name'], isEmpty);
     expect(review.rows.last['name'], 'Ali');
     expect(review.rows.last['address'], 'Nizwa');
@@ -152,6 +162,91 @@ void main() {
     expect(review.rows.map((e) => e.row).toSet(), hasLength(121));
     expect(api.uploads, 1);
     expect(api.quotes, 0);
+  });
+
+  for (final extension in ['xlsx', 'pdf']) {
+    test(
+        '$extension keeps phones on their own rows and requires missing ones before checkout',
+        () async {
+      final api = _Server()
+        ..expectedFile = 'orders.$extension'
+        ..custom = [
+          [
+            'Company',
+            'Name',
+            'Mobile',
+            'To',
+            'From',
+            'Contents',
+            'Carrier ID',
+            'Sender Phone',
+            'Service'
+          ],
+          [
+            'Green Line',
+            'Ali',
+            '+968 9123-4567',
+            'Sohar',
+            'Seeb',
+            'Paper',
+            '1',
+            '95555555',
+            'VIP'
+          ],
+          [
+            'Green Line',
+            'Huda',
+            '',
+            'Nizwa',
+            'Seeb',
+            'Tea',
+            '1',
+            '95555555',
+            'VIP'
+          ],
+          [
+            'Green Line',
+            'Nora',
+            '٠٠٩٦٨٩٢٣٤٥٦٧٨',
+            'Sohar',
+            'Seeb',
+            'Books',
+            '1',
+            '95555555',
+            'VIP'
+          ],
+        ];
+      final result = await OrderDocument(api, PortalChat(api), arabic: false)
+          .read(extension, Uint8List(10));
+      final review = ExcelReview(result.sheet);
+      expect(review.rows, hasLength(3));
+      for (final row in review.rows) {
+        expect(row['carrier_name'], isEmpty);
+        expect(row['carrier_id'], isEmpty);
+        expect(row.extra.values, isNot(contains('Green Line')));
+        expect(row.requireOrder,
+            row == review.rows[1] ? throwsFormatException : returnsNormally);
+      }
+      expect(review.rows[1]['phone'], isEmpty);
+      expect(review.rows[1].problems.keys, contains('phone'));
+      expect(review.orders, throwsFormatException);
+      review.rows[1].edit({'phone': '91112222'});
+      final orders = review.orders();
+      expect(orders.map((e) => e.phone),
+          ['+96891234567', '+96891112222', '+96892345678']);
+      expect(orders.map((e) => e.service), everyElement('vip'));
+      expect(api.quotes, 0);
+    });
+  }
+
+  test('extensionless uploads require the PDF signature', () async {
+    final api = _Server()..size = 1;
+    final document = OrderDocument(api, PortalChat(api), arabic: false);
+    await expectLater(document.read('', Uint8List(10)), throwsFormatException);
+    final result =
+        await document.read('', Uint8List.fromList('%PDF-1.7'.codeUnits));
+    expect(api.uploads, 1);
+    expect(result.sheet.data, hasLength(2));
   });
 
   test('invalid extensions and unreadable pages cannot create partial orders',
@@ -214,12 +309,12 @@ void main() {
     await ready(find.byIcon(Icons.picture_as_pdf_outlined));
     await tester.tap(find.byIcon(Icons.picture_as_pdf_outlined));
     await ready(find.byType(ExcelImportScreen));
-    await ready(find.text('120 orders without a company'));
+    await ready(find.text('121 orders without a company'));
     expect(find.text('Review order'), findsOneWidget);
     final screen =
         tester.widget<ExcelImportScreen>(find.byType(ExcelImportScreen));
     expect(screen.review.rows.length, 121);
-    expect(find.text('120 orders without a company'), findsOneWidget);
+    expect(find.text('121 orders without a company'), findsOneWidget);
     expect(client.uploads, 1);
     expect(client.quotes, 0);
     await tester.pumpWidget(const SizedBox());
