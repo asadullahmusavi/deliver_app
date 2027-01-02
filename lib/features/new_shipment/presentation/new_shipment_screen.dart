@@ -23,6 +23,7 @@ import '../domain/booking_estimate.dart';
 import '../domain/checkout_draft.dart';
 import '../domain/oman_place.dart';
 import '../domain/order_draft.dart';
+import '../domain/pickup_branches.dart';
 import 'carrier_panel.dart';
 import 'cash_checkout_screen.dart';
 import 'live_rates_panel.dart';
@@ -883,8 +884,9 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                             point: branchPoint,
                             color: PortalStyle.blue,
                             isSelected: true,
-                            distanceKm: const Distance()
-                                .as(LengthUnit.Kilometer, point, branchPoint),
+                            distanceKm:
+                                PickupBranches.distance(point, branchPoint) /
+                                    1000,
                           ),
                       ],
                 onSelectBranch: live

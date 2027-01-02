@@ -7,14 +7,19 @@ class Branch {
       {this.id,
       this.company = '',
       this.carrierIds = const [],
+      this.hasCarrierList = false,
       this.governorate = '',
       this.wilayat = '',
       this.hours = '',
       this.point});
   final String? id;
   final List<int> carrierIds;
-  Iterable<String> get companies =>
-      company.split(' · ').map((name) => name.trim()).where((s) => s.isNotEmpty);
+  // Legacy directories omit carrier_ids. An explicit empty list has no rates.
+  final bool hasCarrierList;
+  Iterable<String> get companies => company
+      .split(' · ')
+      .map((name) => name.trim())
+      .where((s) => s.isNotEmpty);
   String get label => [name, if (wilayat.isNotEmpty) wilayat].join(' · ');
   int? get numericId => int.tryParse(id ?? '');
   String get choiceKey => numericId == null ? 'name:$label' : 'id:$id';

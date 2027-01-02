@@ -60,6 +60,7 @@ Branch parseBranch(dynamic row) {
           : null,
       company: field('company'),
       carrierIds: List.unmodifiable(carrierIds),
+      hasCarrierList: sources is List,
       governorate: field('governorate'),
       wilayat: field('wilayat').isEmpty ? field('city') : field('wilayat'),
       hours: field('hours'),

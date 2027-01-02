@@ -729,6 +729,7 @@
   "branch_switch": "Change branch",
   "branch_origin": "Nearest origin branch",
   "branch_receive": "To",
+  "branch_nearest": "Nearest mapped branch",
   "branch_distance": "{n} km from recipient",
   "branch_vip": "VIP service — branch to branch",
   "batch_first": "First batch",

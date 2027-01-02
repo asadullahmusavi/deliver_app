@@ -11,6 +11,7 @@ import '../../branches/domain/branch.dart';
 import '../data/cash_checkout.dart';
 import '../domain/carrier_quote.dart';
 import '../domain/oman_place.dart';
+import '../domain/pickup_branches.dart';
 import 'cash_checkout_screen.dart';
 import 'new_shipment_controller.dart';
 import 'rate_card.dart';
@@ -91,7 +92,28 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
           distinctNamedAreas(widget.selectedPickup, widget.selectedPlace));
   final _resultTarget = GlobalKey();
   bool _choiceChanged = false;
-  late Branch? _branch = widget.initialBranch;
+  late Branch? _selected = widget.initialBranch;
+  PickupBranches? _ranking;
+
+  PickupBranches get _pickup {
+    final rows = widget.branches.data ?? const <Branch>[];
+    final cached = _ranking;
+    if (cached != null &&
+        identical(cached.directory, rows) &&
+        cached.receiver == widget.to &&
+        cached.place == widget.selectedPlace) {
+      return cached;
+    }
+    return _ranking = PickupBranches(rows, widget.to, widget.selectedPlace);
+  }
+
+  // Keep a deliberate selection by ID, even when a nearer branch appears.
+  // A directory refresh must not put stale pins back into the options.
+  Branch? get _branch {
+    final selected = _selected;
+    return selected == null ? null : _pickup.current(selected) ?? selected;
+  }
+
   bool get _automatic => widget.onSelect != null && widget.choosePickup == null;
 
   @override
@@ -257,10 +279,7 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
             Text(tr('same_points'), key: _resultTarget)
           else ...[
             if (branches.failed) _retry(widget.retryBranches),
-            if (branches.busy)
-              const LinearProgressIndicator()
-            else
-              _method(branches.data ?? const []),
+            if (branches.busy) const LinearProgressIndicator() else _method(),
             if (_branch case final branch?)
               Text(_branchSummary(branch),
                   style: const TextStyle(fontSize: 13, color: PortalStyle.ink)),
@@ -312,40 +331,26 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
     );
   }
 
+  bool get _approximate =>
+      widget.selectedPlace?.approximate == true &&
+      widget.selectedPlace?.explicitPin != true;
+
+  String _distanceText(double km) =>
+      '${_approximate ? '≈' : ''}${km.toStringAsFixed(1)}';
+
   String _branchSummary(Branch branch) {
-    final point = branch.point;
-    final distance = point == null
-        ? widget.loc.tr('branch_no_pin')
-        : '${const Distance().as(LengthUnit.Kilometer, widget.to, point).toStringAsFixed(1)} ${widget.loc.tr('km')}';
+    final km = _pickup.km(branch);
     return widget.loc.tr('branch_route_summary', params: {
       'branch': branch.choiceLabel,
       'address': widget.address,
-      'distance': distance,
+      'distance': km == null
+          ? widget.loc.tr('branch_no_pin')
+          : '${_distanceText(km)} ${widget.loc.tr('km')}',
     });
   }
 
-  double _distance(Branch branch, LatLng point) => branch.point == null
-      ? double.infinity
-      : const Distance()(point, branch.point!);
-
-  List<Branch> _sortedBranches(List<Branch> branches) {
-    // Older directories do not include carrier assignments.
-    final assigned = branches.any((b) => b.carrierIds.isNotEmpty);
-    final options = {
-      for (final b in branches)
-        if (!assigned || b.carrierIds.isNotEmpty) b.choiceKey: b,
-      if (_branch case final b?) b.choiceKey: b
-    }.values.toList()
-      ..sort((a, b) {
-        final distance =
-            _distance(a, widget.to).compareTo(_distance(b, widget.to));
-        return distance != 0 ? distance : a.choiceKey.compareTo(b.choiceKey);
-      });
-    return options;
-  }
-
-  Widget _method(List<Branch> branches) {
-    final options = _sortedBranches(branches);
+  Widget _method() {
+    final options = _pickup.options;
     return Column(children: [
       DeliveryMethods(widget.loc,
           pickup: _branch != null,
@@ -353,7 +358,9 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
         if (pickup == (_branch != null)) return;
         _change(model.orders, pickup ? options.first : null);
       }),
-      if (_branch != null && options.length > 1)
+      if (_branch != null &&
+          (options.length > 1 ||
+              (options.isNotEmpty && _pickup.current(_branch!) == null)))
         Align(
             alignment: AlignmentDirectional.centerEnd,
             child: TextButton.icon(
@@ -365,7 +372,7 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
   }
 
   Future<void> chooseBranch() async {
-    final options = _sortedBranches(widget.branches.data ?? const []);
+    final options = _pickup.options;
     if (options.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(widget.loc.tr('rates_try_home'))));
@@ -383,21 +390,25 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
                   key: ValueKey(item.choiceKey),
                   title: Text(item.choiceLabel),
                   selected: item.choiceKey == _branch?.choiceKey,
-                  subtitle: Text(_distanceLabel(item)),
+                  subtitle: Text(_distanceLabel(item, nearest: index == 0)),
                   onTap: () => Navigator.pop(context, item));
             }));
-    if (mounted && chosen != null) _change(model.orders, chosen);
     if (mounted && chosen != null) {
+      final current = _pickup.current(chosen);
+      if (current == null) return;
+      _change(model.orders, current);
       await WidgetsBinding.instance.endOfFrame;
       if (mounted) await Scrollable.ensureVisible(context, alignment: 0);
     }
   }
 
-  String _distanceLabel(Branch branch) => branch.point == null
-      ? widget.loc.tr('branch_no_pin')
-      : widget.loc.tr('branch_distance', params: {
-          'n': (_distance(branch, widget.to) / 1000).toStringAsFixed(1)
-        });
+  String _distanceLabel(Branch branch, {bool nearest = false}) {
+    final km = _pickup.km(branch);
+    if (km == null) return widget.loc.tr('branch_no_pin');
+    final text =
+        widget.loc.tr('branch_distance', params: {'n': _distanceText(km)});
+    return nearest ? '${widget.loc.tr('branch_nearest')} · $text' : text;
+  }
 
   String _route(CarrierQuote quote) {
     final destination = _branch!;
@@ -408,8 +419,8 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
                 ? b.carrierIds.contains(quote.carrierId)
                 : b.companies.contains(quote.carrier)))
         .toList()
-      ..sort((a, b) =>
-          _distance(a, widget.from).compareTo(_distance(b, widget.from)));
+      ..sort((a, b) => PickupBranches.distance(widget.from, a.point!)
+          .compareTo(PickupBranches.distance(widget.from, b.point!)));
     final tr = widget.loc.tr;
     final from = candidates.isEmpty ? '—' : candidates.first.label;
     return '${tr("branch_origin")} · $from → ${tr("branch_receive")} ${destination.label}\n${_distanceLabel(destination)}';
@@ -545,7 +556,7 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
     _choiceChanged = false;
     final changedMethod = _branch != branch;
     if (changedMethod) {
-      _branch = branch;
+      _selected = branch;
       widget.onBranchChanged?.call(branch);
     }
     if (model.orders != count) widget.onCountChanged?.call(count);
@@ -587,6 +598,7 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
   bool _canCheckout(CarrierQuote quote) =>
       quote.priceBaisa != null &&
       quote.supportsPrecision(model.orders) &&
+      (_selected == null || _pickup.current(_selected!) != null) &&
       (model.branchId == null || model.branchId == quote.branchId) &&
       quote.canCheckout(pickup: model.branch != null);
 
@@ -603,9 +615,7 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
         rate: quote,
         branch: model.branch,
         branchConfirmed: _branch != null,
-        branchDistanceKm: _branch?.point == null
-            ? null
-            : _distance(_branch!, widget.to) / 1000,
+        branchDistanceKm: _branch == null ? null : _pickup.km(_branch!),
         count: model.orders,
         to: widget.to,
         selectedPlace: widget.selectedPlace,

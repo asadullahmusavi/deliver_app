@@ -729,6 +729,7 @@
   "branch_switch": "تغيير الفرع",
   "branch_origin": "أقرب فرع للإرسال",
   "branch_receive": "إلى",
+  "branch_nearest": "أقرب فرع على الخريطة",
   "branch_distance": "يبعد {n} كم عن المستلم",
   "branch_vip": "خدمة VIP — من فرع إلى فرع",
   "batch_first": "الدفعة الأولى",
