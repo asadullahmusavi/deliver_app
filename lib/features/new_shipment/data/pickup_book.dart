@@ -62,6 +62,7 @@ class PickupBook extends ChangeNotifier {
               areaId: row['area_id'] is int ? row['area_id'] as int : null,
               cityName: row['city'] is String ? row['city'] as String : null,
               areaName: row['area'] is String ? row['area'] as String : null,
+              approximate: row['approximate'] == true,
               explicitPin: row['map_pin'] == true));
         }
       }
@@ -92,6 +93,7 @@ class PickupBook extends ChangeNotifier {
                 if (e.value.cityName != null) 'city': e.value.cityName,
                 if (e.value.areaName != null) 'area': e.value.areaName,
                 if (e.value.explicitPin) 'map_pin': true,
+                if (e.value.approximate) 'approximate': true,
               },
           }));
     } catch (_) {

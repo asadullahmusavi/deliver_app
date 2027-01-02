@@ -130,6 +130,13 @@ class OmanDirectory {
     return Place.inRegion(point) ? point : null;
   }
 
+  // Older payloads have no located city-center row for these wilayats.
+  // These are wilayat reference points for estimates only.
+  static const _legacyCenters = {
+    55: LatLng(22.994830, 58.644777), // Dima Wa Al Tayeen
+    63: LatLng(18.519526, 56.220064), // Al Jazir
+  };
+
   static Iterable<_Area> _readCity(int cityId, String region, String en,
       String ar, List<dynamic> rows) sync* {
     final district = _keys([en, ar]);
@@ -140,33 +147,50 @@ class OmanDirectory {
             _keys(area.labels).any(district.contains))
         .firstOrNull;
     if (center != null) district.addAll(_keys(center.labels));
-    final records = rows.whereType<_Row>();
-    // For an unlocated area this is only the initial map view. A manual
-    // selection is mandatory before it can be returned or saved.
-    final points = {
-      for (final row in records)
-        if (row['id'] case final int id) id: _point(row),
-    };
-    final initialView = center?.point ??
-        points.values.whereType<LatLng>().firstOrNull ??
-        const LatLng(21.5, 55.9);
-    final byId = <int, _Area>{};
+    final records = <int, _Row>{};
+    final points = <int, LatLng>{};
     final parentIds = <int, int>{};
-    bool hasCenter = false;
-    for (final row in records) {
-      final areaId = row['id'];
+    final cityRows = <int>{};
+    for (final row in rows.whereType<_Row>()) {
+      final id = row['id'];
       final name = _name(row['name_en']);
-      if (areaId is! int ||
-          areaId <= 0 ||
-          name == null ||
-          byId.containsKey(areaId)) {
+      if (id is! int || id <= 0 || name == null || records.containsKey(id)) {
         continue;
       }
+      records[id] = row;
+      if (_point(row) case final point?) points[id] = point;
+      if (row['parent_id'] case final int parentId) parentIds[id] = parentId;
+      if (_keys([name, _name(row['name_ar']) ?? name]).any(district.contains)) {
+        cityRows.add(id);
+      }
+    }
+
+    // Older servers can leave the point empty. Prefer the closest ancestor
+    // in the same wilayat, then its city center. Keep the selected row's ID.
+    final cityPoint =
+        cityRows.map((id) => points[id]).whereType<LatLng>().firstOrNull ??
+            center?.point ??
+            _legacyCenters[cityId];
+    LatLng? referencePoint(int id) {
+      final seen = <int>{id};
+      var parent = parentIds[id];
+      while (parent != null && seen.add(parent)) {
+        if (points[parent] case final point?) return point;
+        parent = parentIds[parent];
+      }
+      return cityPoint;
+    }
+
+    final byId = <int, _Area>{};
+    for (final entry in records.entries) {
+      final areaId = entry.key;
+      final row = entry.value;
+      final name = _name(row['name_en'])!;
       final arabic = _name(row['name_ar']) ?? name;
       final aliases = row['aliases'];
-      final point = points[areaId];
-      final isCity = _keys([name, arabic]).any(district.contains);
-      if (isCity) hasCenter = true;
+      final point = points[areaId] ?? referencePoint(areaId);
+      if (point == null) continue;
+      final isCity = cityRows.contains(areaId);
       final area = _Area.directory(
         en: name,
         ar: arabic,
@@ -177,21 +201,18 @@ class OmanDirectory {
         isCity: isCity,
         wilayatEn: en,
         wilayatAr: ar,
-        point: point ?? points[row['parent_id']] ?? initialView,
-        needsPin: point == null,
+        point: point,
+        approximate: row['approximate'] == true || !points.containsKey(areaId),
         aliases: [
           if (aliases is List) ...aliases.whereType<String>(),
           if (isCity && center != null) ...center.labels,
         ],
       );
       byId[areaId] = area;
-      if (row['parent_id'] case final int parentId) {
-        parentIds[areaId] = parentId;
-      }
     }
     // The API is authoritative for the areas. Keep a searchable wilayat
     // center if it is not itself one of the returned area records.
-    if (!hasCenter && center != null) {
+    if (cityRows.isEmpty && center != null) {
       yield _Area.directory(
         en: en,
         ar: ar,
@@ -203,11 +224,13 @@ class OmanDirectory {
         isCity: true,
         aliases: center.labels,
         point: center.point,
-        needsPin: false,
+        approximate: true,
       );
     }
     for (final entry in parentIds.entries) {
-      if (entry.key != entry.value) byId[entry.key]!.parent = byId[entry.value];
+      if (entry.key != entry.value) {
+        byId[entry.key]?.parent = byId[entry.value];
+      }
     }
     yield* byId.values;
   }

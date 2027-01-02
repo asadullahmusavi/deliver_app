@@ -38,6 +38,7 @@ class LiveRatesPanel extends StatefulWidget {
     required this.route,
     required this.address,
     this.selectedPlace,
+    this.selectedPickup,
     required this.branches,
     required this.retryBranches,
     this.choosePickup,
@@ -57,7 +58,7 @@ class LiveRatesPanel extends StatefulWidget {
   final ApiClient client;
   final LatLng from, to;
   final String address;
-  final Place? selectedPlace;
+  final Place? selectedPlace, selectedPickup;
   final OmanRouteResult? route;
   final LoadState<List<Branch>> branches;
   final Branch? initialBranch;
@@ -83,8 +84,11 @@ class LiveRatesPanel extends StatefulWidget {
 }
 
 class LiveRatesPanelState extends State<LiveRatesPanel> {
-  late final model =
-      NewShipmentController(widget.client, from: widget.from, to: widget.to);
+  late final model = NewShipmentController(widget.client,
+      from: widget.from,
+      to: widget.to,
+      distinctAreas:
+          distinctNamedAreas(widget.selectedPickup, widget.selectedPlace));
   final _resultTarget = GlobalKey();
   bool _choiceChanged = false;
   late Branch? _branch = widget.initialBranch;
@@ -211,7 +215,7 @@ class LiveRatesPanelState extends State<LiveRatesPanel> {
     final tr = widget.loc.tr;
     final route = widget.route;
     final branches = widget.branches;
-    final sameStop = widget.from == widget.to;
+    final sameStop = model.sameStop;
     final needsPickup = widget.onSelect != null && widget.choosePickup != null;
     return ListenableBuilder(
       listenable: Listenable.merge([model, branches]),

@@ -124,6 +124,20 @@ const _response = {
               'longitude': 56.74208
             },
             {
+              'id': 145,
+              'name_en': 'Al Batinah Industrial Area',
+              'name_ar': 'منطقة الباطنة الصناعية',
+              'latitude': 24.34745,
+              'longitude': 56.70937,
+              'approximate': true,
+            },
+            {
+              'id': 146,
+              'name_en': 'Example Area',
+              'latitude': null,
+              'longitude': null,
+            },
+            {
               'id': 149,
               'name_en': 'Al Tareef',
               'name_ar': 'الطريف',
@@ -203,7 +217,12 @@ void main() {
     expect(
         search('الخَوْض', arabic: true).map((p) => p.areaId), [28, 1002, 1003]);
     expect(search('Example Street').map((p) => p.areaId), [1002, 1003]);
-    expect(search('Example Park').single.needsPin, isTrue);
+    final park = search('Example Park').single;
+    expect(park.approximate, isTrue);
+    expect(park.point, street.point);
+    expect(park.explicitPin, isFalse);
+    expect(
+        directory.suggestions('Example Park', arabic: false).nearby, isEmpty);
     expect(search('Seeb Al Khoud').map((p) => p.areaId), [28, 1002, 1003]);
     expect(search('Muscat, Seeb, Khoud, Example Park').single.areaId, 1003);
   });
@@ -343,40 +362,91 @@ void main() {
     expect(selected()?.areaId, 152);
   });
 
-  for (final manual in [false, true]) {
+  test('legacy area uses its actual wilayat center without losing the area',
+      () {
+    final area = search('Example Area').single;
+    expect(area.cityId, 33);
+    expect(area.areaId, 146);
+    expect(area.point, const LatLng(24.34745, 56.70937));
+    expect(area.approximate, isTrue);
+    expect(area.explicitPin, isFalse);
+  });
+
+  for (final approximate in [false, true]) {
     testWidgets(
-        'live picker preserves named area, street ID and exact pin, manual=$manual',
+        'named destination keeps its own ID without a map prompt, approximate=$approximate',
         (tester) async {
       final client = _Client();
-      final selected =
-          await openPicker(tester, destination: manual, client: client);
+      final selected = await openPicker(tester, client: client);
       await tester.enterText(find.byType(TextField), 'Al Khoud');
       await tester.pump();
       expect(client.calls, 1);
       expect(find.byType(LinearProgressIndicator), findsNothing);
-      final name = manual ? 'Example Park' : 'Example Street';
+      final name = approximate ? 'Example Park' : 'Example Street';
+      expect(find.textContaining('Approximate location for pricing'),
+          findsOneWidget);
       await tester.tap(find.text(name));
       await tester.pumpAndSettle();
-      if (manual) {
-        expect(selected(), isNull);
-        expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-            isNull);
-        final map = tester.widget<OmanRouteMap>(find.byType(OmanRouteMap));
-        map.onToChanged!(const LatLng(23.57, 58.11));
-        await tester.pump();
-        await tester.tap(find.byType(FilledButton));
-        await tester.pumpAndSettle();
-      }
+      expect(find.byType(OmanRouteMap), findsNothing);
       expect(selected()?.name, name);
       expect(selected()?.cityId, 5);
-      expect(selected()?.areaId, manual ? 1003 : 1002);
+      expect(selected()?.areaId, approximate ? 1003 : 1002);
       expect(selected()?.areaName, 'Al Khoudh');
       expect(selected()?.cityName, 'Seeb');
-      expect(selected()?.point,
-          manual ? const LatLng(23.57, 58.11) : const LatLng(23.564, 58.115));
-      expect(selected()?.needsPin, isFalse);
-      expect(selected()?.explicitPin, manual);
+      expect(selected()?.point, const LatLng(23.564, 58.115));
+      expect(selected()?.approximate, approximate);
+      expect(selected()?.explicitPin, isFalse);
       expect(client.calls, 1);
     });
   }
+
+  testWidgets(
+      'server estimate stays marked on an Arabic pickup without a map prompt',
+      (tester) async {
+    final selected = await openPicker(tester,
+        client: _Client(), arabic: true, destination: false);
+    await tester.enterText(find.byType(TextField), 'منطقة الباطنة الصناعية');
+    await tester.pump();
+    expect(find.textContaining('موقع تقريبي'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, 'منطقة الباطنة الصناعية'));
+    await tester.pumpAndSettle();
+    expect(selected()?.areaId, 145);
+    expect(selected()?.areaName, 'Al Batinah Industrial Area');
+    expect(selected()?.approximate, isTrue);
+    expect(selected()?.explicitPin, isFalse);
+    expect(find.byType(OmanRouteMap), findsNothing);
+  });
+
+  testWidgets('coordinate links can still be entered and confirmed',
+      (tester) async {
+    final selected = await openPicker(tester, client: _Client());
+    await tester.tap(find.byIcon(Icons.link));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byType(TextField), 'https://www.google.com/maps?q=23.57,58.11');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(selected()?.point, const LatLng(23.57, 58.11));
+    expect(selected()?.approximate, isFalse);
+    expect(selected()?.areaId, isNull);
+  });
+
+  testWidgets('manual map selection is still available as an explicit pin',
+      (tester) async {
+    final selected = await openPicker(tester, client: _Client());
+    await tester.tap(find.byIcon(Icons.my_location));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull);
+    final map = tester.widget<OmanRouteMap>(find.byType(OmanRouteMap));
+    map.onToChanged!(const LatLng(23.57, 58.11));
+    await tester.pump();
+    await tester.tap(find.byType(FilledButton));
+    await tester.pumpAndSettle();
+    expect(selected()?.point, const LatLng(23.57, 58.11));
+    expect(selected()?.approximate, isFalse);
+    expect(selected()?.explicitPin, isTrue);
+    expect(selected()?.areaId, isNull);
+  });
 }

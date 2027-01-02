@@ -35,6 +35,12 @@ class _OrderReviewState extends State<OrderReview> {
     final tr = widget.loc.tr;
     final basket = widget.basket;
     final count = basket.orders.length;
+    final separatePickups = basket.orders
+            .map((order) =>
+                (order.selectedPickup?.name, order.selectedPickup?.point))
+            .toSet()
+            .length >
+        1;
     return Theme(
         data: reviewTheme(context),
         child: Scaffold(
@@ -47,12 +53,23 @@ class _OrderReviewState extends State<OrderReview> {
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Card(
-                                child: Padding(
-                                    padding: const EdgeInsets.all(14),
-                                    child: PickupRows(widget.loc, widget.origin,
-                                        count, count * 10))),
+                            if (!separatePickups)
+                              Card(
+                                  child: Padding(
+                                      padding: const EdgeInsets.all(14),
+                                      child: PickupRows(widget.loc,
+                                          widget.origin, count, count * 10))),
                             for (final (i, order) in basket.orders.indexed) ...[
+                              if (separatePickups)
+                                Card(
+                                    child: Padding(
+                                        padding: const EdgeInsets.all(14),
+                                        child: PickupRows(
+                                            widget.loc,
+                                            order.selectedPickup?.name ??
+                                                widget.origin,
+                                            1,
+                                            10))),
                               _Recipient(order, widget.loc,
                                   () => setState(() {}), i + 1),
                               // Keep sample services inside the explicitly labelled preview.

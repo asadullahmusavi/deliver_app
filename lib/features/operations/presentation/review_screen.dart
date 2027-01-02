@@ -22,26 +22,34 @@ class ReviewScreen extends StatefulWidget {
 }
 
 class _Location {
-  _Location(ReviewParcel order)
-      : city = TextEditingController(text: order.city),
+  _Location(ReviewParcel order, int index)
+      : pickup = index > 0 && order.pickupIndex == index
+            ? TextEditingController(text: order.pickupCity)
+            : null,
+        city = TextEditingController(text: order.city),
         area = TextEditingController(text: order.area);
 
   final TextEditingController city, area;
+  final TextEditingController? pickup;
 
   void dispose() {
+    pickup?.dispose();
     city.dispose();
     area.dispose();
   }
 
-  Map<String, String> toJson() =>
-      {'city': city.text.trim(), 'area': area.text.trim()};
+  Map<String, String> toJson() => {
+        'city': city.text.trim(),
+        'area': area.text.trim(),
+        if (pickup case final controller?) 'pickup_city': controller.text.trim(),
+      };
 }
 
 class _ReviewScreenState extends State<ReviewScreen> {
   final form = GlobalKey<FormState>();
   late final pickup = TextEditingController(text: widget.booking.pickupCity);
   late final destinations = [
-    for (final order in widget.booking.orders) _Location(order)
+    for (final (i, order) in widget.booking.orders.indexed) _Location(order, i)
   ];
   bool submitting = false;
   bool completed = false;
@@ -245,6 +253,11 @@ class _ReviewScreenState extends State<ReviewScreen> {
                 style: const TextStyle(
                     color: PortalStyle.blue, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
+            if (parcel.pickupIndex > 0 && parcel.origin != null) ...[
+              Text("${tr('pickup_address')} · ${parcel.origin}"),
+              if (booking.canApprove && target.pickup != null)
+                _field(target.pickup!, 'ops_pickup'),
+            ],
             Text(parcel.destination,
                 style: Theme.of(context).textTheme.titleMedium),
             Text(

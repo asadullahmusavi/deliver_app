@@ -90,7 +90,8 @@ class ExcelReview {
     pickup = pickup == null && address.isNotEmpty && address.runes.length <= 255
         ? Place(address, place.point,
             cityId: place.cityId, areaId: place.areaId, cityName: place.cityName,
-            areaName: place.areaName, explicitPin: place.explicitPin)
+            areaName: place.areaName, explicitPin: place.explicitPin,
+            approximate: place.approximate)
         : place;
     pickupApproximate = false;
   }

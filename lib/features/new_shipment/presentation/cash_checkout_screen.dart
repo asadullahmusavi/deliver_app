@@ -26,12 +26,16 @@ import 'review_breakdown.dart';
 class CashCheckoutScreen extends StatefulWidget {
   const CashCheckoutScreen(this.loc, this.checkout,
       {this.pickupDraft,
+      this.pickupDrafts,
+      this.onChangePickup,
       this.recipients,
       this.onChangePoint,
       this.onChangeBranch,
       super.key});
 
   final PickupDraft? pickupDraft;
+  final List<PickupDraft>? pickupDrafts;
+  final ValueChanged<int>? onChangePickup;
   final List<RecipientDraft>? recipients;
 
   /// A null index edits pickup. Other indices select the corresponding stop.
@@ -54,6 +58,9 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
   Timer? _reprice;
   final _errorKey = GlobalKey();
   late final _pickup = widget.pickupDraft ?? PickupDraft();
+  late final _pickups = widget.pickupDrafts ??
+      List.generate(checkout.stops.length, (i) =>
+          i == 0 || checkout.pickups == null ? _pickup : PickupDraft());
   late final _recipients = widget.recipients ??
       List.generate(checkout.stops.length, (_) => RecipientDraft());
   bool _busy = false;
@@ -154,7 +161,8 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
       _validAddress(_pickupAddress) &&
       checkout.stops.indexed.every((entry) {
         final i = entry.$1;
-        return _validAddress(_destination(i)) &&
+        return _validAddress(_pickupFor(i)) &&
+            _validAddress(_destination(i)) &&
             (!_cod(i) ||
                 CashCheckout.normalizeGoods(_recipients[i].goods) != null);
       });
@@ -192,7 +200,9 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
         .join(', ');
   }
 
-  String get _pickupAddress => _address(checkout.pickup, _pickup.details);
+  String _pickupFor(int i) =>
+      _address(checkout.pickupAt(i).name, _pickups[i].details);
+  String get _pickupAddress => _pickupFor(0);
   String _destination(int i) =>
       _address(checkout.stops[i].address, _recipients[i].details);
 
@@ -209,6 +219,9 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
       ],
       donate: _donate,
       preferredCredit: _pickup.preferredCredit,
+      pickupAddresses: checkout.pickups == null
+          ? null
+          : List.generate(checkout.stops.length, _pickupFor),
     );
     _editing = false;
   }
@@ -270,15 +283,21 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
     ], pickupPhone: _pickup.contactPhone, pickupName: _pickup.contactName);
   }
 
-  Widget _location([int? index]) {
-    final pin = index == null ? checkout.pickup : checkout.stops[index].address;
-    final point = index == null ? checkout.from : checkout.stops[index].to;
+  Widget _location([int? index, int pickupIndex = 0]) {
+    final source = checkout.pickupAt(pickupIndex);
+    final pin = index == null ? source.name : checkout.stops[index].address;
+    final point = index == null ? source.point : checkout.stops[index].to;
+    final approximate = index == null
+        ? source.approximate
+        : checkout.stops[index].selectedPlace?.approximate == true;
+    final canEdit = index == null && widget.onChangePickup != null ||
+        widget.onChangePoint != null;
     final details =
-        index == null ? _pickup.details : _recipients[index].details;
+        index == null ? _pickups[pickupIndex].details : _recipients[index].details;
     final label = index == null ? 'pickup_address' : 'checkout_destination';
     final mapped = _validAddress(pin);
     final coordinates = NewShipmentController.coordinates(point);
-    final key = _key(label, index ?? 0);
+    final key = _key(label, index ?? pickupIndex);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (mapped) ...[
         Text(tr(label), style: Theme.of(context).textTheme.labelLarge),
@@ -286,28 +305,32 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.location_on_outlined),
           title: Text(pin),
-          subtitle: pin == coordinates && widget.onChangePoint == null
+          subtitle: (pin == coordinates || approximate) && !canEdit
               ? null
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (pin != coordinates)
+                    if (pin != coordinates && !approximate)
                       Text(coordinates, textDirection: TextDirection.ltr),
-                    if (widget.onChangePoint != null)
+                    if (canEdit)
                       Text(tr('change_pin'),
                           style: const TextStyle(
                               color: PortalStyle.blue,
                               fontWeight: FontWeight.w600)),
                   ],
                 ),
-          trailing: widget.onChangePoint == null
+          trailing: !canEdit
               ? null
               : const Icon(Icons.edit_location_alt_outlined),
           enabled: !_busy,
-          onTap: widget.onChangePoint == null
+          onTap: !canEdit
               ? null
               : () {
-                  widget.onChangePoint!(index);
+                  if (index == null && widget.onChangePickup != null) {
+                    widget.onChangePickup!(pickupIndex);
+                  } else {
+                    widget.onChangePoint!(index);
+                  }
                   Navigator.pop(context);
                 },
         ),
@@ -329,14 +352,14 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
           },
           onChanged: (value) {
             if (index == null) {
-              _pickup.details = value;
+              _pickups[pickupIndex].details = value;
             } else {
               _recipients[index].details = value;
             }
             _pricingInputChanged();
           },
         ),
-      if (!mapped)
+      if (!mapped && !approximate)
         Text(NewShipmentController.coordinates(point),
             textDirection: TextDirection.ltr),
     ]);
@@ -506,6 +529,8 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
                   BulkReview(widget.loc, checkout, _recipients, enabled: false)
                 else for (final (i, _) in checkout.stops.indexed) ...[
                   _stopHeader(i),
+                  if (checkout.multiplePickups && i > 0)
+                    _line(tr('pickup_address'), _pickupFor(i)),
                   _line(tr('checkout_destination'), _destination(i)),
                   ..._charges(i, price),
                 ],
@@ -712,6 +737,11 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             BulkReview(widget.loc, checkout, _recipients, enabled: !_busy && editable)
           else for (final (i, stop) in checkout.stops.indexed)
             _panel([
+              if (checkout.multiplePickups && i > 0)
+                if (editing)
+                  _location(null, i)
+                else
+                  _line(tr('pickup_address'), _pickupFor(i)),
               if (editing)
                 _location(i)
               else

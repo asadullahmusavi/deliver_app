@@ -2,9 +2,21 @@ import 'package:latlong2/latlong.dart';
 import '../../branches/domain/branch.dart';
 import 'carrier_quote.dart';
 import 'checkout_draft.dart';
+import 'checkout_stop.dart';
 import 'oman_place.dart';
 
 class OrderDraft {
+  Place? selectedPickup;
+  final livePickup = PickupDraft();
+
+  bool get sameStops =>
+      selectedPickup != null &&
+      selectedPickup!.point == destination &&
+      !distinctNamedAreas(selectedPickup, selectedPlace);
+
+  bool get incompleteRoute =>
+      selectedPickup == null || destination == null || sameStops;
+
   LatLng? destination;
   Place? selectedPlace;
   String address = '';

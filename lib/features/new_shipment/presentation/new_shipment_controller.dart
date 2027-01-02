@@ -13,11 +13,14 @@ import '../domain/rate_query.dart';
 /// One query compares parcels travelling between the same two stops.
 /// Sample recipients and checkout prices never enter this request.
 class NewShipmentController extends ChangeNotifier {
-  NewShipmentController(this._client, {required this.from, required this.to});
+  NewShipmentController(this._client,
+      {required this.from, required this.to, this.distinctAreas = false});
 
   static const maxOrders = 100;
   final ApiClient _client;
   final LatLng from, to;
+  final bool distinctAreas;
+  bool get sameStop => from == to && !distinctAreas;
   int orders = 1;
   String? branch;
   int? branchId;
@@ -34,8 +37,8 @@ class NewShipmentController extends ChangeNotifier {
   bool get scheduled => _debounce?.isActive ?? false;
   bool get busy => _pending != null;
 
-  static String coordinates(LatLng point) =>
-      '${point.latitude.toStringAsFixed(5)}, ${point.longitude.toStringAsFixed(5)}';
+  static String coordinates(LatLng point, {int decimals = 5}) =>
+      '${point.latitude.toStringAsFixed(decimals)}, ${point.longitude.toStringAsFixed(decimals)}';
 
   void change({required int count, required String? pickup, int? pickupId}) {
     if (_disposed || count < 1 || count > maxOrders) return;
@@ -67,7 +70,7 @@ class NewShipmentController extends ChangeNotifier {
   }
 
   void scheduleComparison() {
-    if (_disposed || busy || from == to) return;
+    if (_disposed || busy || sameStop) return;
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 260), compare);
     lastQuery = null;
@@ -76,7 +79,7 @@ class NewShipmentController extends ChangeNotifier {
   }
 
   Future<void> compare() {
-    if (_disposed || from == to) return Future.value();
+    if (_disposed || sameStop) return Future.value();
     _debounce?.cancel();
     final pending = _pending;
     if (pending != null) return pending;
@@ -92,8 +95,9 @@ class NewShipmentController extends ChangeNotifier {
 
   Future<void> _fetch(int revision) async {
     final payload = {
-      'from': coordinates(from),
-      'to': coordinates(to),
+      // Directory reference points use six decimals, including coastal areas.
+      'from': coordinates(from, decimals: 6),
+      'to': coordinates(to, decimals: 6),
       if (branchId != null) 'branch_id': branchId else 'branch': branch,
       'branch_pickup': branch != null,
       'orders': orders,
@@ -116,7 +120,8 @@ class NewShipmentController extends ChangeNotifier {
     } catch (error) {
       if (revision != _revision) return;
       if (error is! Exception) rethrow;
-      outsideArea = error is AppException && error.code == 'outside_service_area';
+      outsideArea =
+          error is AppException && error.code == 'outside_service_area';
       if (kDebugMode) {
         lastQuery = RateQuery.failure(payload, error,
             receivedResponse: receivedResponse);

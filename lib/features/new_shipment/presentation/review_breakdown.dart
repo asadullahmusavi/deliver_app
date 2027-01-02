@@ -23,7 +23,8 @@ class PickupSummary extends StatelessWidget {
         : tr('area_near', params: {
             'area': Place.nearestName(checkout.from, arabic: loc.isArabic)
           });
-    return PickupRows(loc, label, checkout.count, points, edit: edit);
+    return PickupRows(loc, label, checkout.count, points,
+        visits: checkout.pickupCount, edit: edit);
   }
 }
 
@@ -37,7 +38,8 @@ int stopBaisa(CheckoutPrice price, int i, int count) =>
 
 class PickupRows extends StatelessWidget {
   const PickupRows(this.loc, this.address, this.count, this.points,
-      {this.edit, super.key});
+      {this.edit, this.visits = 1, super.key});
+  final int visits;
   final AppLocaleController loc;
   final String address;
   final int count;
@@ -64,9 +66,11 @@ class PickupRows extends StatelessWidget {
             gold: true),
       ReviewLine(
           tr('review_pickup_visit'),
-          count == 1
-              ? tr('review_visit_one')
-              : tr('review_visit', params: {'n': '$count'}))
+          visits > 1
+              ? '$visits'
+              : count == 1
+                  ? tr('review_visit_one')
+                  : tr('review_visit', params: {'n': '$count'}))
     ]);
   }
 }

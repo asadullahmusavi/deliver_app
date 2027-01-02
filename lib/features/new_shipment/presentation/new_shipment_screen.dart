@@ -67,6 +67,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
   // Live quotes share the map stops only. Cash checkout has its own
   // recipient, payment and server-issued price, separate from the preview.
   var draft = DemoBasket();
+  // Payment and donation preferences belong to the whole booking.
   var pickupDraft = PickupDraft();
   final rewardsKey = GlobalKey();
   final donated = ValueNotifier<String?>(null);
@@ -98,8 +99,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
 
   int get _parcelCount =>
       draft.orders.fold(0, (sum, order) => sum + order.parcelCount);
-  final removed =
-      <({int index, OrderDraft order, RateSelection? choice, LatLng origin})>[];
+  final removed = <({int index, OrderDraft order, RateSelection? choice})>[];
   final selections = <OrderDraft, RateSelection>{};
   final branches = LoadState<List<Branch>>();
   OmanRouteResult? route;
@@ -311,9 +311,9 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     }
   }
 
-  Place? selectedPickup;
-  LatLng origin = const LatLng(23.556, 58.405);
-  String? pickup;
+  Place? get selectedPickup => basket.current.selectedPickup;
+  LatLng get origin => selectedPickup?.point ?? const LatLng(23.556, 58.405);
+  String? get pickup => selectedPickup?.name;
   bool movingOrigin = false;
   // The starting camera position is never a confirmed stop. Only the
   // isolated tutorial has a preset route.
@@ -346,28 +346,28 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     super.dispose();
   }
 
-  void setPoint(LatLng point, {required bool isPickup, String? name, Place? place}) {
+  void setPoint(LatLng point,
+      {required bool isPickup, String? name, Place? place}) {
     if (!isPickup && needsPickup) return;
     final order = basket.current;
     final label = name ?? NewShipmentController.coordinates(point);
     setState(() {
       if (isPickup) {
-        if (origin != point) {
+        if (origin != point ||
+            pickup != label ||
+            selectedPickup?.areaId != place?.areaId) {
           resetRoute();
-          selections.clear();
-          pickupDraft.details = '';
+          selections.remove(order);
+          order.livePickup.details = '';
         }
-        origin = point;
-        pickup = label;
-        selectedPickup = place;
+        order.selectedPickup = place ?? Place(label, point);
       } else {
-        if (order.destination != point) {
+        if (order.destination != point ||
+            order.address != label ||
+            order.selectedPlace?.areaId != place?.areaId) {
           resetRoute();
           order.liveBranch = null;
           order.liveRecipient.details = '';
-        }
-        if (order.destination != point || order.address != label ||
-            order.selectedPlace?.areaId != place?.areaId) {
           selections.remove(order);
         }
         order.destination = point;
@@ -376,7 +376,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
       }
       movingOrigin = false;
     });
-    if (order.destination == null || order.destination == origin) {
+    if (order.destination == null || order.sameStops) {
       edit(false);
     } else {
       reveal();
@@ -415,7 +415,8 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                 center: isPickup ? origin : order.destination ?? origin,
                 method: method)));
     if (!mounted || result == null || order != basket.current) return;
-    setPoint(result.point, isPickup: isPickup, name: result.name, place: result);
+    setPoint(result.point,
+        isPickup: isPickup, name: result.name, place: result);
   }
 
   Future<void> review({bool chooseSampleCarrier = false}) async {
@@ -438,15 +439,13 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     if (basket.orders.length < 2) return;
     setState(() {
       final order = basket.orders[i];
-      removed.add((
-        index: i,
-        order: order,
-        choice: selections.remove(order),
-        origin: origin
-      ));
+      removed.add((index: i, order: order, choice: selections.remove(order)));
       final previous = basket.current;
       basket.remove(i);
-      if (previous != basket.current) resetRoute();
+      if (previous != basket.current) {
+        movingOrigin = false;
+        resetRoute();
+      }
     });
   }
 
@@ -463,7 +462,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
       final last = removed.removeLast();
       basket.orders.insert(last.index, last.order);
       basket.active = last.index;
-      if (last.origin == origin && last.choice != null) {
+      if (last.choice != null) {
         selections[last.order] = last.choice!;
       }
       movingOrigin = false;
@@ -475,8 +474,6 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     selections.clear();
     removed.clear();
     draft = DemoBasket();
-    pickup = null;
-    selectedPickup = null;
     pickupDraft = PickupDraft();
     resetRoute();
     expanded = false;
@@ -489,6 +486,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
     setState(() => reviewing = true);
     late final CashCheckout checkout;
     int? editPoint;
+    bool editPickup = false;
     int? editBranch;
     try {
       BookingRecovery? account;
@@ -524,25 +522,41 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
       checkout = pendingBooking ??
           CashCheckout.forStops(client,
               recovery: account,
-              from: origin,
-              pickup: pickup!,
-              pickupPlace: selectedPickup,
+              from: draft.orders.first.selectedPickup!.point,
+              pickup: draft.orders.first.selectedPickup!.name,
+              pickupPlace: draft.orders.first.selectedPickup,
+              pickups: [
+                for (final order in draft.orders) order.selectedPickup!
+              ],
               stops: [
                 for (final order in draft.orders) selections[order]!.stop
               ]);
       await Navigator.push<void>(
           context,
           MaterialPageRoute(
-            builder: (_) => CashCheckoutScreen(widget.loc, checkout,
-                pickupDraft: pickupDraft,
-                recipients: [
-                  for (final order in draft.orders) order.liveRecipient
-                ],
-                onChangeBranch: (index) {
-                  editBranch = index;
-                  Navigator.pop(context);
-                },
-                onChangePoint: (index) => editPoint = index ?? -1),
+            builder: (_) => CashCheckoutScreen(
+              widget.loc,
+              checkout,
+              pickupDraft: pickupDraft,
+              pickupDrafts: [
+                for (final order in draft.orders) order.livePickup
+              ],
+              recipients: [
+                for (final order in draft.orders) order.liveRecipient
+              ],
+              onChangeBranch: (index) {
+                editBranch = index;
+                Navigator.pop(context);
+              },
+              onChangePickup: (index) {
+                editPoint = index;
+                editPickup = true;
+              },
+              onChangePoint: (index) {
+                editPoint = index ?? 0;
+                editPickup = index == null;
+              },
+            ),
           ));
     } finally {
       if (mounted) setState(() => reviewing = false);
@@ -563,32 +577,27 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
       return;
     }
     if (editPoint case final index?) {
-      if (index >= 0 && index != draft.active) {
+      if (index != draft.active) {
         resetRoute();
         draft.active = index;
       }
-      edit(index < 0);
+      edit(editPickup);
     }
   }
 
-  // Keep the action visible and lead the customer to the first missing detail.
-  int get incompleteOrder {
-    return basket.orders.indexWhere((order) =>
-        order.destination == null ||
-        (!needsPickup && order.destination == origin));
-  }
+  // Fill the current route first, then return to any other unfinished order.
+  int get incompleteOrder => basket.current.incompleteRoute
+      ? basket.active
+      : basket.orders.indexWhere((order) => order.incompleteRoute);
 
   void chooseDestination() {
-    if (needsPickup) {
-      choosePickup();
-      return;
-    }
     final index = incompleteOrder;
     if (index < 0) return;
     if (index != basket.active) resetRoute();
     basket.active = index;
-    edit(false);
-    pick(false);
+    final missingPickup = basket.current.selectedPickup == null;
+    edit(missingPickup);
+    openStop(isPickup: missingPickup);
   }
 
   void choosePickup() {
@@ -630,21 +639,22 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
         onReview: reviewing ? null : () => reviewBooking(client),
       );
     }
-    final missingRate =
-        draft.orders.indexWhere((order) => !selections.containsKey(order));
+    final missingRate = !selections.containsKey(draft.current)
+        ? draft.active
+        : draft.orders.indexWhere((order) => !selections.containsKey(order));
     final count = selections.values
         .fold<int>(0, (sum, choice) => sum + choice.stop.count);
     final incomplete = incompleteOrder;
     String? hint, label;
     final VoidCallback? action;
-    if (needsPickup) {
-      label = hint = tr('set_pickup');
-      action = choosePickup;
-    } else if (incomplete >= 0) {
-      hint = tr(draft.orders[incomplete].destination == null
-          ? 'set_destination'
-          : 'same_points');
-      label = tr('set_destination');
+    if (incomplete >= 0) {
+      final order = draft.orders[incomplete];
+      final next =
+          order.selectedPickup == null ? 'set_pickup' : 'set_destination';
+      hint = tr(order.sameStops ? 'same_points' : next);
+      label = draft.orders.length == 1
+          ? tr(next)
+          : tr('choose_rate_for', params: {'n': '${incomplete + 1}'});
       action = chooseDestination;
     } else if (missingRate >= 0) {
       // Selecting a pin for editing does not erase the confirmed address.
@@ -653,7 +663,10 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
         label = hint = tr('view_rates_for', params: number);
         action = () => showRates(missingRate);
       } else if (availability == RateAvailability.loading) {
-        label = hint = tr('loading_rates');
+        hint = tr('loading_rates');
+        label = draft.orders.length == 1
+            ? hint
+            : tr('choose_rate_for', params: number);
         action = null;
       } else if (availability == RateAvailability.outside) {
         label = hint = tr('edit_route');
@@ -816,8 +829,8 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
           actionLabel: tr('set_pickup'),
           onReview: choosePickup);
     } else {
-      footer = ReviewBar(widget.loc, basket,
-          basket.orders.any((o) => o.destination == from), review,
+      footer = ReviewBar(
+          widget.loc, basket, basket.orders.any((o) => o.sameStops), review,
           preview: live,
           actionKey: targets[ShippingStep.review],
           onMissingStop: chooseDestination);
@@ -930,17 +943,27 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
               if (client != null)
                 Wrap(alignment: WrapAlignment.spaceBetween, children: [
                   TextButton.icon(
-                    onPressed: () => Navigator.push<void>(context, MaterialPageRoute(
-                        builder: (_) => CustomerReferenceScreen(client: client, loc: widget.loc))),
+                    onPressed: () => Navigator.push<void>(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => CustomerReferenceScreen(
+                                client: client, loc: widget.loc))),
                     icon: const Icon(Icons.qr_code_rounded),
-                    label: Text(widget.loc.isArabic ? 'رمزي وطلباتي' : 'My QR & requests'),
+                    label: Text(widget.loc.isArabic
+                        ? 'رمزي وطلباتي'
+                        : 'My QR & requests'),
                   ),
-                  if (MerchantScope.maybeOf(context)?.access == MerchantAccess.approved)
+                  if (MerchantScope.maybeOf(context)?.access ==
+                      MerchantAccess.approved)
                     TextButton.icon(
-                      onPressed: reviewing ? null : () => openMerchantOrders(context, client, widget.loc,
-                          scan: true, pickup: pickup == null ? null : selectedPickup ?? Place(pickup!, origin)),
+                      onPressed: reviewing
+                          ? null
+                          : () => openMerchantOrders(
+                              context, client, widget.loc,
+                              scan: true, pickup: selectedPickup),
                       icon: const Icon(Icons.qr_code_scanner_rounded),
-                      label: Text(widget.loc.isArabic ? 'رمز العميل' : 'Customer ID'),
+                      label: Text(
+                          widget.loc.isArabic ? 'رمز العميل' : 'Customer ID'),
                     ),
                 ]),
               const SizedBox(height: 12),
@@ -1000,6 +1023,7 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                   to: point,
                   address: order.address,
                   selectedPlace: order.selectedPlace,
+                  selectedPickup: order.selectedPickup,
                   initialCount: order.parcelCount,
                   initialBranch: order.liveBranch,
                   maxCount: NewShipmentController.maxOrders -
@@ -1019,7 +1043,9 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                   onSelect: client == null
                       ? null
                       : (choice) {
-                          if (order.destination != choice.stop.to ||
+                          if (panelKey != ratesKey ||
+                              order != draft.current ||
+                              order.destination != choice.stop.to ||
                               from != origin ||
                               !draft.orders.contains(order) ||
                               order.parcelCount != choice.stop.count) {
@@ -1030,7 +1056,8 @@ class _NewShipmentScreenState extends State<NewShipmentScreen> {
                   onInvalidate: client == null
                       ? null
                       : () {
-                          if (selections.containsKey(order)) {
+                          if (panelKey == ratesKey &&
+                              selections.containsKey(order)) {
                             setState(() => selections.remove(order));
                           }
                         },

@@ -21,7 +21,7 @@ class Place {
       this.cityName,
       this.areaName,
       this.parentName,
-      this.needsPin = false,
+      this.approximate = false,
       this.explicitPin = false});
   final String name;
   final LatLng point;
@@ -30,18 +30,9 @@ class Place {
   // Display labels follow the locale. Shipment names use the server's spelling.
   final int? cityId, areaId;
   final String? cityName, areaName, parentName;
-  final bool needsPin, explicitPin;
-
-  Place withPin(LatLng selected) => Place(name, selected,
-      alternative: alternative,
-      wilayat: wilayat,
-      governorateKey: governorateKey,
-      cityId: cityId,
-      areaId: areaId,
-      cityName: cityName,
-      areaName: areaName,
-      parentName: parentName,
-      explicitPin: true);
+  // An approximate point is only a reference for calculating a quote.
+  // The directory names and IDs still identify the selected address.
+  final bool approximate, explicitPin;
 
   static bool inRegion(LatLng point) => inPlannerRegion(point);
 
@@ -249,7 +240,7 @@ class _Area {
         areaId = null,
         shipmentArea = null,
         isCity = false,
-        needsPin = false;
+        approximate = false;
 
   _Area.directory({
     required this.en,
@@ -262,13 +253,13 @@ class _Area {
     required this.areaId,
     required this.isCity,
     this.shipmentArea,
-    required this.needsPin,
+    required this.approximate,
     required List<String> aliases,
   }) : labels = [en, ar, ...aliases];
 
   _Area? parent;
   final int? cityId, areaId;
-  final bool needsPin, isCity;
+  final bool approximate, isCity;
   final String? shipmentArea;
 
   Place localized(bool arabic, {bool crossScript = false}) =>
@@ -280,7 +271,7 @@ class _Area {
           cityName: cityId != null ? wilayatEn : null,
           areaName: areaId != null ? (shipmentArea ?? en) : null,
           parentName: arabic ? parent?.ar : parent?.en,
-          needsPin: needsPin,
+          approximate: approximate,
           alternative: crossScript ? (arabic ? en : ar) : null);
 
   final String en, ar, region, wilayatEn, wilayatAr;

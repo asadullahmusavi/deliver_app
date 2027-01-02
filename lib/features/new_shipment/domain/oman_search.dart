@@ -253,7 +253,7 @@ List<_SearchEntry> _indexPlaces(List<_Area> areas) {
   final exact = results.first.singleOrNull;
   // A unique neighborhood can suggest other nearby pins. These are a
   // separate section in the picker and never candidates for Excel matching.
-  if (parent || exact == null || exact.needsPin) {
+  if (parent || exact == null || exact.approximate) {
     return (matches: matches, nearby: const []);
   }
   final exclude = matches.map((p) => p.point).toSet();
@@ -261,7 +261,7 @@ List<_SearchEntry> _indexPlaces(List<_Area> areas) {
   final nearby = <(_Area, double)>[];
   for (final entry in directory._entries) {
     final area = entry.area;
-    if (area.needsPin ||
+    if (area.approximate ||
         area.region != exact.region ||
         area.wilayatEn != exact.wilayatEn ||
         exclude.contains(area.point)) {

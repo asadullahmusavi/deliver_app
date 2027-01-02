@@ -6,7 +6,10 @@ typedef ReviewPage = ({List<PendingBooking> items, bool more, int unavailable});
 
 class ReviewParcel {
   ReviewParcel._fromJson(_Json json)
-      : destination = json['destination'] as String,
+      : origin = json['origin'] as String?,
+        pickupCity = json['pickup_city'] as String? ?? '',
+        pickupIndex = json['pickup_index'] as int? ?? 0,
+        destination = json['destination'] as String,
         city = json['city'] as String? ?? '',
         area = json['area'] as String? ?? '',
         carrier = json['carrier'] as String,
@@ -16,7 +19,9 @@ class ReviewParcel {
         cod = json['cod_amount_omr'] as String?;
 
   final String destination, city, area, carrier, service, contents;
-  final String? branch, cod;
+  final String? branch, cod, origin;
+  final String pickupCity;
+  final int pickupIndex;
 }
 
 class PendingBooking {

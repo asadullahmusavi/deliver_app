@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/error/app_exception.dart';
@@ -160,7 +161,7 @@ class CheckoutPrice {
   }
 }
 
-/// One server quote and retry key cover the entire pickup.
+/// One quote and retry key cover the booking, including each parcel's pickup.
 class CashCheckout {
   CashCheckout(
     ApiClient client, {
@@ -178,9 +179,15 @@ class CashCheckout {
       required List<CheckoutStop> stops,
       this.pickup = '',
       this.pickupPlace,
+      List<Place>? pickups,
       this.merchantImport = false,
       this.recovery})
-      : stops = List.unmodifiable(stops);
+      : pickups = pickups == null ? null : List.unmodifiable(pickups),
+        stops = List.unmodifiable(stops) {
+    if (pickups != null && pickups.length != stops.length) {
+      throw ArgumentError('Every order needs a pickup.');
+    }
+  }
 
   final ApiClient _client;
   final BookingRecovery? recovery;
@@ -188,6 +195,12 @@ class CashCheckout {
   final LatLng from;
   final String pickup;
   final Place? pickupPlace;
+  // Existing Excel imports and single-route callers have one shared pickup.
+  final List<Place>? pickups;
+  Place pickupAt(int index) => pickups?[index] ?? pickupPlace ?? Place(pickup, from);
+  bool get multiplePickups => pickups != null && stops.length > 1;
+  int get pickupCount => _pickupCount;
+  int _pickupCount = 1;
   final List<CheckoutStop> stops;
   int get count => stops.fold(0, (sum, stop) => sum + stop.count);
   String? get donationOmr {
@@ -234,11 +247,11 @@ class CashCheckout {
   String? _status;
   String? get status => _status;
 
-  _Json _stop(LatLng point, String address, {CheckoutStop? stop}) {
-    final selected = stop?.address ?? pickup;
+  _Json _stop(LatLng point, String address, {CheckoutStop? stop, Place? origin}) {
+    final selected = stop?.address ?? origin?.name ?? pickup;
     // Honor the user's named result even if a different neighborhood is closer.
     // A map edit invalidates the previous directory selection.
-    final candidate = stop == null ? pickupPlace : stop.selectedPlace;
+    final candidate = stop == null ? origin : stop.selectedPlace;
     final place = candidate?.point == point ? candidate : null;
     final named = place?.cityId != null && place?.areaId != null;
     final location = named ? null : Place.shipmentLocation(
@@ -281,11 +294,12 @@ class CashCheckout {
           donate: donate);
 
   Future<void> quoteStops(String origin, List<DeliveryOptions> options,
-      {bool donate = false, bool? preferredCredit}) async {
+      {bool donate = false, bool? preferredCredit, List<String>? pickupAddresses}) async {
     if (submitted ||
         count < 1 ||
         count > (merchantImport ? 200 : 100) ||
         origin.trim().isEmpty ||
+        (pickupAddresses != null && pickupAddresses.length != stops.length) ||
         options.length != stops.length) {
       throw const FormatException('Invalid route');
     }
@@ -294,15 +308,21 @@ class CashCheckout {
     if (donate && donation == null) {
       throw const FormatException('Unavailable donation');
     }
-    _origin = _stop(from, origin);
+    final first = pickupAt(0);
+    _origin = _stop(first.point, origin, origin: first);
     _orders = [];
+    final uniquePickups = [_origin];
     final goods = <String?>[];
     for (final (i, stop) in stops.indexed) {
       final rate = stop.rate;
       final option = options[i];
-      if (stop.count < 1 ||
+      final source = pickupAt(i);
+      final pickupText = pickupAddresses?[i] ?? (pickups == null ? origin : source.name);
+      if (pickupText.trim().isEmpty || stop.count < 1 ||
           stop.count > 100 ||
-          (from == stop.to && !merchantImport && stop.customerConsentId == null) ||
+          (source.point == stop.to && !merchantImport &&
+              stop.customerConsentId == null &&
+              !distinctNamedAreas(source, stop.selectedPlace)) ||
           (stop.customerConsentId != null && stop.count != 1) ||
           !rate.canCheckout(pickup: stop.branch != null) ||
           option.address.trim().isEmpty) {
@@ -314,12 +334,21 @@ class CashCheckout {
         throw const FormatException('Unavailable checkout option');
       }
       goods.add(amount);
+      final pickupData = i == 0 || pickups == null
+          ? _origin
+          : _stop(source.point, pickupText, origin: source);
+      final separatePickup = !mapEquals(pickupData, _origin);
+      if (separatePickup &&
+          !uniquePickups.any((previous) => mapEquals(pickupData, previous))) {
+        uniquePickups.add(pickupData);
+      }
       final destination = _stop(stop.to, option.address, stop: stop);
       for (var j = 0; j < stop.count; j++) {
         _orders.add({
           'client_order_id': 'parcel-${_orders.length}',
           if (stop.customerConsentId case final consent?)
             'customer_consent_id': consent,
+          if (separatePickup) 'origin': pickupData,
           'destination': destination,
           'delivery_method':
               stop.branch == null ? 'home_delivery' : 'branch_pickup',
@@ -333,6 +362,7 @@ class CashCheckout {
         });
       }
     }
+    _pickupCount = uniquePickups.length;
     final started = DateTime.now();
     final response = await _client.postJson(
       ApiEndpoints.checkoutQuotes,
