@@ -178,6 +178,17 @@ void main() {
 
   testWidgets('paperclip opens PDF directly in editable review without booking',
       (tester) async {
+    // The composer and loading indicators can animate continuously on web.
+    // Wait for each destination to appear and the route animation to finish.
+    Future<void> ready(Finder target) async {
+      for (var i = 0; i < 50 && target.evaluate().isEmpty; i++) {
+        await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(target, findsOneWidget);
+    }
+
     final original = FilePickerPlatform.instance;
     FilePickerPlatform.instance = _Picker();
     addTearDown(() => FilePickerPlatform.instance = original);
@@ -198,11 +209,12 @@ void main() {
                 repository: AiComposerRepository(client),
                 loc: loc,
                 createChat: () => PortalChat(client)))));
-    await tester.pumpAndSettle();
+    await ready(find.byIcon(Icons.attach_file_rounded));
     await tester.tap(find.byIcon(Icons.attach_file_rounded));
-    await tester.pumpAndSettle();
+    await ready(find.byIcon(Icons.picture_as_pdf_outlined));
     await tester.tap(find.byIcon(Icons.picture_as_pdf_outlined));
-    await tester.pumpAndSettle();
+    await ready(find.byType(ExcelImportScreen));
+    await ready(find.text('120 orders without a company'));
     expect(find.text('Review order'), findsOneWidget);
     final screen =
         tester.widget<ExcelImportScreen>(find.byType(ExcelImportScreen));
