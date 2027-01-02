@@ -252,4 +252,37 @@ void main() {
       expect(api.loads, 2);
     });
   }
+
+  test('missing pickup and contact must not copy another order', () {
+    final review = ExcelReview(OrderSheet(const [
+      ExcelRow(
+          1, {'A': 'From', 'B': 'To', 'C': 'From Phone', 'D': 'From name'}),
+      ExcelRow(
+          2, {'A': 'Sohar', 'B': 'Salalah', 'C': '91234567', 'D': 'Mariam'}),
+      ExcelRow(3, {'B': 'Nizwa'}),
+    ]));
+    expect(review.pickupFor(review.rows.first)?.name, 'Sohar');
+    expect(review.pickupFor(review.rows.last), isNull);
+    expect(review.contactPhone, isEmpty);
+    expect(review.common('pickup_name'), isEmpty);
+    review.selectRowPickup(
+        review.rows.last, const Place('Seeb', LatLng(23.6, 58.2)));
+    expect(review.pickupFor(review.rows.first)?.name, 'Sohar');
+    expect(review.pickupFor(review.rows.last)?.name, 'Seeb');
+  });
+
+  test('only one real carrier can match before filtering services', () {
+    const standard =
+        ImportRate(1, 'Msh-waar', 'standard', null, true, 2000, 24);
+    const vip = ImportRate(2, 'Msh waar', 'vip', null, true, 3000, 12);
+    final row = _sheet(1).rows.single;
+    row.edit({'carrier_name': 'mshwaar'});
+    expect(ImportCompanies([standard]).match(row), standard);
+    expect(ImportCompanies([standard, vip]).match(row), isNull);
+    row.edit({'carrier_name': 'Msh-waar'});
+    expect(ImportCompanies([standard, vip]).match(row), standard);
+    row.edit({'carrier_name': 'Msh'});
+    expect(ImportCompanies([standard]).match(row), isNull);
+    expect(ImportCompanies.unassigned(row), isFalse);
+  });
 }

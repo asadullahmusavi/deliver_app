@@ -15,6 +15,7 @@ class ExcelReview {
     if (multiplePickups) {
       pickup = initialPickup;
       for (final address in _shared('pickup_address')) {
+        if (address.isEmpty) continue;
         final place = _resolvePickup(address, initialPickup);
         if (place != null) _pickupPlaces[address] = place;
       }
@@ -54,9 +55,7 @@ class ExcelReview {
             sample(c).every((v) =>
                 v.length <= 120 &&
                 (ExcelOrderDraft.mapPoint(v) != null ||
-                    (directory == null
-                        ? importAddressPoint(v) != null
-                        : directory!.matchImport(v) != null))))
+                    _matchAddress(v) != null)))
         .singleOrNull;
     if (area == null) return;
     other.remove(area);
@@ -72,6 +71,51 @@ class ExcelReview {
     }
   }
 
+  // Only correct known spellings in complete address components. Keep the
+  // original cells for review and let the directory resolve any ambiguity.
+  static const _importSpellings = {
+    'muscut': 'Muscat',
+    'sohor': 'Sohar',
+    'nizwha': 'Nizwa',
+  };
+  static final _component = RegExp(r'[^,،;؛|\n\r]+');
+
+  Place? _matchAddress(String address, {String? governorate}) {
+    Place? match(String text) {
+      final index = directory ?? OmanDirectory.offline;
+      final place = index.matchImport(text,
+          governorate: governorate, arabic: sheet.arabic);
+      if (directory != null && (place == null || place.cityId != null)) {
+        return place;
+      }
+      // Offline points have no server IDs. Keep the English city name for
+      // checkout and preserve legacy matching for free-form pickup details.
+      final point = directory == null
+          ? importAddressPoint(text, governorate: governorate)
+          : place?.point;
+      if (point == null) return null;
+      if (place == null || point != place.point) {
+        return Place(address, point, approximate: true);
+      }
+      final city = sheet.arabic
+          ? index.matchImport(text, governorate: governorate)?.wilayat
+          : place.wilayat;
+      return Place(place.name, point,
+          cityName: city,
+          wilayat: place.wilayat,
+          governorateKey: place.governorateKey,
+          approximate: true);
+    }
+
+    final exact = match(address);
+    if (exact != null) return exact;
+    final corrected = address.replaceAllMapped(_component, (part) {
+      final raw = part[0]!;
+      return _importSpellings[raw.trim().toLowerCase()] ?? raw;
+    });
+    return corrected == address ? null : match(corrected);
+  }
+
   // Only a blank pickup may inherit the batch default. Repeated pickup
   // addresses share their location, even when a merchant corrects it.
   final _pickupPlaces = <String, Place>{};
@@ -80,14 +124,9 @@ class ExcelReview {
     if (address.isEmpty || address == initial?.name) return initial;
     if (address.runes.length > 255) return null;
     final exact = ExcelOrderDraft.mapPoint(address)?.point;
-    if (exact == null && directory != null) {
-      final named = directory!.matchImport(address, arabic: sheet.arabic);
-      return named == null ? null : _placeForAddress(address, named, null);
-    }
-    final point = exact ?? importAddressPoint(address);
-    if (point == null) return null;
-    return Place(address, point,
-        approximate: exact == null, explicitPin: exact != null);
+    if (exact != null) return Place(address, exact, explicitPin: true);
+    final named = _matchAddress(address);
+    return named == null ? null : _placeForAddress(address, named, null);
   }
 
   Place? pickupFor(ExcelOrderDraft row) {
@@ -106,22 +145,22 @@ class ExcelReview {
         _placeForAddress(address, place, _pickupPlaces[address]);
   }
 
+  // An empty cell is a separate case, even if the other orders all have
+  // the same pickup. A merchant may still choose a default for the gaps.
   final _sharedValues = <String, Set<String>>{};
-  Set<String> _shared(String key) => _sharedValues.putIfAbsent(
-      key, () => rows.map((r) => r[key]).where((s) => s.isNotEmpty).toSet());
+  Set<String> _shared(String key) =>
+      _sharedValues.putIfAbsent(key, () => rows.map((r) => r[key]).toSet());
   String common(String key) => _shared(key).singleOrNull ?? '';
   bool get multiplePickups => _shared('pickup_address').length > 1;
-  late final String contactPhone = rows
-          .map((r) => r.pickupPhone)
-          .where((s) => s.isNotEmpty)
-          .toSet()
-          .singleOrNull ??
-      '';
+  late final String contactPhone =
+      rows.map((r) => r.pickupPhone).toSet().singleOrNull ?? '';
 
   Place _placeForAddress(String address, Place place, Place? previous) {
     // When only the pin was missing, keep the merchant's full written address.
     return previous == null && address.isNotEmpty && address.runes.length <= 255
         ? Place(address, place.point,
+            wilayat: place.wilayat,
+            governorateKey: place.governorateKey,
             cityId: place.cityId,
             areaId: place.areaId,
             cityName: place.cityName,
@@ -160,16 +199,11 @@ class ExcelReview {
     } else if (!row.checkPin &&
         row.locationText.isNotEmpty &&
         row.locationText.length <= 512) {
-      if (directory != null) {
-        final place = directory!.matchImport(row.locationText,
-            governorate: row.governorate, arabic: sheet.arabic);
-        if (place == null) return;
-        selectedPlaces[row.row] = place;
-        location = place.point;
-      } else {
-        location =
-            importAddressPoint(row.locationText, governorate: row.governorate);
-      }
+      final place =
+          _matchAddress(row.locationText, governorate: row.governorate);
+      if (place == null) return;
+      selectedPlaces[row.row] = place;
+      location = place.point;
     }
     if (location != null) {
       pins[row.row] = location;

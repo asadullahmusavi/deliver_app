@@ -292,8 +292,10 @@ class _ExcelImportState extends State<ExcelImportScreen> {
               child: ListTile(
             leading: const Icon(Icons.local_shipping_outlined),
             title: Text(t('Choose delivery company', 'اختر شركة التوصيل')),
-            subtitle: Text(
-                t('$blanks orders without a company', '$blanks طلب بلا شركة')),
+            subtitle: Text(blanks == 1
+                ? t('1 order without a company', 'طلب واحد بلا شركة')
+                : t('$blanks orders without a company',
+                    '$blanks طلب بلا شركة')),
             trailing: const Icon(Icons.expand_more),
             onTap: locked ? null : () => _chooseCompany(),
           )),

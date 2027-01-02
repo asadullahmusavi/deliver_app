@@ -37,7 +37,8 @@ String _normalize(String value) => value
     .trim();
 
 const _examples = {
-  'name': 'name|full name|recipient|recipient name|recipient full name|'
+  'name': 'to name|to contact name|deliver to name|name of recipient|'
+      'name|full name|recipient|recipient name|recipient full name|'
       'receiver|receiver name|receiver full name|consignee|consignee name|'
       'customer|customer name|customer full name|buyer name|client name|'
       'contact name|ship to name|shipping name|shipping full name|delivery name|'
@@ -55,7 +56,8 @@ const _examples = {
       'shipping last name|recipient last name|receiver last name|'
       'shipping address last name|lastname|اسم العائلة|اللقب|الاسم الأخير|'
       'اسم عائلة المستلم|اسم العائلة للمستلم|اسم عائلة العميل',
-  'phone': 'phone|mobile|gsm|tel|telephone|cell|phone number|mobile number|'
+  'phone': 'to phone|to mobile|to phone number|drop off phone|'
+      'phone|mobile|gsm|tel|telephone|cell|phone number|mobile number|'
       'mobile no|phone no|contact number|contact no|contact phone|gsm no|gsm number|'
       'recipient mobile|recipient phone|recipient phone number|'
       'receiver mobile|receiver phone|receiver phone number|'
@@ -85,7 +87,8 @@ const _examples = {
       'shipping governorate|shipping address province|shipping address governorate|'
       'shipping state|delivery governorate|destination governorate|customer governorate|'
       'المحافظة|محافظة|اسم المحافظة|محافظة التوصيل|محافظة المستلم|محافظة العميل',
-  'city': 'city|town|wilayat|wilayah|wilaya|shipping city|delivery city|destination city|'
+  'city': 'to city|to wilayat|dropoff city|drop off city|'
+      'city|town|wilayat|wilayah|wilaya|shipping city|delivery city|destination city|'
       'delivery wilayat|shipping wilayat|shipping address city|recipient city|'
       'consignee city|receiver city|ولاية المستلم|مدينة المستلم|ولاية العميل|'
       'customer city|ship to city|مدينة|المدينة|الولاية|ولاية|مدينة التوصيل|ولاية التوصيل|'
@@ -94,7 +97,10 @@ const _examples = {
       'shipping neighborhood|delivery district|destination area|recipient area|'
       'customer area|اسم الحي|حي|اسم القرية|قرية|منطقة المستلم|منطقة العميل|'
       'delivery area|shipping area|shipping district|المنطقة|منطقة|الحي|منطقة التوصيل|القرية|اسم المنطقة',
-  'address': 'address|address 1|address line 1|street|street address|full address|'
+  'address': 'to|to address|to location|destination|drop point|drop off|dropoff|drop address|'
+      'send to address|delivery point|ship to location|deliver to address|'
+      'إلى|إلى أين|إلى مدينة|الوجهة|جهة التوصيل|مكان التسليم|موقع التسليم|'
+      'address|address 1|address line 1|street|street address|full address|'
       'delivery address|delivery address 1|delivery location|drop off address|'
       'dropoff address|destination address|recipient address|receiver address|'
       'consignee address|customer address|customer location|shipping street|'
@@ -113,7 +119,10 @@ const _examples = {
       'apartment number|floor|landmark|nearest landmark|additional address|'
       'الطابق|رقم الشقة|رقم الفيلا|اسم المبنى|أقرب معلم|علامة مميزة|'
       'العنوان 2|العنوان الثاني|العنوان الإضافي|رقم المنزل|رقم المبنى|رقم البناية',
-  'contents': 'contents|parcel contents|shipment contents|description|shipment description|'
+  'contents': 'parcel name|parchel name|parcel|parchel|name of parcel|parcel type|'
+      'shipment name|name of item|name of product|name of goods|cargo name|'
+      'اسم الطرد|اسم الشحنة|نوع الطرد|نوع الشحنة|الطرد|البضاعة|'
+      'contents|parcel contents|shipment contents|description|shipment description|'
       'package description|product|products|product name|product description|item|'
       'items|item name|item description|lineitem name|line item name|order items|'
       'parcel description|parcel details|package contents|goods|goods description|'
@@ -128,14 +137,21 @@ const _examples = {
 // Never infer a collection amount, carrier, route, service or map pin from
 // spelling similarity. In particular "Order total" is not necessarily COD.
 const _literalOnly = {
-  'pickup_name': 'pickup name|pickup contact name|pick up contact name|'
+  'pickup_name': 'from name|from contact name|ship from name|'
+      'pickup name|pickup contact name|pick up contact name|'
       'sender name|sender full name|sender contact name|origin contact name|'
       'اسم المرسل|اسم المرسل بالكامل|اسم المرسل الكامل|اسم مرسل الشحنة',
-  'pickup_phone': 'pickup phone|pickup mobile|pickup phone number|pickup contact number|'
+  'pickup_phone': 'from phone|from mobile|from phone number|ship from phone|'
+      'pickup phone|pickup mobile|pickup phone number|pickup contact number|'
       'pick up phone|pick up contact number|pickup contact phone|sender phone|sender mobile|sender telephone|'
       'sender phone number|sender mobile number|sender contact number|origin contact phone|'
       'هاتف المرسل|جوال المرسل|رقم هاتف المرسل|رقم جوال المرسل|رقم تواصل المرسل|رقم موبايل المرسل',
-  'pickup_address': 'pickup address|pick up address|pickup location|pick up location|'
+  'pickup_address': 'from|from address|from city|from location|from area|from wilayat|'
+      'pickup|pick up|collection point|collection location|collect from|collection city|'
+      'pickup city|pickup area|pickup wilayat|pickup point|pick up city|origin|origin city|'
+      'origin location|ship from|ship from address|sender city|dispatch address|'
+      'من|من أين|من مدينة|نقطة الانطلاق|مدينة المرسل|مكان الاستلام|موقع الاستلام|عنوان الاستلام|'
+      'pickup address|pick up address|pickup location|pick up location|'
       'sender address|sender location|origin address|collection address|pickup point address|'
       'عنوان المرسل|موقع المرسل|عنوان الاستلام من المرسل|عنوان استلام الشحنة من المرسل|'
       'موقع استلام الشحنة من المرسل|عنوان استلام الشحنة|موقع استلام الشحنة',
@@ -163,7 +179,10 @@ const _literalOnly = {
       'قيمة التحصيل|مبلغ التحصيل عند التسليم|مبلغ الدفع عند الاستلام',
   'service': 'service|service type|delivery service|delivery service type|'
       'shipping service|نوع الخدمة|خدمة التوصيل',
-  'carrier_name': 'carrier|carrier name|courier|courier name|delivery company|'
+  'carrier_name': 'company|company name|delivery co|courier company|logistics company|'
+      'delivery provider|shipping provider|shipping partner|delivery firm|shipping agent|'
+      'الشركة|شركة|اسم الشركة|الناقل|شركة النقل|شركة التوصيل المختارة|'
+      'carrier|carrier name|courier|courier name|delivery company|'
       'delivery company name|delivery partner|shipping carrier|shipping company|'
       'شركة التوصيل|شركة الشحن|اسم شركة التوصيل|اسم شركة الشحن|اسم الناقل',
   'carrier_id': 'carrier id|delivery company id|courier id|'
@@ -210,6 +229,8 @@ class _HeaderClassifier {
     'للمرسل',
     'التحصيل',
     'الفاتوره',
+    'company',
+    'from',
     'sender',
     'billing',
     'supplier',

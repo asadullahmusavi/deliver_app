@@ -6,6 +6,7 @@ import 'cash_checkout.dart';
 import 'excel_classifier.dart';
 import 'excel_workbook.dart';
 import 'map_link.dart';
+import 'order_layouts.dart';
 
 export 'excel_workbook.dart' show ExcelWorkbook, ExcelRow, bulkExcelMaxBytes;
 
@@ -81,7 +82,8 @@ class OrderRowProblem extends FormatException {
 /// Keep source addresses by Excel letter. Duplicate or blank headings must not
 /// overwrite each other. No order can be submitted from this intermediary.
 class OrderSheet {
-  OrderSheet(this.rows, {this.arabic = false, int? headerIndex}) {
+  OrderSheet(List<ExcelRow> input, {this.arabic = false, int? headerIndex})
+      : rows = headerIndex == null ? normalizeOrderLayout(input) : input {
     if (rows.isEmpty) {
       _fail('This sheet is empty.', 'هذه الورقة فارغة.');
     }
@@ -101,6 +103,7 @@ class OrderSheet {
       final key = _predict(label(col));
       if (key != null) mapping[col] = key;
     }
+    if (header >= 0) _useContext();
     // For an unlabelled column only, recognize an unambiguous Oman phone
     // pattern. Never infer payment amounts, IDs or coordinates from numbers.
     if (!mapping.containsValue('phone')) {
@@ -128,6 +131,51 @@ class OrderSheet {
   String? _predict(String value) => value.isEmpty || value.length > 100
       ? null
       : _predictions.putIfAbsent(value, () => predictExcelField(value));
+
+  // Read roles together. A merchant's company or an invoice reference must
+  // never override a more specific carrier heading or become a phone number.
+  void _useContext() {
+    String heading(String col) =>
+        label(col).trim().toLowerCase().replaceAll(RegExp(r'[_\s.-]+'), ' ');
+    const generic = {'company', 'company name', 'الشركة', 'شركة', 'اسم الشركة'};
+    final explicitCarrier = mapping.keys.any(
+        (c) => mapping[c] == 'carrier_name' && !generic.contains(heading(c)));
+    for (final col in columns) {
+      final title = heading(col);
+      if (explicitCarrier && generic.contains(title)) {
+        mapping.remove(col);
+        continue;
+      }
+      final from = const {'from', 'من'}.contains(title);
+      final to = const {'to', 'إلى', 'الى'}.contains(title);
+      final level = const {
+        'shipping method',
+        'delivery method',
+        'speed',
+        'delivery speed',
+        'priority',
+        'طريقة الشحن',
+        'طريقة التوصيل'
+      }.contains(title);
+      if (!from && !to && !level) continue;
+      final values = data
+          .map((r) => r.cells[col])
+          .whereType<String>()
+          .where((s) => s.isNotEmpty)
+          .toList();
+      if (values.isEmpty) continue;
+      if (level) {
+        // "Delivery method" may instead mean home/branch. Only use actual
+        // service labels, never an implied level from a cost or ETA.
+        if (values.every((s) => const {'standard', 'vip', 'عادي', 'مميز'}
+            .contains(s.trim().toLowerCase()))) {
+          mapping[col] = 'service';
+        }
+      } else if (values.every(_isPhone)) {
+        mapping[col] = from ? 'pickup_phone' : 'phone';
+      }
+    }
+  }
 
   int _detectHeader() {
     // Look past a report title and empty lines, but never consume an order

@@ -203,4 +203,149 @@ void main() {
       expect(api.prompts, hasLength(api.configured ? 1 : 0));
     }
   });
+
+  test('compact merchant file keeps supplied text and gaps on the same order',
+      () async {
+    final ai = OrderLayoutAI(_Chat('', configured: false));
+    final result = await ai.detect(_table([
+      ['parchel name', 'from', 'to', 'company'],
+      ['protien', 'salalah', 'sohor', 'dalli'],
+      ['perfum', 'muscut', 'nizwha', ''],
+      ['icemaker', 'salalah', 'nizwha', 'mshwaar'],
+    ]));
+    expect(result.mapping, {
+      'A': 'contents',
+      'B': 'pickup_address',
+      'C': 'address',
+      'D': 'carrier_name',
+    });
+    expect(ai.unavailable, isFalse);
+    final rows = result.review();
+    expect(rows.map((r) => r.row), [2, 3, 4]);
+    expect(rows.map((r) => r.description), ['protien', 'perfum', 'icemaker']);
+    expect(
+        rows.map((r) => r['pickup_address']), ['salalah', 'muscut', 'salalah']);
+    expect(rows.map((r) => r.deliveryAddress), ['sohor', 'nizwha', 'nizwha']);
+    expect(rows.map((r) => r['carrier_name']), ['dalli', '', 'mshwaar']);
+    for (final row in rows) {
+      expect(row['name'], isEmpty);
+      expect(row['phone'], isEmpty);
+      expect(row['service'], isEmpty);
+      expect(row.extra, isEmpty);
+    }
+  });
+
+  test('uses direction, column patterns and known roles for unfamiliar labels',
+      () async {
+    final api = _Chat(
+        '{"A":"carrier_name","B":"address","C":"pickup_address","D":"contents","E":"name","F":"pickup_phone","G":"phone","H":"carrier_id"}');
+    final sheet = _table([
+      [
+        'Which courier handles this?',
+        'Where is it going?',
+        'Where should we collect from?',
+        'What is packed in the box?',
+        'Who gets this parcel?',
+        'Contact at origin',
+        'Mobile',
+        'Order total'
+      ],
+      [
+        'ProviderX',
+        'Sohar',
+        'Salalah',
+        'Coffee',
+        'Ali',
+        '92222222',
+        '93333333',
+        '17.90'
+      ],
+    ]);
+    final result = await OrderLayoutAI(api).detect(sheet);
+    final row = result.review().single;
+    expect(row['name'], 'Ali');
+    expect(row['phone'], '93333333');
+    expect(row['contents'], 'Coffee');
+    expect(row['pickup_phone'], '92222222');
+    expect(row['pickup_address'], 'Salalah');
+    expect(row['address'], 'Sohar');
+    expect(row['carrier_name'], 'ProviderX');
+    expect(row['cod_omr'], isEmpty);
+    expect(row['carrier_id'], isEmpty);
+    expect(row.extra['H'], '17.90');
+    expect(api.prompts.single, contains('G=phone'));
+    expect(api.prompts.single, contains('locality'));
+    for (final value in sheet.rows.last.cells.values) {
+      expect(api.prompts.single, isNot(contains(value)));
+    }
+  });
+
+  test('unknown route labels can form a header without recipient contacts',
+      () async {
+    final api = _Chat(
+        '{"A":"contents","B":"pickup_address","C":"address","D":"carrier_name"}');
+    final sheet = _table([
+      ['Inside the box', 'Where to pick up', 'Where to send', 'Chosen courier'],
+      ['Tea', 'Nizwa', 'Sohar', 'Swift'],
+      ['Flowers', 'Seeb', 'Muscat', ''],
+    ]);
+    expect(sheet.header, -1);
+    final result = await OrderLayoutAI(api).detect(sheet);
+    expect(result.header, 0);
+    expect(result.review().last['address'], 'Muscat');
+    expect(result.review().last['carrier_name'], '');
+    expect(result.review().first['pickup_address'], 'Nizwa');
+    expect(result.review().first['carrier_name'], 'Swift');
+  });
+
+  test('a model cannot swap the two contacts or replace a carrier with a name',
+      () async {
+    final api = _Chat(
+        '{"B":"address","C":"pickup_address","D":"name","E":"phone","F":"pickup_phone"}');
+    final result = await OrderLayoutAI(api).detect(_table([
+      [
+        'Product',
+        'Collection from',
+        'Recipient town',
+        'Preferred courier',
+        'Contact at origin',
+        'How to reach recipient'
+      ],
+      ['Tea', 'Nizwa', 'Salalah', 'CourierX', '95555555', '97777777']
+    ]));
+    expect(result.mapping, {'A': 'contents'});
+    expect(result.review().single.extra.length, 5);
+  });
+
+  test('Arabic, shuffled columns and blank cells require no template', () {
+    final rows = _table([
+      ['شركة', 'إلى', 'اسم الطرد', 'من', 'اسم المستلم', 'هاتف', 'طريقة الشحن'],
+      ['دالي', 'صحار', 'شاي', 'صلالة', 'فاطمة', '٩١٢٣٤٥٦٧', 'VIP'],
+      ['', 'نزوى', '', 'مسقط', 'علي', '', ''],
+    ]).review();
+    expect(rows.first['carrier_name'], 'دالي');
+    expect(rows.first['pickup_address'], 'صلالة');
+    expect(rows.first['address'], 'صحار');
+    expect(rows.first['service'], 'VIP');
+    expect(rows.first['phone'], '٩١٢٣٤٥٦٧');
+    expect(rows.first['contents'], 'شاي');
+    expect(rows.last['name'], 'علي');
+    for (final key in ['phone', 'carrier_name', 'contents', 'service']) {
+      expect(rows.last[key], isEmpty);
+    }
+  });
+
+  test('specific carrier wins and from/to use phone evidence where applicable',
+      () {
+    final row = _table([
+      ['Company', 'Shipping company', 'From', 'To', 'Delivery method'],
+      ['Retail shop', 'Dalli', '99123456', '93111111', 'Branch'],
+    ]).review().single;
+    expect(row['carrier_name'], 'Dalli');
+    expect(row.extra['A'], 'Retail shop');
+    expect(row['pickup_phone'], '99123456');
+    expect(row['phone'], '93111111');
+    expect(row['service'], isEmpty);
+    expect(row.extra['E'], 'Branch');
+  });
 }

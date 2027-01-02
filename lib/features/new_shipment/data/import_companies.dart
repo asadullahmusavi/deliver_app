@@ -109,14 +109,30 @@ class ImportCompanies {
       row.choices('carrier_id').isEmpty &&
       row.choices('carrier_name').isEmpty;
 
+  // Compare display names locally. Never use a guessed spelling, a partial
+  // name or the cheapest rate to decide which company the merchant meant.
+  static String _nameKey(String text) => text
+      .toLowerCase()
+      .replaceAll(RegExp(r'[\u0640\u064b-\u065f\u200c-\u200f]'), '')
+      .replaceAll(RegExp(r'[\s._–-]+'), '');
+
   ImportRate? match(ExcelOrderDraft row) {
     final id = CheckoutInput.decimal(row['carrier_id']);
-    final name = row['carrier_name'].toLowerCase();
+    final name = row['carrier_name'].trim().toLowerCase();
     if (id.isEmpty && name.isEmpty) return null;
-    return rates
+    var candidates = rates.where((r) => id.isEmpty || id == r.id.toString());
+    if (name.isNotEmpty) {
+      final exact = candidates.where((r) => name == r.name.toLowerCase());
+      final key = _nameKey(name);
+      candidates = exact.isNotEmpty || key.isEmpty
+          ? exact
+          : candidates.where((r) => _nameKey(r.name) == key);
+    }
+    // Check identity before filtering by branch, COD and service. The only
+    // eligible standard rate could still belong to the wrong business.
+    if (candidates.map((r) => r.id).toSet().length != 1) return null;
+    return candidates
         .where((r) =>
-            (id.isEmpty || id == '${r.id}') &&
-            (name.isEmpty || name == r.name.toLowerCase()) &&
             (row['service'].isNotEmpty || r.service == 'standard') &&
             r.accepts(row, keepService: true))
         .singleOrNull;
