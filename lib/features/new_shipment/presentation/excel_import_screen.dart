@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/config/env.dart';
+import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/network/api_client.dart';
 import '../../masar_ai/data/cloud_chat.dart';
 import '../../masar_ai/data/excel_headings.dart';
@@ -9,11 +10,15 @@ import '../data/excel_review.dart';
 import '../data/import_companies.dart';
 import 'excel_order_editor.dart';
 import 'import_company_picker.dart';
+import 'import_review_fields.dart';
+import 'recipient_fields.dart';
+import 'review_breakdown.dart';
 import 'review_style.dart';
 
 class ExcelImportScreen extends StatefulWidget {
   const ExcelImportScreen(this.review,
-      {required this.onContinue,
+      {required this.loc,
+      required this.onContinue,
       required this.choosePlace,
       required this.replaceFile,
       this.client,
@@ -24,6 +29,7 @@ class ExcelImportScreen extends StatefulWidget {
       this.error,
       this.createChat = CloudChat.new,
       super.key});
+  final AppLocaleController loc;
   final ExcelReview review;
   final ApiClient? client;
   final String? importNotice;
@@ -43,6 +49,25 @@ class _ExcelImportState extends State<ExcelImportScreen> {
   bool get ar => review.sheet.arabic;
   String t(String en, String arabic) => ar ? arabic : en;
   String? _advice;
+  int _revision = 0;
+  // A switched-on COD order must have a positive amount before checkout.
+  final _collect = <ExcelOrderDraft>{};
+  final _savedAmounts = <ExcelOrderDraft, String>{};
+  ExcelOrderDraft? _edited;
+  bool _needsAmount(ExcelOrderDraft row) =>
+      _collect.contains(row) && !ImportRate.collects(row);
+  // On a 200-order file, a single keystroke should only revalidate one row.
+  final _checks = <ExcelOrderDraft, ({ImportRate? rate, bool incomplete})>{};
+  void _changed(ExcelOrderDraft row) => setState(() {
+        _checks.remove(row);
+        _edited = row;
+      });
+
+  void _reloadFields() {
+    _checks.clear();
+    _revision++;
+  }
+
   bool _busy = false, _incompleteOnly = false;
   bool get locked => _busy || widget.busy || widget.pending;
   final _scroll = ScrollController();
@@ -58,6 +83,14 @@ class _ExcelImportState extends State<ExcelImportScreen> {
     if (_live) _loadCompanies();
   }
 
+  @override
+  void didUpdateWidget(ExcelImportScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Coming back from payment can update the reviewed contacts. Recreate
+    // the visible fields from those edits, never from the original file.
+    if (oldWidget.busy && !widget.busy) _reloadFields();
+  }
+
   Future<void> _loadCompanies() async {
     if (_loading) return;
     setState(() => _loading = true);
@@ -68,7 +101,12 @@ class _ExcelImportState extends State<ExcelImportScreen> {
     } catch (_) {
       _companies = null;
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _checks.clear();
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -78,39 +116,11 @@ class _ExcelImportState extends State<ExcelImportScreen> {
     await chooseImportCompany(
         context, companies, row == null ? review.rows : [row],
         bulk: row == null);
-    if (mounted) setState(() {});
+    if (mounted) setState(_checks.clear);
   }
-
-  bool _needsCompany(ExcelOrderDraft row) =>
-      _live && _companies?.match(row) == null;
 
   bool _needsPickup(ExcelOrderDraft row) =>
       review.multiplePickups && review.pickupFor(row) == null;
-
-  Widget _companyTile(ExcelOrderDraft row) {
-    final rate = _companies?.match(row);
-    final original = [
-      if (row['carrier_name'].isNotEmpty) row['carrier_name'],
-      if (row['carrier_id'].isNotEmpty) '#${row['carrier_id']}',
-    ].join(' ');
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      dense: true,
-      leading: const Icon(Icons.local_shipping_outlined),
-      title:
-          Text(rate?.name ?? t('Choose delivery company', 'اختر شركة التوصيل')),
-      subtitle: rate != null
-          ? Text(importRateLabel(rate, ar))
-          : original.isEmpty
-              ? null
-              : Text(_companies == null
-                  ? original
-                  : t('Check company · $original',
-                      'تحقق من الشركة · $original')),
-      trailing: const Icon(Icons.expand_more),
-      onTap: locked || _companies == null ? null : () => _chooseCompany(row),
-    );
-  }
 
   @override
   void dispose() {
@@ -152,6 +162,7 @@ class _ExcelImportState extends State<ExcelImportScreen> {
       if (!mounted) return;
       setState(() {
         review.applySuggestions(fields);
+        _reloadFields();
         _advice =
             t('Please check the order details.', 'يرجى مراجعة بيانات الطلبات.');
       });
@@ -166,8 +177,13 @@ class _ExcelImportState extends State<ExcelImportScreen> {
 
   Future<void> _edit(ExcelOrderDraft row, {bool all = false}) async {
     await editExcelOrder(context, review, row, review.rows.indexOf(row),
-        all: all);
-    if (mounted) setState(() {});
+        all: all, requireAmount: _needsAmount(row));
+    if (mounted) {
+      setState(() {
+        _reloadFields();
+        _edited = row;
+      });
+    }
   }
 
   Future<void> _contents() async {
@@ -193,7 +209,12 @@ class _ExcelImportState extends State<ExcelImportScreen> {
                       onPressed: () => Navigator.pop(c, text),
                       child: Text(t('Apply', 'تطبيق'))),
                 ]));
-    if (result != null && mounted) setState(() => review.fillContents(result));
+    if (result != null && mounted) {
+      setState(() {
+        review.fillContents(result);
+        _reloadFields();
+      });
+    }
   }
 
   Widget _header(List<ExcelOrderDraft> incomplete) {
@@ -206,9 +227,11 @@ class _ExcelImportState extends State<ExcelImportScreen> {
           if (!sheet.mapping.containsKey(col)) col: sheet.label(col)
     });
     final address = review.common('pickup_address');
-    final original = review.pickup?.name;
     final missing = incomplete.length;
     final emptyContents = incomplete.where((r) => r['contents'].isEmpty).length;
+    final points = _companies?.pointsPerShipment;
+    final pickupLabel = review.pickup?.name ??
+        (address.isEmpty ? t('Choose pickup', 'اختر موقع الاستلام') : address);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (widget.importNotice case final note?)
         Padding(
@@ -217,25 +240,44 @@ class _ExcelImportState extends State<ExcelImportScreen> {
       if (!review.multiplePickups ||
           review.rows.any((row) => row['pickup_address'].isEmpty))
         Card(
-            child: ListTile(
-                leading: const Icon(Icons.my_location),
-                title: Text(excelFieldLabel('pickup_address', ar)),
-                subtitle: Text([
-                  original ??
-                      (address.isEmpty
-                          ? t('Choose pickup', 'اختر موقع الاستلام')
-                          : address),
-                  if (review.multiplePickups)
-                    t('For orders without a pickup address.',
-                        'للطلبات بدون عنوان استلام.'),
-                  if (review.pickupApproximate)
-                    t('Approximate location', 'موقع تقريبي'),
-                  if (review.common('pickup_name').isNotEmpty)
-                    review.common('pickup_name'),
-                  if (review.contactPhone.isNotEmpty) review.contactPhone,
-                ].join('\n')),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: locked ? null : () => widget.choosePlace(null))),
+            child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      PickupRows(widget.loc, pickupLabel, count,
+                          points == null ? null : count * points,
+                          visits: review.multiplePickups
+                              ? review.rows
+                                  .map((row) =>
+                                      review.pickupFor(row)?.name ??
+                                      row['pickup_address'])
+                                  .toSet()
+                                  .length
+                              : 1,
+                          edit: TextButton.icon(
+                              onPressed: locked
+                                  ? null
+                                  : () => widget.choosePlace(null),
+                              style: TextButton.styleFrom(
+                                  minimumSize: const Size(32, 26),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 5)),
+                              icon: const Icon(Icons.edit_outlined, size: 14),
+                              label: Text(widget.loc.tr('edit_delivery'),
+                                  style: const TextStyle(fontSize: 12)))),
+                      if (review.multiplePickups)
+                        Text(
+                            t('For orders without a pickup address.',
+                                'للطلبات بدون عنوان استلام.'),
+                            style: reviewNote),
+                      if (review.common('pickup_name').isNotEmpty)
+                        Text(review.common('pickup_name'), style: reviewNote),
+                      if (review.contactPhone.isNotEmpty)
+                        Text(review.contactPhone, style: reviewNote),
+                    ]))),
       if (_live)
         if (_loading)
           const LinearProgressIndicator()
@@ -245,7 +287,7 @@ class _ExcelImportState extends State<ExcelImportScreen> {
               onPressed: locked ? null : _loadCompanies,
               label: Text(t('No delivery companies available. Retry',
                   'لا توجد شركات توصيل متاحة. أعد المحاولة')))
-        else if (blanks != 0)
+        else if (blanks != 0 && count > 1)
           Card(
               child: ListTile(
             leading: const Icon(Icons.local_shipping_outlined),
@@ -255,9 +297,8 @@ class _ExcelImportState extends State<ExcelImportScreen> {
             trailing: const Icon(Icons.expand_more),
             onTap: locked ? null : () => _chooseCompany(),
           )),
-      Text(t(count == 1 ? '1 order' : '$count orders', '$count طلب'),
-          style: reviewTitle),
-      if (review.approximate.isNotEmpty)
+      if (count > 1) Text(t('$count orders', '$count طلب'), style: reviewTitle),
+      if (review.approximate.isNotEmpty || review.pickupApproximate)
         Text(
             t('Check approximate map pins before continuing.',
                 'تحقق من المواقع التقريبية قبل المتابعة.'),
@@ -270,7 +311,10 @@ class _ExcelImportState extends State<ExcelImportScreen> {
             children: [
               FilterChip(
                   selected: _incompleteOnly,
-                  onSelected: (v) => setState(() => _incompleteOnly = v),
+                  onSelected: (v) => setState(() {
+                        _edited = null;
+                        _incompleteOnly = v;
+                      }),
                   label: Text(t(
                       'Needs details ($missing)', 'بحاجة لبيانات ($missing)'))),
               if (emptyContents > 1)
@@ -303,13 +347,16 @@ class _ExcelImportState extends State<ExcelImportScreen> {
                 : IconButton(
                     icon: const Icon(Icons.close),
                     onPressed: () => setState(() {
+                      _edited = null;
                       _search.clear();
                       _term = '';
                     }),
                   ),
           ),
-          onChanged: (value) =>
-              setState(() => _term = value.trim().toLowerCase()),
+          onChanged: (value) => setState(() {
+            _edited = null;
+            _term = value.trim().toLowerCase();
+          }),
         ),
         if (_term.isNotEmpty)
           Text(
@@ -326,7 +373,10 @@ class _ExcelImportState extends State<ExcelImportScreen> {
     final errors = row.problems;
     final pin = review.pins[row.row];
     final approximate = review.approximate.contains(row.row);
-    final label = t('Order $index', 'الطلب $index');
+    final rate = _companies?.match(row);
+    final enabled = !locked;
+    final collecting = ImportRate.collects(row) || _collect.contains(row);
+    if (_needsAmount(row)) errors['cod_omr'] = widget.loc.tr('cod_increment');
     final extras = [
       for (final e in row.extra.entries)
         if (!ExcelOrderDraft.requiredKeys.any((k) => row[k] == e.value))
@@ -336,37 +386,47 @@ class _ExcelImportState extends State<ExcelImportScreen> {
           ].join(' · '),
     ];
     return Card(
+        key: ValueKey((row, _revision)),
         child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Row(children: [
-                    Expanded(
-                        child: Text(
-                            row['name'].isEmpty
-                                ? label
-                                : '$index. ${row['name']}',
-                            style: reviewTitle)),
-                    IconButton(
-                        onPressed: locked ? null : () => _edit(row, all: true),
-                        tooltip: t('Edit order $index', 'تعديل الطلب $index'),
-                        icon: const Icon(Icons.edit_outlined, size: 19)),
-                  ]),
-                  if (row['phone'].isNotEmpty)
-                    Text(row['phone'], textDirection: TextDirection.ltr),
-                  if (row['address'].isNotEmpty)
-                    Text(row.deliveryAddress)
-                  else if (row['delivery_notes'].isNotEmpty)
-                    Text(row['delivery_notes']),
-                  if (row['contents'].isNotEmpty)
-                    Text(row.description)
-                  else if (row['quantity'].isNotEmpty)
+                  InkWell(
+                      onTap: locked ? null : () => _edit(row, all: true),
+                      child: ReviewDestination(
+                          index,
+                          row['address'].isNotEmpty
+                              ? row.deliveryAddress
+                              : excelFieldLabel('address', ar),
+                          rate == null ? null : reviewAmount(rate.baisa))),
+                  RecipientFields(
+                      widget.loc, ImportRecipient(row, () => _changed(row)),
+                      index: index - 1,
+                      enabled: enabled,
+                      last: index == review.rows.length),
+                  if (row['quantity'].isNotEmpty)
                     Text(
-                        '${excelFieldLabel('quantity', ar)} · ${row['quantity']}'),
+                        '${excelFieldLabel('quantity', ar)} · ${row['quantity']}',
+                        style: reviewNote),
+                  const SizedBox(height: 10),
+                  ImportCollection(widget.loc, row, rate,
+                      enabled: enabled, collect: collecting, toggle: (value) {
+                    if (value) {
+                      _collect.add(row);
+                      row.edit({'cod_omr': _savedAmounts.remove(row) ?? ''});
+                    } else {
+                      _collect.remove(row);
+                      _savedAmounts[row] = row['cod_omr'];
+                      row.edit({'cod_omr': ''});
+                    }
+                    _changed(row);
+                  }, onAmount: (value) {
+                    _collect.add(row);
+                    row.edit({'cod_omr': value});
+                    _changed(row);
+                  }),
                   for (final key in [
-                    'service',
-                    'cod_omr',
                     'branch_id',
                     if (!_live) 'carrier_id',
                     if (review.common('pickup_name').isEmpty) 'pickup_name',
@@ -386,7 +446,14 @@ class _ExcelImportState extends State<ExcelImportScreen> {
                         onTap: locked
                             ? null
                             : () => widget.choosePickup?.call(row)),
-                  if (_live) _companyTile(row),
+                  if (_live)
+                    ImportServiceField(
+                        widget.loc,
+                        row,
+                        rate,
+                        locked || _companies == null
+                            ? null
+                            : () => _chooseCompany(row)),
                   if (extras.isNotEmpty)
                     Text(extras.join('\n'), style: reviewNote),
                   if (errors.isNotEmpty)
@@ -401,47 +468,83 @@ class _ExcelImportState extends State<ExcelImportScreen> {
                                   .map((k) => excelFieldLabel(k, ar))
                                   .join(t(', ', '، '))
                             ].join(' · ')))),
-                  if (row['branch_id'].isEmpty)
-                    Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: TextButton.icon(
-                            icon: Icon(
-                                pin == null
-                                    ? Icons.add_location_alt_outlined
-                                    : Icons.location_on_outlined,
-                                size: 18),
+                  Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        TextButton.icon(
                             onPressed:
-                                locked ? null : () => widget.choosePlace(row),
-                            label: Text(pin == null
-                                ? t('Choose destination', 'اختر وجهة التوصيل')
-                                : [
-                                    if (approximate) t('Approximate', 'تقريبي'),
-                                    '${pin.latitude.toStringAsFixed(5)}, ${pin.longitude.toStringAsFixed(5)}',
-                                  ].join(' · ')))),
+                                locked ? null : () => _edit(row, all: true),
+                            icon: const Icon(Icons.edit_outlined, size: 14),
+                            label: Text(widget.loc.tr('edit_delivery'),
+                                style: reviewNote)),
+                        if (row['branch_id'].isEmpty)
+                          Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: TextButton.icon(
+                                  icon: Icon(
+                                      pin == null
+                                          ? Icons.add_location_alt_outlined
+                                          : Icons.location_on_outlined,
+                                      size: 18),
+                                  onPressed: locked
+                                      ? null
+                                      : () => widget.choosePlace(row),
+                                  label: Text(pin == null
+                                      ? t('Choose destination',
+                                          'اختر وجهة التوصيل')
+                                      : [
+                                          if (approximate)
+                                            t('Approximate', 'تقريبي'),
+                                          '${pin.latitude.toStringAsFixed(5)}, ${pin.longitude.toStringAsFixed(5)}',
+                                        ].join(' · ')))),
+                      ]),
                 ])));
   }
 
   @override
   Widget build(BuildContext context) {
-    final missingDetails = review.rows
-        .where((r) => review.incomplete(r) || _needsPickup(r))
-        .toSet();
-    final incomplete = review.rows
-        .where((r) => missingDetails.contains(r) || _needsCompany(r))
-        .toList();
-    final missingCompany = incomplete.where(_needsCompany).firstOrNull;
+    final rates = <ImportRate>[];
+    final incomplete = <ExcelOrderDraft>[];
+    ExcelOrderDraft? firstMissing, firstCompany;
+    for (final row in review.rows) {
+      final check = _checks.putIfAbsent(
+          row,
+          () => (
+                rate: _companies?.match(row),
+                incomplete: review.incomplete(row) ||
+                    _needsPickup(row) ||
+                    _needsAmount(row),
+              ));
+      if (check.rate case final rate?) {
+        rates.add(rate);
+      } else if (_live) {
+        firstCompany ??= row;
+      }
+      if (check.incomplete) firstMissing ??= row;
+      if (check.incomplete || (_live && check.rate == null)) {
+        incomplete.add(row);
+      }
+    }
+    final missingCompany = firstCompany;
+    final completeRates = rates.length == review.rows.length;
     final bulk = review.rows.any(ImportCompanies.unassigned);
     final filtered = _incompleteOnly && incomplete.isNotEmpty;
-    final source = filtered ? incomplete : review.rows;
+    final source = filtered
+        ? review.rows
+            .where((r) => r == _edited || incomplete.contains(r))
+            .toList()
+        : review.rows;
     final rows = _term.isEmpty
         ? source
         : source
-            .where((r) => [r['name'], r['phone'], r['address'], r['contents']]
-                .join(' ')
-                .toLowerCase()
-                .contains(_term))
+            .where((r) =>
+                r == _edited ||
+                [r['name'], r['phone'], r['address'], r['contents']]
+                    .join(' ')
+                    .toLowerCase()
+                    .contains(_term))
             .toList();
-    final next = missingDetails.firstOrNull;
+    final next = firstMissing;
     final action = widget.pending
         ? t('Retry', 'إعادة المحاولة')
         : next != null
@@ -457,28 +560,31 @@ class _ExcelImportState extends State<ExcelImportScreen> {
     return Theme(
         data: reviewTheme(context),
         child: Scaffold(
-          appBar: AppBar(
-              title: Text(t('Review & Confirm', 'المراجعة والتأكيد')),
-              actions: [
-                IconButton(
-                    tooltip: t('Choose another file', 'اختر ملفاً آخر'),
-                    icon: const Icon(Icons.attach_file),
-                    onPressed: locked ? null : widget.replaceFile)
-              ]),
+          appBar: reviewBar(widget.loc, actions: [
+            IconButton(
+                tooltip: t('Choose another file', 'اختر ملفاً آخر'),
+                icon: const Icon(Icons.attach_file),
+                onPressed: locked ? null : widget.replaceFile)
+          ]),
           body: SafeArea(
-              child: Center(
-                  child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 700),
-                      child: ListView.builder(
-                          controller: _scroll,
-                          padding: reviewInset,
-                          itemCount: rows.isEmpty ? 2 : 1 + rows.length,
-                          itemBuilder: (context, i) => i == 0
-                              ? _header(incomplete)
-                              : rows.isEmpty
-                                  ? Text(t('No matching orders.',
-                                      'لا توجد طلبات مطابقة.'))
-                                  : _card(rows[i - 1]))))),
+              child: ListView.builder(
+                  controller: _scroll,
+                  padding: reviewInset,
+                  itemCount: rows.isEmpty
+                      ? 2
+                      : 1 + rows.length + (completeRates ? 1 : 0),
+                  itemBuilder: (context, i) {
+                    if (i == 0) return _header(incomplete);
+                    if (rows.isEmpty) {
+                      return Text(
+                          t('No matching orders.', 'لا توجد طلبات مطابقة.'));
+                    }
+                    if (i > rows.length) {
+                      return ImportTotals(
+                          widget.loc, rates, _companies?.pickupBaisa);
+                    }
+                    return _card(rows[i - 1]);
+                  })),
           bottomNavigationBar: SafeArea(
               child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
@@ -491,48 +597,52 @@ class _ExcelImportState extends State<ExcelImportScreen> {
                               style: const TextStyle(color: Colors.red)),
                         if (widget.busy || _busy)
                           const LinearProgressIndicator(),
-                        FilledButton(
-                            onPressed: widget.busy || _busy
-                                ? null
-                                : () {
-                                    if (widget.pending) {
-                                      widget.onContinue();
-                                      return;
-                                    }
-                                    if (next != null) {
-                                      if (_needsPickup(next)) {
-                                        widget.choosePickup?.call(next);
-                                      } else if (next.problems.isEmpty) {
-                                        widget.choosePlace(next);
-                                      } else {
-                                        _edit(next);
-                                      }
-                                      return;
-                                    }
-                                    if (!review.multiplePickups &&
-                                        review.pickup == null) {
-                                      widget.choosePlace(null);
-                                      return;
-                                    }
-                                    if (missingCompany != null) {
-                                      if (_companies == null) {
-                                        _loadCompanies();
-                                      } else {
-                                        _chooseCompany(
-                                            bulk ? null : missingCompany);
-                                      }
-                                      return;
-                                    }
-                                    // A unique company name resolves to a real
-                                    // carrier ID only after every order is valid.
-                                    if (_companies case final directory?) {
-                                      for (final row in review.rows) {
-                                        directory.match(row)!.assign(row);
-                                      }
-                                    }
-                                    widget.onContinue();
-                                  },
-                            child: Text(action)),
+                        ReviewActions(widget.loc,
+                            busy: locked,
+                            action: ReviewButton(action,
+                                onPressed: widget.busy || _busy
+                                    ? null
+                                    : () {
+                                        if (widget.pending) {
+                                          widget.onContinue();
+                                          return;
+                                        }
+                                        if (next != null) {
+                                          if (_needsPickup(next)) {
+                                            widget.choosePickup?.call(next);
+                                          } else if (next.problems.isEmpty &&
+                                              !_needsAmount(next)) {
+                                            widget.choosePlace(next);
+                                          } else {
+                                            _edit(next);
+                                          }
+                                          return;
+                                        }
+                                        if (!review.multiplePickups &&
+                                            review.pickup == null) {
+                                          widget.choosePlace(null);
+                                          return;
+                                        }
+                                        if (missingCompany != null) {
+                                          if (_companies == null) {
+                                            _loadCompanies();
+                                          } else {
+                                            _chooseCompany(
+                                                bulk && review.rows.length > 1
+                                                    ? null
+                                                    : missingCompany);
+                                          }
+                                          return;
+                                        }
+                                        // A unique company name resolves to a real
+                                        // carrier ID only after every order is valid.
+                                        if (_companies case final directory?) {
+                                          for (final row in review.rows) {
+                                            directory.match(row)!.assign(row);
+                                          }
+                                        }
+                                        widget.onContinue();
+                                      })),
                       ]))),
         ));
   }

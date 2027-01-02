@@ -1,3 +1,4 @@
+import 'package:delivery_portal/core/localization/app_locale_controller.dart';
 import 'package:delivery_portal/core/network/api_client.dart';
 import 'package:delivery_portal/core/network/api_endpoints.dart';
 import 'package:delivery_portal/features/new_shipment/data/bulk_excel.dart';
@@ -20,6 +21,8 @@ class _Api extends Fake implements ApiClient {
     loads++;
     if (retry && loads == 1) throw const FormatException();
     return {
+      'pickup_fee_baisa': 500,
+      'points_per_shipment': 10,
       'carriers': [
         for (final (id, name) in [(1, 'Swift'), (2, 'Courier')])
           {
@@ -69,6 +72,20 @@ ExcelReview _sheet(int count, {bool ar = false}) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final loc = {
+    for (final ar in [false, true]) ar: AppLocaleController()
+  };
+  setUpAll(() async {
+    for (final entry in loc.entries) {
+      await entry.value.load(Locale(entry.key ? 'ar' : 'en'));
+    }
+  });
+  tearDownAll(() {
+    for (final l in loc.values) {
+      l.dispose();
+    }
+  });
   test('exact name, ID, service, branch and COD eligibility for the file',
       () async {
     final api = _Api();
@@ -110,6 +127,65 @@ void main() {
     expect(review.pickupFor(review.rows[2])?.name, 'Seeb');
   });
 
+  testWidgets(
+      'file opens editable review, selects a service and validates COD before payment',
+      (tester) async {
+    tester.view.physicalSize = const Size(1840, 1120);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = _Api();
+    final review = _sheet(1);
+    review.rows.first.edit({'carrier_name': '', 'phone': '+96891000000'});
+    List<BulkOrder>? checkout;
+    await tester.pumpWidget(MaterialApp(
+        home: ExcelImportScreen(review,
+            loc: loc[false]!,
+            client: api,
+            choosePlace: (_) {},
+            replaceFile: () {},
+            onContinue: () => checkout = review.orders())));
+    await tester.pumpAndSettle();
+    expect(find.text('Review order'), findsOneWidget);
+    expect(find.text('Pickup from sender'), findsOneWidget);
+    expect(find.text('Recipient 0'), findsOneWidget);
+    expect(find.text('91000000'), findsOneWidget);
+    expect(find.text('Book'), findsOneWidget);
+    expect(find.text('Choose delivery company and service'), findsOneWidget);
+    expect(find.text('Total'), findsNothing);
+    await tester.enterText(
+        find.byKey(const ValueKey('detail_recipient')), 'Salma');
+    await tester.enterText(
+        find.byKey(const ValueKey('checkout_recipient_phone')),
+        '+968 9123 4567');
+    await tester.enterText(
+        find.byKey(const ValueKey('detail_contents')), 'Coffee');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Choose delivery company and service'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'Courier').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Courier · VIP'), findsOneWidget);
+    expect(find.text('Split by company'), findsOneWidget);
+    expect(find.text('2.900 OMR'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('import-cod-2')));
+    await tester.pumpAndSettle();
+    expect(find.text('Continue to payment'), findsNothing);
+    await tester.enterText(
+        find.byKey(const ValueKey('import-amount-2')), '13.750');
+    await tester.pumpAndSettle();
+    expect(checkout, isNull);
+    expect(find.text('2.900 OMR'), findsOneWidget);
+    await tester.tap(find.text('Continue to payment'));
+    await tester.pumpAndSettle();
+    expect(checkout!.single.name, 'Salma');
+    expect(checkout!.single.phone, '+96891234567');
+    expect(checkout!.single.contents, 'Coffee');
+    expect(checkout!.single.carrierId, 2);
+    expect(checkout!.single.service, 'vip');
+    expect(checkout!.single.codAmount, '13.750');
+  });
+
   for (final ar in [false, true]) {
     testWidgets(
         'apply to 104 blanks, preserve supplied company and edit one row, ar=$ar',
@@ -125,6 +201,7 @@ void main() {
           home: Directionality(
               textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
               child: ExcelImportScreen(review,
+                  loc: loc[review.sheet.arabic]!,
                   client: api,
                   choosePlace: (_) {},
                   replaceFile: () {},
@@ -146,7 +223,20 @@ void main() {
       expect(checkout, isNull);
       expect(review.rows[0]['carrier_name'], 'courier');
       expect(review.rows.last['carrier_id'], '1');
-      await tester.tap(find.widgetWithText(ListTile, 'Courier').first);
+      final search = find.byType(TextField).first;
+      await tester.enterText(search, 'Recipient 104');
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.byKey(const ValueKey('detail_recipient-104')), 'Aisha');
+      await tester.pumpAndSettle();
+      expect(find.text('Aisha'), findsOneWidget);
+      await tester.enterText(search, 'Recipient 0');
+      await tester.pumpAndSettle();
+      expect(find.text('Aisha'), findsNothing);
+      final service = find.byKey(const ValueKey('import-service-2'));
+      await tester.ensureVisible(service);
+      await tester.pumpAndSettle();
+      await tester.tap(service);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Courier').last);
       await tester.pumpAndSettle();
@@ -156,6 +246,7 @@ void main() {
       expect(checkout, hasLength(105));
       expect(checkout!.first.carrierId, 2);
       expect(checkout!.first.service, 'vip');
+      expect(checkout!.last.name, 'Aisha');
       expect(checkout!.last.carrierId, 1);
       expect(checkout!.last.service, 'standard');
       expect(api.loads, 2);

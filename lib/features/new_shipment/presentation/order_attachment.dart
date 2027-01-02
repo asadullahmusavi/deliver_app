@@ -74,8 +74,8 @@ Future<PlatformFile?> chooseOrderAttachment(BuildContext context, bool arabic) {
                               'Could not open the file picker. Please retry.',
                               'تعذّر فتح منتقي الملفات. حاول مجدداً.')),
                         Text(
-                            t('Masar may process the file on its server. Only heading clues and masked patterns go to Cloudflare AI. Review all orders before payment.',
-                                'قد يعالج مسار الملف على خادمه. تُرسَل إلى Cloudflare AI تلميحات العناوين والأنماط المخفية فقط. راجع جميع الطلبات قبل الدفع.'),
+                            t('Masar reads your file on the server. Scanned or complex PDFs go to Cloudflare AI, including customer details. Review all orders before payment.',
+                                'يقرأ مسار الملف على الخادم. تُرسل ملفات PDF الممسوحة أو المعقدة إلى Cloudflare AI بما فيها بيانات العملاء. راجع الطلبات قبل الدفع.'),
                             style: Theme.of(context).textTheme.bodySmall),
                       ])));
         });

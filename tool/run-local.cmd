@@ -39,6 +39,7 @@ rem Only the preflight and Laravel inherit these settings. Laravel resolves
 rem relative cache paths from its project root, including on Windows.
 setlocal
 set "CACHE_DRIVER=file"
+set "PHP_INI_SCAN_DIR=%PHP_INI_SCAN_DIR%;%~dp0masar-php"
 set "APP_ROUTES_CACHE=bootstrap/cache/masar-local-routes-%RANDOM%-%RANDOM%.php"
 set "APP_CONFIG_CACHE=bootstrap/cache/masar-local-%RANDOM%-%RANDOM%.php"
 if exist "%APP_CONFIG_CACHE%" (

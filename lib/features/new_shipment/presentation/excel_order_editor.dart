@@ -8,12 +8,13 @@ import 'review_style.dart';
 /// The pencil also lets the merchant change any prefilled order detail.
 Future<void> editExcelOrder(
     BuildContext context, ExcelReview review, ExcelOrderDraft row, int index,
-    {bool all = false}) async {
+    {bool all = false, bool requireAmount = false}) async {
   final ar = review.sheet.arabic;
   String t(String en, String arabic) => ar ? arabic : en;
   final problems = row.problems;
   final keys = <String>{
     ...problems.keys,
+    if (requireAmount) 'cod_omr',
     if (all) ...ExcelOrderDraft.requiredKeys,
     if (all) ...ExcelOrderDraft.optionalKeys,
     for (final key in ['quantity', 'delivery_notes'])

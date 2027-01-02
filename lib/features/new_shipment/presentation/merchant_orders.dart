@@ -384,6 +384,7 @@ class _OrderSetupState extends State<_OrderSetup> {
     if (_excel case final review?) {
       return ExcelImportScreen(review,
           key: ObjectKey(review),
+          loc: widget.loc,
           client: widget.client,
           importNotice: _importNotice,
           choosePickup: (row) => _run(() => _choose(row, true)),

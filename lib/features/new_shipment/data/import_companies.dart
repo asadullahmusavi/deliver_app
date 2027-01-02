@@ -15,16 +15,23 @@ class ImportRate {
   final bool cod;
   final int baisa, hours;
 
+  static String amount(
+          ExcelOrderDraft row) =>
+      CheckoutInput.decimal(row['cod_omr'])
+          .replaceFirst(
+              RegExp(r'^(?:OMR|ر\.?ع\.?)\s*|\s*(?:OMR|ر\.?ع\.?)$',
+                  caseSensitive: false),
+              '')
+          .trim();
+  static bool collects(ExcelOrderDraft row) {
+    final value = amount(row);
+    return value.isNotEmpty && double.tryParse(value) != 0;
+  }
+
   bool accepts(ExcelOrderDraft row, {required bool keepService}) {
     final branchId = CheckoutInput.decimal(row['branch_id']);
     if (branchId.isEmpty ? branch != null : branchId != '$branch') return false;
-    final value = CheckoutInput.decimal(row['cod_omr'])
-        .replaceFirst(
-            RegExp(r'^(?:OMR|ر\.?ع\.?)\s*|\s*(?:OMR|ر\.?ع\.?)$',
-                caseSensitive: false),
-            '')
-        .trim();
-    if (!cod && value.isNotEmpty && double.tryParse(value) != 0) return false;
+    if (!cod && collects(row)) return false;
     final requested = row['service'].toLowerCase();
     if (!keepService || requested.isEmpty) return true;
     return switch (requested) {
@@ -50,7 +57,8 @@ class ImportRate {
 }
 
 class ImportCompanies {
-  ImportCompanies(this.rates);
+  ImportCompanies(this.rates, {this.pickupBaisa, this.pointsPerShipment});
+  final int? pickupBaisa, pointsPerShipment;
   final List<ImportRate> rates;
 
   static Future<ImportCompanies> load(ApiClient api) async {
@@ -83,7 +91,14 @@ class ImportCompanies {
       }
     }
     rates.sort((a, b) => a.baisa.compareTo(b.baisa));
-    return ImportCompanies(rates);
+    int? nonNegative(String key) {
+      final value = int.tryParse('${data[key]}');
+      return value != null && value >= 0 ? value : null;
+    }
+
+    return ImportCompanies(rates,
+        pickupBaisa: nonNegative('pickup_fee_baisa'),
+        pointsPerShipment: nonNegative('points_per_shipment'));
   }
 
   /// A blank company may be filled in bulk. Never overwrite a company

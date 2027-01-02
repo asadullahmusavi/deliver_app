@@ -192,6 +192,11 @@ void main() {
     final loc = await _openReview(tester, model, recipients: contacts);
     await tester.pumpAndSettle();
     expect(api.calls, [ApiEndpoints.checkoutQuotes]);
+    // The uploaded rows have already been reviewed inline. Payment is
+    // immediately visible, and the merchant can re-open all recipients.
+    expect(find.text('1. Customer 0'), findsNothing);
+    await tester.tap(find.byType(ExpansionTile));
+    await tester.pumpAndSettle();
     expect(find.text('1. Customer 0'), findsOneWidget);
     expect(find.text('200. Customer 199'), findsNothing);
     await tester.enterText(find.byType(TextField).first, 'Customer 199');

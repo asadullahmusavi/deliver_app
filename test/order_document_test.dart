@@ -22,6 +22,7 @@ class _Server extends Fake implements ApiClient {
   int quotes = 0;
   int size = 120;
   bool fail = false;
+  String expectedFile = 'orders.pdf';
   @override
   Future<Map<String, dynamic>> postJson(String path, {Object? data}) async {
     if (path != ApiEndpoints.aiCompose) {
@@ -31,7 +32,7 @@ class _Server extends Fake implements ApiClient {
     uploads++;
     final file = (data as FormData).files.single;
     expect(file.key, 'document');
-    expect(file.value.filename, 'orders.pdf');
+    expect(file.value.filename, expectedFile);
     if (fail) {
       throw const AppException(code: 'document_ocr_failed', message: 'private');
     }
@@ -119,6 +120,21 @@ class _Picker extends FilePickerPlatform {
 }
 
 void main() {
+  test('every attachment uses the merchant endpoint with a neutral file name',
+      () async {
+    final api = _Server()..size = 1;
+    final document = OrderDocument(api, PortalChat(api), arabic: false);
+    for (final ext in OrderDocument.spreadsheets) {
+      api.expectedFile = 'orders.$ext';
+      final result = await document.read(ext.toUpperCase(), Uint8List(9));
+      final review = ExcelReview(result.sheet);
+      expect(review.rows.first['name'], 'Customer 0');
+      expect(review.rows.last['carrier_name'], 'Green Line');
+    }
+    expect(api.uploads, OrderDocument.spreadsheets.length);
+    expect(api.quotes, 0);
+  });
+
   test('multi-table PDF aligns values by meaning and retains every order',
       () async {
     final api = _Server();
@@ -187,7 +203,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byIcon(Icons.picture_as_pdf_outlined));
     await tester.pumpAndSettle();
-    expect(find.text('Review & Confirm'), findsOneWidget);
+    expect(find.text('Review order'), findsOneWidget);
     final screen =
         tester.widget<ExcelImportScreen>(find.byType(ExcelImportScreen));
     expect(screen.review.rows.length, 121);

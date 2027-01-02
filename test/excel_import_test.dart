@@ -1,3 +1,4 @@
+import 'package:delivery_portal/core/localization/app_locale_controller.dart';
 import 'package:archive/archive.dart';
 import 'package:delivery_portal/features/masar_ai/data/cloud_chat.dart';
 import 'package:delivery_portal/features/masar_ai/data/excel_headings.dart';
@@ -49,6 +50,20 @@ ExcelWorkbook _sheet(List<List<String>> rows) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final loc = {
+    for (final ar in [false, true]) ar: AppLocaleController()
+  };
+  setUpAll(() async {
+    for (final entry in loc.entries) {
+      await entry.value.load(Locale(entry.key ? 'ar' : 'en'));
+    }
+  });
+  tearDownAll(() {
+    for (final l in loc.values) {
+      l.dispose();
+    }
+  });
   test(
       '200 mixed-language store rows preserve COD and recipients in arbitrary columns',
       () {
@@ -94,7 +109,8 @@ void main() {
     expect(orders.last.contents, 'Books');
   });
 
-  test('City and area stay separate and a changed address clears stale labels', () {
+  test('City and area stay separate and a changed address clears stale labels',
+      () {
     final sheet = OrderSheet(_sheet([
       ['Name', 'Phone', 'City', 'Area', 'Address', 'Contents'],
       ['Omar', '91234567', 'Bawshar', 'Al Khuwair', 'Gate 10', 'Cards']
@@ -167,6 +183,7 @@ void main() {
               textDirection:
                   review.sheet.arabic ? TextDirection.rtl : TextDirection.ltr,
               child: ExcelImportScreen(review,
+                  loc: loc[review.sheet.arabic]!,
                   onContinue: proceed ?? () {},
                   choosePlace: (_) {},
                   replaceFile: () {},
@@ -390,7 +407,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Complete order 1'));
     await tester.pumpAndSettle();
-    expect(find.byType(TextFormField), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(AlertDialog), matching: find.byType(TextFormField)),
+        findsOneWidget);
     expect(find.byType(ActionChip), findsNothing);
     expect(review.rows.single.extra.values,
         containsAll(['91234567', '130', 'Fragile']));
@@ -416,16 +436,23 @@ void main() {
       await tester.pumpWidget(
           screen(review, ai, proceed: () => result = review.orders()));
       await tester.pumpAndSettle();
-      expect(find.text(ar ? 'المراجعة والتأكيد' : 'Review & Confirm'),
-          findsOneWidget);
+      expect(find.text(ar ? 'مراجعة الطلب' : 'Review order'), findsOneWidget);
       expect(find.textContaining('Ignore'), findsNothing);
       expect(find.textContaining('matched'), findsNothing);
       await tester.tap(find.text(ar ? 'أكمل الطلب 2' : 'Complete order 2'));
       await tester.pumpAndSettle();
       expect(result, isNull);
-      expect(find.byType(TextFormField), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.byType(TextFormField)),
+          findsOneWidget);
       expect(find.text('1234'), findsWidgets);
-      await tester.enterText(find.byType(TextFormField), '98765432');
+      await tester.enterText(
+          find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.byType(TextFormField)),
+          '98765432');
       await tester.tap(find.text(ar ? 'حفظ' : 'Save'));
       await tester.pumpAndSettle();
       await tester
@@ -450,7 +477,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Fill blank descriptions'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField), 'Coffee');
+    await tester.enterText(
+        find.descendant(
+            of: find.byType(AlertDialog), matching: find.byType(TextFormField)),
+        'Coffee');
     await tester.tap(find.text('Apply'));
     await tester.pumpAndSettle();
     expect(review.orders()[1].contents, 'Tea');

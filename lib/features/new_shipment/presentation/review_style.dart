@@ -50,7 +50,9 @@ ThemeData reviewTheme(BuildContext context) {
   );
 }
 
-AppBar reviewBar(AppLocaleController loc, {bool preview = false}) => AppBar(
+AppBar reviewBar(AppLocaleController loc,
+        {bool preview = false, List<Widget> actions = const []}) =>
+    AppBar(
         backgroundColor: Colors.white,
         foregroundColor: reviewInk,
         scrolledUnderElevation: 0,
@@ -77,6 +79,7 @@ AppBar reviewBar(AppLocaleController loc, {bool preview = false}) => AppBar(
             style: const TextStyle(
                 color: reviewInk, fontSize: 17, fontWeight: FontWeight.w800)),
         actions: [
+          ...actions,
           if (preview)
             Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),

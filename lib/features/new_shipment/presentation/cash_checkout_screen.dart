@@ -734,7 +734,19 @@ class _CashCheckoutScreenState extends State<CashCheckoutScreen> {
             ],
           ]),
           if (checkout.merchantImport)
-            BulkReview(widget.loc, checkout, _recipients, enabled: !_busy && editable)
+            Card(
+              child: ExpansionTile(
+                key: ValueKey(price != null && _needsConfirmation(price)),
+                initiallyExpanded: price != null && _needsConfirmation(price),
+                title: Text(shipmentCount(widget.loc, checkout.count),
+                    style: reviewTitle),
+                childrenPadding: const EdgeInsets.symmetric(horizontal: 12),
+                children: [
+                  BulkReview(widget.loc, checkout, _recipients,
+                      enabled: !_busy && editable),
+                ],
+              ),
+            )
           else for (final (i, stop) in checkout.stops.indexed)
             _panel([
               if (checkout.multiplePickups && i > 0)
