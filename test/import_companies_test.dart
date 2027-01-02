@@ -285,4 +285,99 @@ void main() {
     expect(ImportCompanies([standard]).match(row), isNull);
     expect(ImportCompanies.unassigned(row), isFalse);
   });
+
+  test('a printed short name resolves only against a unique directory entry',
+      () {
+    const rate =
+        ImportRate(1, 'Dalli Delivery LLC', 'standard', null, false, 2000, 24);
+    const arabic =
+        ImportRate(2, 'شركة مشوار للتوصيل', 'standard', null, false, 2000, 24);
+    final row = _sheet(1).rows.single;
+    final available = ImportCompanies([rate, arabic]);
+    row.edit({'carrier_name': 'dalli'});
+    expect(available.match(row), rate);
+    expect(
+        ImportCompanies([rate], names: {1: rate.name, 7: 'Dalli Logistics'})
+            .match(row),
+        isNull);
+    row.edit({'carrier_name': 'Dalli Express'});
+    expect(available.match(row), isNull);
+    row.edit({'carrier_name': 'مشوار'});
+    expect(available.match(row), arabic);
+    row.edit({'carrier_id': '1'});
+    expect(available.match(row), isNull);
+    row.edit({'carrier_id': '', 'carrier_name': 'Dalli', 'cod_omr': '5.00'});
+    expect(available.match(row), isNull);
+    expect(ImportCompanies.unassigned(row), isFalse);
+  });
+
+  testWidgets(
+      'unavailable printed carrier remains visible inside its service picker',
+      (tester) async {
+    tester.view.physicalSize = const Size(1840, 1120);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final review = _sheet(1);
+    review.rows.first
+        .edit({'carrier_name': 'Dalli', 'phone': '00968 9123–4567'});
+    await tester.pumpWidget(MaterialApp(
+        home: ExcelImportScreen(review,
+            loc: loc[false]!,
+            client: _Api(),
+            choosePlace: (_) {},
+            replaceFile: () {},
+            onContinue: () => fail('Unavailable company cannot submit'))));
+    await tester.pumpAndSettle();
+    expect(find.text('91234567'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byKey(const ValueKey('import-service-2')),
+            matching: find.text('Dalli')),
+        findsOneWidget);
+    expect(find.text('Continue to payment'), findsNothing);
+    expect(review.rows.single['carrier_id'], isEmpty);
+  });
+
+  test('use a unique directory-backed column even if its title is missing', () {
+    final companies = ImportCompanies(const [
+      ImportRate(1, 'Dalli Delivery LLC', 'standard', null, true, 2000, 24),
+      ImportRate(2, 'Mshwaar Express', 'standard', null, true, 2000, 24),
+    ]);
+    OrderSheet table(String title) => OrderSheet([
+          ExcelRow(1, {
+            'A': 'From',
+            'B': 'To',
+            'C': 'Phn No',
+            if (title.isNotEmpty) 'D': title
+          }),
+          const ExcelRow(2, {
+            'A': 'Nizwa',
+            'B': 'Seeb',
+            'C': '00968 ٩١٢٣-٤٥٦٧',
+            'D': 'Dalli'
+          }),
+          const ExcelRow(3, {'A': 'Muscat', 'B': 'Sohar'}),
+          const ExcelRow(
+              4, {'A': 'Seeb', 'B': 'Nizwa', 'C': '91234568', 'D': 'Mshwaar'}),
+        ]);
+    for (final title in ['', 'Assigned fleet', 'Distribution']) {
+      final review = ExcelReview(table(title));
+      final column = companies.carrierColumn(review.sheet);
+      expect(column, 'D', reason: title);
+      review.rows.last.edit({'phone': '95556666'});
+      review.applySuggestions({column!: 'carrier_name'});
+      expect(review.rows.map((r) => companies.match(r)?.id), [1, null, 2]);
+      expect(review.rows.last['phone'], '95556666');
+      expect(review.rows[1]['phone'], isEmpty);
+    }
+    for (final title in [
+      'Merchant company',
+      'Billing company',
+      'Pickup company',
+      'Notes'
+    ]) {
+      expect(companies.carrierColumn(table(title)), isNull);
+    }
+  });
 }

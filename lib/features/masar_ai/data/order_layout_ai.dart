@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import '../../new_shipment/data/bulk_excel.dart';
 import '../../new_shipment/data/merchant_rates.dart';
-import '../../new_shipment/domain/checkout_input.dart';
 import 'cloud_chat.dart';
 
 /// One instance per attachment. The model sees layout clues, never the
@@ -190,9 +189,7 @@ class OrderLayoutAI {
     return true;
   }
 
-  static bool _phone(String input) => CheckoutInput.validPhone(input
-      .replaceAll(RegExp(r'[()\u200e\u200f]'), '')
-      .replaceAllMapped(RegExp(r'(\d)-(?=\d)'), (m) => m[1]!));
+  static bool _phone(String input) => importedLocalPhone(input) != null;
 
   static String? _shape(Iterable<ExcelRow> rows, String column) {
     final cells = rows
@@ -263,7 +260,8 @@ class OrderLayoutAI {
         .join(', ');
     final prefix = 'Match delivery file columns for Masar. '
         'From is pickup, to is delivery. Parcel names are contents. '
-        'Company means carrier_name. Never use a sender as a recipient. '
+        'Company or courier means carrier_name. Mobile/WhatsApp is phone. '
+        'Never use a sender or courier as a recipient. '
         'Already mapped: $context. '
         'Only return one JSON object like {"B":"phone"}. Allowed fields: '
         '${_options.difference(known).join(", ")}. '

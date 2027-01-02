@@ -158,7 +158,14 @@ List<ExcelRow>? _grouped(List<ExcelRow> rows) {
         'Sender name',
       'sender' when key == 'phone' => 'Sender phone',
       'sender' when contacts.contains(key) => 'Sender address',
-      'sender' || 'recipient' when key == 'carrier_name' => '$role $child',
+      // A bare "Company" below a person belongs to that person. An
+      // explicit delivery company remains a carrier, even after a merged cell.
+      'sender' ||
+      'recipient'
+          when key == 'carrier_name' &&
+              const {'company', 'company name', 'شركة', 'اسم الشركة', 'الشركة'}
+                  .contains(child.trim().toLowerCase()) =>
+        '$role $child',
       'parcel' when key == 'name' => 'Parcel contents',
       _ => child,
     };

@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import '../../../core/utils/oman_phone.dart';
 import '../domain/checkout_input.dart';
 import '../domain/oman_place.dart';
 import 'cash_checkout.dart';
@@ -68,11 +69,73 @@ String excelFieldLabel(String key, bool arabic) {
   return arabic ? label.$2 : label.$1;
 }
 
-String _cleanPhone(String value) => CheckoutInput.decimal(value)
-    .replaceAll(RegExp(r'[()\u200e\u200f]'), '')
-    .replaceAllMapped(RegExp(r'(\d)-(?=\d)'), (match) => match[1]!);
+final _contactLabel = RegExp(
+    r'^(?:(?:tel(?:ephone)?|mob(?:ile)?|phone|gsm|whatsapp|الهاتف|هاتف|رقمالهاتف|الجوال|رقمالجوال)\.?[:：]|(?:☎|📞|📱)\ufe0f?)',
+    caseSensitive: false);
+final _pdfSpacing = RegExp(
+    r'[\s\u00ad\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]');
+final _phoneDash = RegExp(r'(\d)[\u2010-\u2015\u2212\ufe63\uff0d-](?=\d)');
+final _groupedInteger = RegExp(r'^\d{1,3}(?:[,٬]\d{3}){2,3}$');
+final _dottedPhone =
+    RegExp(r'^(?:(?:\+|00)?968\.?)?(?:\d{4}\.\d{4}|\d\d(?:\.\d\d){3})$');
+final _exactExponent = RegExp(r'^(\d+)\.(\d+)[eE]\+?0?(\d{1,2})$');
 
-bool _isPhone(String value) => CheckoutInput.validPhone(_cleanPhone(value));
+/// Normalize only the number for display and checkout. The original text
+/// stays on the draft so unreadable or conflicting cells can be corrected.
+String? importedLocalPhone(String value) {
+  if (value.length < 8 || value.length > 120) return null;
+  var text = CheckoutInput.decimal(value)
+      .replaceAllMapped(
+          RegExp('[０-９]'), (m) => (m[0]!.codeUnitAt(0) - 0xff10).toString())
+      .replaceAll('＋', '+')
+      .replaceAll(_pdfSpacing, '')
+      .replaceFirst(_contactLabel, '')
+      .replaceAll(RegExp(r'[()（）]'), '')
+      .replaceAllMapped(_phoneDash, (m) => m[1]!);
+  // A text export may retain Excel's integer formatting or exponent. Never
+  // round fractional numbers or invent digits hidden by a short exponent.
+  final decimal = _exactExponent.firstMatch(text);
+  if (decimal != null) {
+    final digits = decimal[2]!;
+    final places = int.parse(decimal[3]!);
+    if (places > digits.length ||
+        digits.substring(places).contains(RegExp('[1-9]'))) {
+      return null;
+    }
+    text = decimal[1]! + digits.substring(0, places);
+  } else if (_groupedInteger.hasMatch(text)) {
+    text = text.replaceAll(RegExp('[,٬]'), '');
+  } else if (_dottedPhone.hasMatch(text)) {
+    text = text.replaceAll('.', '');
+  } else {
+    text = text.replaceFirst(RegExp(r'\.0+$'), '');
+  }
+  return OmanPhone.local(text);
+}
+
+bool _isPhone(String value) => importedLocalPhone(value) != null;
+
+// Some exports combine the customer and number in a single contact cell.
+// Split only one complete phone alongside a name, never a free-form note.
+final _contactName =
+    RegExp(r"^[\p{L}\p{M}][\p{L}\p{M} .'’-]{0,63}$", unicode: true);
+final _contactPair = RegExp(
+    r"^([\p{L}\p{M}][\p{L}\p{M} .'’-]{0,63}?)\s*[,،;/|:\s-]\s*([+＋(٠-٩۰-۹0-9].*)$",
+    unicode: true,
+    dotAll: true);
+(String, String)? _personAndPhone(String value) {
+  if (value.length > 190 || _isPhone(value)) return null;
+  final pair = _contactPair.firstMatch(value);
+  if (pair == null || !_isPhone(pair[2]!)) return null;
+  final name = pair[1]!.trim();
+  if (!_contactName.hasMatch(name) ||
+      RegExp(r'\b(id|order|tracking|ref|invoice|sender|driver|phone|mobile|tel|contact)\b|رقم|مبلغ|هاتف|المرسل',
+              caseSensitive: false)
+          .hasMatch(name)) {
+    return null;
+  }
+  return (name, pair[2]!);
+}
 
 class OrderRowProblem extends FormatException {
   const OrderRowProblem(this.row, String message) : super(message);
@@ -136,7 +199,7 @@ class OrderSheet {
   // never override a more specific carrier heading or become a phone number.
   void _useContext() {
     String heading(String col) =>
-        label(col).trim().toLowerCase().replaceAll(RegExp(r'[_\s.-]+'), ' ');
+        label(col).toLowerCase().replaceAll(RegExp(r'[_\s.#:：-]+'), ' ').trim();
     const generic = {'company', 'company name', 'الشركة', 'شركة', 'اسم الشركة'};
     final explicitCarrier = mapping.keys.any(
         (c) => mapping[c] == 'carrier_name' && !generic.contains(heading(c)));
@@ -148,6 +211,48 @@ class OrderSheet {
       }
       final from = const {'from', 'من'}.contains(title);
       final to = const {'to', 'إلى', 'الى'}.contains(title);
+      // Short PDF headings can also describe a name or customer reference.
+      // Only use them as contacts when the column contains actual phones.
+      final contact = const {
+        'contact',
+        'contact details',
+        'contact info',
+        'contact information',
+        'client contact',
+        'mobile contact',
+        'client number',
+        'customer no',
+        'customer phone no 968',
+        'recipient info',
+        'recipient no',
+        'name and phone',
+        'name phone',
+        'name mobile',
+        'customer name and phone',
+        'اسم ورقم المستلم',
+        'recipient contact',
+        'customer contact',
+        'receiver contact',
+        'customer number',
+        'recipient number',
+        'receiver number',
+        'no of customer',
+        'number of customer',
+        'التواصل',
+        'رقم المستلم',
+        'رقم العميل',
+        'رقم الزبون'
+      }.contains(title);
+      final pickupContact = const {
+        'sender contact',
+        'pickup contact',
+        'رقم المرسل'
+      }.contains(title);
+      final number = const {'number', 'رقم', 'الرقم'}.contains(title) &&
+          !mapping.containsValue('phone') &&
+          (mapping.containsValue('name') ||
+              mapping.containsValue('pickup_address')) &&
+          mapping.values.any(const {'address', 'city', 'area'}.contains);
       final level = const {
         'shipping method',
         'delivery method',
@@ -157,7 +262,9 @@ class OrderSheet {
         'طريقة الشحن',
         'طريقة التوصيل'
       }.contains(title);
-      if (!from && !to && !level) continue;
+      if (!from && !to && !number && !contact && !pickupContact && !level) {
+        continue;
+      }
       final values = data
           .map((r) => r.cells[col])
           .whereType<String>()
@@ -171,8 +278,17 @@ class OrderSheet {
             .contains(s.trim().toLowerCase()))) {
           mapping[col] = 'service';
         }
+      } else if (number) {
+        // A bare Number is weaker than a labelled contact. Require an Oman
+        // phone prefix and a delivery route, not just an eight-digit ID.
+        if (values.every(
+            (v) => const {'2', '7', '9'}.contains(importedLocalPhone(v)?[0]))) {
+          mapping[col] = 'phone';
+        }
+      } else if (contact && values.any((v) => _personAndPhone(v) != null)) {
+        mapping[col] = 'name';
       } else if (values.every(_isPhone)) {
-        mapping[col] = from ? 'pickup_phone' : 'phone';
+        mapping[col] = from || pickupContact ? 'pickup_phone' : 'phone';
       }
     }
   }
@@ -334,9 +450,24 @@ class ExcelOrderDraft {
       final key = sheet.mapping[col];
       if (key == null) {
         extra[col] = value;
-      } else {
-        (groups[key] ??= {}).add(value);
+        continue;
       }
+      if (key == 'name' || key == 'phone') {
+        final pair = _personAndPhone(value);
+        if (pair != null) {
+          (groups['name'] ??= {}).add(pair.$1);
+          (groups['phone'] ??= {}).add(pair.$2);
+          continue;
+        }
+        if (key == 'name' &&
+            _isPhone(value) &&
+            RegExp(r'contact|phone|mobile|رقم', caseSensitive: false)
+                .hasMatch(sheet.label(col))) {
+          (groups['phone'] ??= {}).add(value);
+          continue;
+        }
+      }
+      (groups[key] ??= {}).add(value);
     }
     String combine(List<String> keys, String separator) => keys
         .expand((k) => groups[k] ?? const <String>{})
@@ -362,11 +493,7 @@ class ExcelOrderDraft {
       if (all.length > 1) {
         if (key == 'phone' &&
             all.every(_isPhone) &&
-            all
-                    .map((p) => CheckoutInput.phone(_cleanPhone(p)))
-                    .toSet()
-                    .length ==
-                1) {
+            all.map(importedLocalPhone).toSet().length == 1) {
           _fields[key] = all.first;
         } else {
           _conflicts[key] = all.toList();
@@ -438,12 +565,8 @@ class ExcelOrderDraft {
         if (this['quantity'].isNotEmpty) '× ${this['quantity']}',
       ].join(' ');
 
-  String get pickupPhone {
-    final phone = _cleanPhone(this['pickup_phone']);
-    return CheckoutInput.validPhone(phone)
-        ? CheckoutInput.phone(phone).substring(4)
-        : phone;
-  }
+  String get pickupPhone =>
+      importedLocalPhone(this['pickup_phone']) ?? this['pickup_phone'];
 
   Map<String, String> get problems => _validate().$1;
 
@@ -474,8 +597,8 @@ class ExcelOrderDraft {
             _t('Use up to $max characters.', 'الحد الأقصى $max حرفاً.');
       }
     }
-    final phone = _cleanPhone(this['phone']);
-    if (this['phone'].isNotEmpty && !CheckoutInput.validPhone(phone)) {
+    final phone = importedLocalPhone(this['phone']);
+    if (this['phone'].isNotEmpty && phone == null) {
       errors['phone'] = _t(
           'Enter an 8-digit Oman phone number, optionally with +968.',
           'أدخل رقم هاتف عمانياً من 8 أرقام مع أو بدون ‎+968.');
@@ -552,7 +675,7 @@ class ExcelOrderDraft {
       BulkOrder(
         row: row,
         name: this['name'],
-        phone: CheckoutInput.phone(phone),
+        phone: CheckoutInput.phone(phone!),
         address: deliveryAddress,
         city: _edits.containsKey('address') ? null : _fields['city'],
         area: _edits.containsKey('address') ? null : _fields['area'],

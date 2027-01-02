@@ -139,4 +139,15 @@ void main() {
     expect(stacked.review().single['pickup_address'], 'صلالة');
     expect(stacked.review().single['address'], 'صحار');
   });
+
+  test('explicit carrier after grouped recipient heading stays a carrier', () {
+    final row = OrderSheet(_matrix([
+      ['Sender', '', 'Recipient', '', ''],
+      ['Name', 'Phone', 'Name', 'Phone', 'Delivery company'],
+      ['Shop', '92887766', 'Amal', '99113344', 'Dalli']
+    ])).review().single;
+    expect(row['carrier_name'], 'Dalli');
+    expect(row['phone'], '99113344');
+    expect(row['pickup_phone'], '92887766');
+  });
 }

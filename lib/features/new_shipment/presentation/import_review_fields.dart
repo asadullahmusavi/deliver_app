@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../../core/localization/app_locale_controller.dart';
 import '../../../core/theme/portal_style.dart';
-import '../../../core/utils/oman_phone.dart';
 import '../data/bulk_excel.dart';
 import '../data/import_companies.dart';
 import '../domain/checkout_draft.dart';
@@ -26,12 +25,7 @@ class ImportRecipient extends RecipientDraft {
   @override
   set name(String value) => _write('name', value);
   @override
-  String get phone {
-    final text = row['phone']
-        .replaceAll(RegExp(r'[()\u200e\u200f]'), '')
-        .replaceAllMapped(RegExp(r'(\d)-(?=\d)'), (m) => m[1]!);
-    return OmanPhone.local(text) ?? row['phone'];
-  }
+  String get phone => importedLocalPhone(row['phone']) ?? row['phone'];
 
   @override
   set phone(String value) => _write('phone', value);
@@ -135,7 +129,11 @@ class ImportServiceField extends StatelessWidget {
               "${loc.tr('checkout_eta')} · ${selected.hours} ${loc.tr('hours')}",
               style: reviewNote),
         ] else if (original.isNotEmpty)
-          Text(original, style: reviewNote),
+          Text(
+              loc.isArabic
+                  ? 'تحقق من الشركة والخدمة المتاحة لهذا الطلب'
+                  : 'Check the company and available service for this order',
+              style: reviewNote),
         const SizedBox(height: 6),
         Row(children: [
           Expanded(
@@ -153,9 +151,11 @@ class ImportServiceField extends StatelessWidget {
                             const EdgeInsetsDirectional.only(start: 10)),
                     child: Text(
                         selected == null
-                            ? (loc.isArabic
-                                ? 'اختر شركة التوصيل والخدمة'
-                                : 'Choose delivery company and service')
+                            ? (original.isNotEmpty
+                                ? original
+                                : loc.isArabic
+                                    ? 'اختر شركة التوصيل والخدمة'
+                                    : 'Choose delivery company and service')
                             : '$method — ${reviewAmount(selected.baisa)}',
                         style: const TextStyle(fontSize: 13)),
                   ))),
