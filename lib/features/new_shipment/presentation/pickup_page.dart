@@ -55,6 +55,7 @@ class _PickupPageState extends State<PickupPage> {
   Place? _pendingMapArea;
   ApiClient? _client;
   OmanDirectory? _directory;
+  ({String label, OmanDirectory areas})? _city;
   bool _loadingDirectory = false;
   bool busy = false;
   AppLocaleController get loc => widget.loc;
@@ -67,6 +68,7 @@ class _PickupPageState extends State<PickupPage> {
     if (client == _client) return;
     _client = client;
     _directory = null;
+    _city = null;
     _loadingDirectory = false;
     if (method == PickupMethod.search) _loadDirectory();
   }
@@ -100,6 +102,7 @@ class _PickupPageState extends State<PickupPage> {
       focus.unfocus();
       input.clear();
       setState(() {
+        _city = null;
         if (_pendingMapArea != null) {
           _pendingMapArea = null;
           pin = null;
@@ -119,6 +122,25 @@ class _PickupPageState extends State<PickupPage> {
 
   Future<void> select(Place value, {PickupSlot? saved}) async {
     if (busy) return;
+    if (widget.destination && method == PickupMethod.search && _city == null) {
+      final areas = _directory?.areasForCity(value) ??
+          (value.cityId == null || _directory == null
+              ? OmanDirectory.offline.areasForCity(value)
+              : null);
+      if (areas != null) {
+        final label = value.wilayat ?? value.name;
+        final text = '$label ';
+        setState(() {
+          _city = (label: label, areas: areas);
+          input.value = TextEditingValue(
+            text: text,
+            selection: TextSelection.collapsed(offset: text.length),
+          );
+        });
+        searchFocus.requestFocus();
+        return;
+      }
+    }
     if (value.needsPin) {
       switchMethod(PickupMethod.map);
       setState(() {
@@ -275,9 +297,10 @@ class _PickupPageState extends State<PickupPage> {
       );
 
   Widget results() {
-    final q = input.text.trim();
-    final key = ValueKey((method, input.text, savingAs));
-    if (q.isNotEmpty) {
+    final city = _city;
+    final q = input.text.substring(city?.label.length ?? 0).trim();
+    final key = ValueKey((method, input.text, savingAs, city?.label));
+    if (q.isNotEmpty || city != null) {
       final coords = Place.coordinates(q);
       // Avoid selecting a stale offline match while live IDs are loading.
       if (coords.isEmpty && _loadingDirectory) {
@@ -286,8 +309,8 @@ class _PickupPageState extends State<PickupPage> {
       }
       final suggestions = coords.isNotEmpty
           ? (matches: coords, nearby: const <Place>[])
-          : _directory?.suggestions(q, arabic: loc.isArabic) ??
-              Place.suggestions(q, arabic: loc.isArabic);
+          : (city?.areas ?? _directory ?? OmanDirectory.offline)
+              .suggestions(q.isEmpty ? city!.label : q, arabic: loc.isArabic);
       final matches = [...suggestions.matches, ...suggestions.nearby];
       final headers = [
         if (coords.length > 1) heading('choose_map_point'),
@@ -442,6 +465,7 @@ class _PickupPageState extends State<PickupPage> {
           controller: input,
           focusNode: focus,
           onChanged: (text) => setState(() {
+            if (_city != null && !text.startsWith(_city!.label)) _city = null;
             if (MapLink.shortUrl(text) != null ||
                 text.trim().startsWith('https://')) {
               method = PickupMethod.link;
@@ -468,7 +492,10 @@ class _PickupPageState extends State<PickupPage> {
                 ? null
                 : IconButton(
                     icon: const Icon(Icons.clear),
-                    onPressed: () => setState(input.clear),
+                    onPressed: () => setState(() {
+                      _city = null;
+                      input.clear();
+                    }),
                   ),
             enabledBorder: OutlineInputBorder(
               borderSide: const BorderSide(color: PortalStyle.blue),

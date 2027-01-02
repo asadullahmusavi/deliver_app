@@ -77,7 +77,61 @@ const _response = {
               'parent_id': 28
             },
           ],
-        }
+        },
+        {
+          'id': 6,
+          'name_en': 'Qurayyat',
+          'name_ar': 'قريات',
+          'areas': [
+            {
+              'id': 37,
+              'name_en': 'Qurayyat',
+              'name_ar': 'قريات',
+              'latitude': 23.26298,
+              'longitude': 58.92014
+            },
+            {
+              'id': 36,
+              'name_en': 'Fins',
+              'name_ar': 'فنس',
+              'latitude': 22.922108,
+              'longitude': 59.196393
+            },
+          ],
+        },
+      ],
+    },
+    {
+      'id': 3,
+      'wilayats': [
+        {
+          'id': 33,
+          'name_en': 'Sohar',
+          'name_ar': 'صحار',
+          'areas': [
+            {
+              'id': 152,
+              'name_en': 'Sohar',
+              'name_ar': 'صحار',
+              'latitude': 24.34745,
+              'longitude': 56.70937
+            },
+            {
+              'id': 147,
+              'name_en': 'Al Hambar',
+              'name_ar': 'الهمبار',
+              'latitude': 24.34051,
+              'longitude': 56.74208
+            },
+            {
+              'id': 149,
+              'name_en': 'Al Tareef',
+              'name_ar': 'الطريف',
+              'latitude': 24.36001,
+              'longitude': 56.71766
+            },
+          ],
+        },
       ],
     },
   ],
@@ -180,43 +234,122 @@ void main() {
     expect(client.calls, 2);
   });
 
+  Future<Place? Function()> openPicker(
+    WidgetTester tester, {
+    bool destination = true,
+    bool arabic = false,
+    _Client? client,
+  }) async {
+    final loc = AppLocaleController();
+    final book = PickupBook(demo: false);
+    addTearDown(loc.dispose);
+    addTearDown(book.dispose);
+    await tester.runAsync(() async {
+      await loc.load(Locale(arabic ? 'ar' : 'en'));
+      if (client != null) await OmanDirectoryRepository.load(client);
+    });
+    Place? selected;
+    await tester.pumpWidget(LiveScope(
+        client: client,
+        child: MaterialApp(
+            home: Builder(
+                builder: (context) => Scaffold(
+                        body: TextButton(
+                      child: const Text('open'),
+                      onPressed: () async {
+                        selected = await Navigator.push<Place>(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => PickupPage(
+                                    loc: loc,
+                                    book: book,
+                                    destination: destination,
+                                    center: const LatLng(23.584, 58.408))));
+                      },
+                    ))))));
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    await tester.pumpAndSettle();
+    return () => selected;
+  }
+
+  testWidgets(
+      'popular destination opens its areas and waits for a filtered choice',
+      (tester) async {
+    final selected = await openPicker(tester, client: _Client());
+    await tester.tap(find.text('Sohar'));
+    await tester.pumpAndSettle();
+    expect(selected(), isNull);
+    expect(find.widgetWithText(ListTile, 'Sohar'), findsNothing);
+    expect(find.text('Al Hambar'), findsOneWidget);
+    expect(find.text('Al Tareef'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Sohar Fins');
+    await tester.pump();
+    expect(find.text('Fins'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'Sohar Tar');
+    await tester.pump();
+    expect(find.text('Al Hambar'), findsNothing);
+    await tester.tap(find.text('Al Tareef'));
+    await tester.pumpAndSettle();
+    expect(selected()?.cityId, 33);
+    expect(selected()?.areaId, 149);
+    expect(selected()?.areaName, 'Al Tareef');
+  });
+
+  testWidgets(
+      'clearing or changing the city resets the list, Arabic keeps canonical IDs',
+      (tester) async {
+    final selected = await openPicker(tester, arabic: true, client: _Client());
+    await tester.tap(find.text('صحار'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.clear));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('صحار'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'قريات');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(ListTile, 'قريات'));
+    await tester.pumpAndSettle();
+    expect(selected(), isNull);
+    expect(find.widgetWithText(ListTile, 'قريات'), findsNothing);
+    await tester.tap(find.text('فنس'));
+    await tester.pumpAndSettle();
+    expect(selected()?.cityId, 6);
+    expect(selected()?.areaId, 36);
+    expect(selected()?.cityName, 'Qurayyat');
+    expect(selected()?.areaName, 'Fins');
+  });
+
+  testWidgets('offline destinations still require an area', (tester) async {
+    final selected = await openPicker(tester);
+    await tester.tap(find.text('Sohar'));
+    await tester.pumpAndSettle();
+    expect(selected(), isNull);
+    await tester.enterText(find.byType(TextField), 'Sohar Hambar');
+    await tester.pump();
+    await tester.tap(find.text('Al Hambar'));
+    await tester.pumpAndSettle();
+    expect(selected()?.wilayat, 'Sohar');
+    expect(selected()?.name, 'Al Hambar');
+  });
+
+  testWidgets('pickup can still select a city directly', (tester) async {
+    final selected =
+        await openPicker(tester, destination: false, client: _Client());
+    await tester.tap(find.text('Sohar'));
+    await tester.pumpAndSettle();
+    expect(selected()?.cityId, 33);
+    expect(selected()?.areaId, 152);
+  });
+
   for (final manual in [false, true]) {
     testWidgets(
         'live picker preserves named area, street ID and exact pin, manual=$manual',
         (tester) async {
-      final loc = AppLocaleController();
-      final book = PickupBook(demo: false);
       final client = _Client();
-      addTearDown(loc.dispose);
-      addTearDown(book.dispose);
-      await tester.runAsync(() async {
-        await loc.load(const Locale('en'));
-        await OmanDirectoryRepository.load(client);
-      });
-      Place? selected;
-      await tester.pumpWidget(LiveScope(
-          client: client,
-          child: MaterialApp(
-              home: Builder(
-            builder: (context) => Scaffold(
-                body: TextButton(
-              child: const Text('open'),
-              onPressed: () async {
-                selected = await Navigator.push<Place>(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => PickupPage(
-                            loc: loc,
-                            book: book,
-                            destination: manual,
-                            center: const LatLng(23.584, 58.408))));
-              },
-            )),
-          ))));
-      await tester.tap(find.text('open'));
-      await tester.pump();
-      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
-      await tester.pumpAndSettle();
+      final selected =
+          await openPicker(tester, destination: manual, client: client);
       await tester.enterText(find.byType(TextField), 'Al Khoud');
       await tester.pump();
       expect(client.calls, 1);
@@ -225,7 +358,7 @@ void main() {
       await tester.tap(find.text(name));
       await tester.pumpAndSettle();
       if (manual) {
-        expect(selected, isNull);
+        expect(selected(), isNull);
         expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
             isNull);
         final map = tester.widget<OmanRouteMap>(find.byType(OmanRouteMap));
@@ -234,15 +367,15 @@ void main() {
         await tester.tap(find.byType(FilledButton));
         await tester.pumpAndSettle();
       }
-      expect(selected?.name, name);
-      expect(selected?.cityId, 5);
-      expect(selected?.areaId, manual ? 1003 : 1002);
-      expect(selected?.areaName, 'Al Khoudh');
-      expect(selected?.cityName, 'Seeb');
-      expect(selected?.point,
+      expect(selected()?.name, name);
+      expect(selected()?.cityId, 5);
+      expect(selected()?.areaId, manual ? 1003 : 1002);
+      expect(selected()?.areaName, 'Al Khoudh');
+      expect(selected()?.cityName, 'Seeb');
+      expect(selected()?.point,
           manual ? const LatLng(23.57, 58.11) : const LatLng(23.564, 58.115));
-      expect(selected?.needsPin, isFalse);
-      expect(selected?.explicitPin, manual);
+      expect(selected()?.needsPin, isFalse);
+      expect(selected()?.explicitPin, manual);
       expect(client.calls, 1);
     });
   }

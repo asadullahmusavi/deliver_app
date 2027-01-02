@@ -22,6 +22,8 @@ typedef _Row = Map<String, dynamic>;
 /// wilayats; in that case the picker continues using its offline catalog.
 class OmanDirectory {
   OmanDirectory._(List<_Area> areas) : _entries = _indexPlaces(areas);
+  OmanDirectory._subset(this._entries);
+  static OmanDirectory get offline => _offlineDirectory;
   final List<_SearchEntry> _entries;
   late final Set<String> _parents = {
     for (final row in _entries) ...row.district,
@@ -59,8 +61,35 @@ class OmanDirectory {
       for (final key in row.district) key: row.area,
   };
 
+  _Area? _center(String name) =>
+      _centers[_searchText(name).replaceAll(' ', '')];
+
   Place? cityCenter(String name, {required bool arabic}) =>
-      _centers[_searchText(name).replaceAll(' ', '')]?.localized(arabic);
+      _center(name)?.localized(arabic);
+
+  // General city rows open their own areas. Reuse the original indexed rows
+  // so their IDs, translated labels, parent areas and coordinates stay intact.
+  OmanDirectory? areasForCity(Place selection) {
+    if (selection.explicitPin) return null;
+    final city =
+        _center(selection.cityName ?? selection.wilayat ?? selection.name);
+    if (city == null) return null;
+    if (selection.cityId != null && city.cityId != null) {
+      if (selection.cityId != city.cityId ||
+          (selection.areaId != null && selection.areaId != city.areaId)) {
+        return null;
+      }
+    } else if (_center(selection.name) != city) {
+      return null;
+    }
+    return OmanDirectory._subset([
+      for (final row in _entries)
+        if (!row.center &&
+            row.area.region == city.region &&
+            row.area.wilayatEn == city.wilayatEn)
+          row,
+    ]);
+  }
 
   static OmanDirectory? parse(Map<String, dynamic> response) {
     final regions = response['governorates'];
